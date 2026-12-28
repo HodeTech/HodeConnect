@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### 28 December 2026 · Staff portal
+
+- M5-01…03 · [PR 8 follow-up](docs/roadmap/phases/05-portability/implementation.md#pr-8) fixes sender holds, provider probe recovery, synthetic settlement, staff search and stale UI decisions. Capacity validation reads each numeric limit once per pool. Exact sender search includes every registered profile sharing the address. Refresh the unreleased 015 and grant bundle together in an isolated installation. No product API changes or live qualification.
+
+- M5-03 · [Administrator dashboard and workflows](docs/runbooks/staff.md#genel-görünüm-ve-mesaj-arama) add scoped delivery trends, exact sender and optional recipient search, template duplication and sample editing, application setup guidance, usage filters and filtered financial exports. [Staff 1.4.0](docs/engineering/delivery.md#staff-140-upgrade) requires refreshed reporting grants. Product REST v2 is unchanged. No live activation.
+
+- M5-03 · The [portal rehearsal](scripts/portal-check.mjs) now waits for the console to complete v2 discovery before using the example request.
+
+### 27 December 2026 · M5 portability
+
+- M5-01…03 · [Provider management](docs/runbooks/zoho.md) adds a signed optional Zoho connection, application defaults, profile and address rules, a fixed-recipient test before cutover, separate usage and estimated spend, holds and reviewed rollback. [Service 015](docs/engineering/delivery.md#m5--service-015-and-staff-004) requires a stopped upgrade and refreshed grants. The [staff API](contracts/staff.openapi.json) adds four provider commands alongside two rehearsal commands, overview and trace (35 to 43 actions in total). REST v2 is unchanged. No live activation or delivery approval.
+
+- M5-01 · Pin Zoho email requests to the approved EU or US endpoint, with no cross-region retries. The [runbook](docs/runbooks/zoho.md) covers DNS verification and recovery. No live route or product API change.
+
+- M5-01, M5-02 · [Zoho CPaaS transport and dedicated signed webhook](docs/roadmap/phases/05-portability/implementation.md) with synthetic fixtures, shared tariff validation, bounded cancellation and strict result checks. No production activation or REST v2 change.
+
+- M5-01…03 · [Profile rehearsal](docs/runbooks/zoho.md) adds signed batch receipts, per-profile switching, holds and rollback for new intents, reconciliation and two admin actions. [Service 014](docs/engineering/delivery.md#m5--service-014-and-staff-004) is an intermediate checkpoint. Apply 015 before refreshing grants and release metadata. REST v2 and live SES selection are unchanged. Review fixes cover wire size, mixed receipt conflicts, dispute reporting, stale tariffs and recovery after a lost response. The original profile comparison checks a signed sample offline. Registry changes wait for outstanding work to settle.
+
+### 27 December 2026 · M5–M8 planning review
+
+- M5-01…03, M6-01…04, M6-06, M6-08, M7-01…03 and M8-01…03 · [Decision 0021](docs/decisions/0021-transport-boundary.md) assigns content, eligibility, campaigns and conversations to the integrating product. [Updated plans](docs/roadmap/README.md#fazlar) cover transport and routing with [15 planned checks](docs/roadmap/acceptance.md#ortak-taşıma-kabulü). M7 depends on M4 and the cancellation evidence in M6-06. No API, runtime, permission or deployment change.
+
+### 27 December 2026 · PR #7 merged
+
+- M4e-01…17 and M4f-01…16 · [Merged into main](docs/roadmap/acceptance.md#pr-7-merge) at `ca590d1`. [Two product clients and the Linux image](docs/roadmap/phases/04f-fleet/review-7.md#birleşmiş-sürüm) passed isolated checks. Refresh the client revision and any source archive digest. The product OpenAPI digest matches the file at commit `5380b20`. [Installation and live sending](docs/runbooks/product-release.md) remain pending.
+
 ### 27 December 2026 · M4f
 
 - M4f-05, 15, 16 · [Verify Linux host templates and two pinned consumers](docs/roadmap/phases/04f-fleet/review-7.md#komutlar-ve-istemci-kabulü). Document all 35 private command responses, check serialized results and record the directory generation for initial staff grants. Product REST v2 is unchanged by this follow-up.
@@ -37,7 +63,7 @@
 - M4f-02 · Verify priority against an existing backlog and distinguish shared certificates from revoked keys.
 - M4f-01 · Keep catalog discovery and revocation labels consistent with profile selection.
 - M4f-01, M4f-02 · Optional writer profiles, per-role pool limits and a [fleet benchmark](docs/roadmap/phases/04f-fleet/step1.md).
-- [Product fleet scope and acceptance](docs/roadmap/phases/04f-fleet/README.md) track six deliveries. No deployment or provider approval.
+- [Product fleet scope and acceptance](docs/roadmap/phases/04f-fleet/README.md) track seven deliveries including provider renewal. No deployment or provider approval.
 
 ### 27 December 2026 · M4e-16 · Integration documentation
 

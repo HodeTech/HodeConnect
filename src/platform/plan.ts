@@ -55,6 +55,13 @@ const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
   admin: [
     "members",
+    "trace",
+    "providers",
+    "providerSave",
+    "providerCheck",
+    "providerTest",
+    "routeCheck",
+    "routeChange",
     "simulate",
     "quota",
     "designRead",
@@ -90,6 +97,8 @@ export function permitted(role: StaffRole, action: string, target: string) {
     (!(
       role === "editor" ||
       templateAction(action) ||
+      action === "routeChange" ||
+      action === "routeCheck" ||
       action === "trial" ||
       action === "trialSend"
     ) ||
@@ -133,7 +142,7 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(13), staff: z.literal(4) }),
+  schema: z.strictObject({ service: z.literal(15), staff: z.literal(4) }),
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary", "ses-production", "management"]),

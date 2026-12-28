@@ -1,5 +1,7 @@
 # HodeConnect
 
+**M5 · Yerel prova.** [Sağlayıcı yönetimi](docs/runbooks/zoho.md) ve [personel paneli](docs/runbooks/staff.md) için servis şeması 015 ve personel sözleşmesi 1.4.0 kullanılır. Ürünler REST v2 ile devam eder. Gerçek Zoho gönderimi ve üretim geçişi onay bekliyor.
+
 **[REST v2 entegrasyon standardı](docs/integrations/README.md)** · [OpenAPI 3.1](contracts/v2.openapi.json) · [Ağ ve kimlik](docs/integrations/network.md) · [Şablon yönetimi](docs/integrations/template-library.md)
 
 HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-postadır. [SMS için kapsam değerlendirmesi](docs/roadmap/phases/06-service-mail/README.md) daha sonraki bir aşamadadır. Her ürünün sunucusu kendi anahtarıyla çalışır. HodeConnect sağlayıcıyı ve izinli göndericileri belirler. Uygulama yetkili adreslerden seçim yapabilir.
@@ -12,7 +14,7 @@ Uygulamalar tek API üzerinden doğrudan metin ve HTML veya sürümlü, çok dil
 
 [PR #4](https://github.com/HodeTech/HodeConnect/pull/4) ile M4c ve M4d’deki [22 görevin geliştirmesi tamamlandı](docs/roadmap/acceptance.md#pr-4-merge). [PR #6 sonrasındaki imzalı kurulum](docs/roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) yalnız yönetim panelini ve kapalı taslakları açtı. Ürün bağlantısı ve gönderim kapalı.
 
-**[M4e](docs/roadmap/phases/04e-messaging/README.md) · Yerel v2.** [Entegrasyon rehberi](docs/integrations/v2.md) şablonsuz metin ve HTML, uygulamaya özel şablonlar, farklı diller ve alıcı takibini kapsar. [Kullanım ve kota yönetimi](docs/roadmap/phases/04e-messaging/usage.md) paneldedir. Üretim için [kalan kanıtları](docs/roadmap/phases/04e-messaging/qualification.md#yerel-sonuçlar) inceleyin.
+**[PR #7 ile M4e ve M4f birleşti](docs/roadmap/acceptance.md#pr-7-merge).** [Kullanım ve kota yönetimi](docs/roadmap/phases/04e-messaging/usage.md), çoklu uygulama ve profil desteği ile alıcı bazında teslimat kanıtı geliştirildi. [İki ürünün yerel testleri](docs/roadmap/phases/04f-fleet/review-7.md#birleşmiş-sürüm) geçti. [Sıradaki işler](docs/roadmap/README.md#sıradaki-işler) ürün depolarında sürüm sabitleme, kapalı kurulum ve hedef ortam kabulü.
 
 **[M4c personel paneli](docs/roadmap/phases/04c-platform/README.md).** `pnpm demo:portal` ile [Türkçe ve İngilizce paneli](docs/runbooks/staff.md#yalıtılmış-panel-denemesi) sentetik hesaplarla deneyin. `admin` ile `sample / backend` seçin. [Kullanıcı ekleme ve davet](docs/runbooks/staff.md#kullanıcı-ve-davet-yönetimi), teslimat, destek, şablon ve finans aynı hesaptadır. Yönetici doğrudan atama yapar. Çalışanların kendi rol taleplerini `approver` veya `admin` inceler. [Hetzner planı ve yayın akışı](docs/roadmap/phases/04c-platform/delivery.md) yerelde sentetik verilerle sınandı. Gerçek ortam ve bağımsız kullanıcı kabulü bekleniyor.
 

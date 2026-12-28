@@ -24,7 +24,7 @@ export async function expire(t: Tx) {
 
 // An older event may follow a newer one when the wall clock moves backwards.
 // Only delete the contiguous eligible prefix, never skip over a retained row.
-export async function prune({ db, s, now, floor }: Tx) {
+export async function prune({ db, s, now, floor, epoch }: Tx) {
   const assets = await db.query(
     `delete from hm_asset where scope=$1 and id in (
     select id from hm_asset where scope=$1 and expires<=$2 order by expires,id limit $3
@@ -55,6 +55,14 @@ export async function prune({ db, s, now, floor }: Tx) {
   // dimensions through the reporting period following the last transition.
   // Keep the entire v2 group cancellable while a sibling can still dispatch.
   const cutoff = new Date(+now - retentionDays * day);
+  if (s.endsWith("/development") && epoch === undefined)
+    await db.query(
+      `delete from hm_webhook where scope=$1 and (request_hash,payload_hash) in
+    (select request_hash,payload_hash from hm_webhook where scope=$1 and received<$2 order by received limit $3)`,
+      [s, cutoff, batch],
+    );
+  else if (epoch !== undefined)
+    await db.query("select public.hm_prune_webhooks()");
   const messages = await db.query(
     `with eligible as (
        select id, admitted, v2->>'submission' as grp from hm_message where scope=$1

@@ -217,32 +217,29 @@ async function migrate(admin) {
       readFileSync("db/011.sql", "utf8") +
       "\nreset role;",
   );
-  const messaging = readFileSync("db/012.sql", "utf8");
-  if (test) {
-    // Interrupt just before commit. The complete 011 installation must survive.
-    await assert.rejects(
-      admin.query(
-        "set role hm_migrator;" +
-          messaging.replace(/commit;\s*$/, "select 1/0;"),
-      ),
-      { code: "22012" },
-    );
-    await admin.query("rollback; reset role;");
-    assert.equal(
-      (
-        await admin.query(
-          "select to_regclass('public.hm_submission') as relation",
-        )
-      ).rows[0].relation,
-      null,
-    );
+  for (const [file, relation] of [
+    ["012", "public.hm_submission"],
+    ["013", "public.hm_delivery"],
+    ["014", "public.hm_route"],
+    ["015", "hm_private.provider_tls"],
+  ]) {
+    const sql = readFileSync("db/" + file + ".sql", "utf8");
+    if (test && file !== "013") {
+      await assert.rejects(
+        admin.query(
+          "set role hm_migrator;" + sql.replace(/commit;\s*$/, "select 1/0;"),
+        ),
+        { code: "22012" },
+      );
+      await admin.query("rollback; reset role;");
+      assert.equal(
+        (await admin.query("select to_regclass($1) as relation", [relation]))
+          .rows[0].relation,
+        null,
+      );
+    }
+    await admin.query("set role hm_migrator;" + sql + "\nreset role;");
   }
-  await admin.query(
-    "set role hm_migrator;" +
-      messaging +
-      readFileSync("db/013.sql", "utf8") +
-      "\nreset role;",
-  );
   if (test) {
     const legacy = await admin.query(
       "select initial_due,acknowledged_at,occurred_at,received_at from hm_message join hm_evidence using(scope) where scope='legacy'",
@@ -275,13 +272,15 @@ async function prepare(port) {
   }
 }
 async function waitForDatabase(admin) {
-  for (let i = 0; i < 60; i++) {
+  // Allow a cold Docker VM to finish initdb before the test deadlines start.
+  const deadline = Date.now() + 60000;
+  while (true) {
     if (stopping) return false;
     try {
       await admin.query("select 1");
       break;
     } catch {
-      if (i === 59) throw new Error("PostgreSQL failed to start");
+      if (Date.now() >= deadline) throw new Error("PostgreSQL failed to start");
       await pause(250);
     }
   }
@@ -292,7 +291,9 @@ async function createRoles(admin) {
   grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,last_api_at,last_feed_at) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
  grant select on hm_delivery to hodeconnect;
-  grant select,insert on hm_design, hm_rules to hodeconnect;
+  grant select,insert on hm_design, hm_rules,hm_webhook to hodeconnect;
+ grant delete on hm_webhook to hodeconnect;
+ grant select on hm_route,hm_route_health to hodeconnect;
  grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
  grant update(state) on hm_asset to hodeconnect;
  grant select,insert,delete on hm_event to hodeconnect;
@@ -300,7 +301,7 @@ async function createRoles(admin) {
    grant select,update(opened,completed) on hm_probe to hodeconnect;
 grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
  grant select,insert on hm_key to hodeconnect;
- grant execute on function hm_check,hm_trust,hm_budget,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
+ grant execute on function hm_check,hm_trust,hm_budget,hm_publish,hm_policies,hm_window,hm_prune_usage,hm_prune_webhooks,hm_record_tls to hodeconnect;
  grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;

@@ -2,13 +2,16 @@ import type { DispatchResult, ProviderPort } from "../../contracts/provider.js";
 import type { App } from "../access/registry.js";
 import type { Store } from "../storage/store.js";
 import type { Observability } from "../observability/metrics.js";
+import type { Pin } from "./portability.js";
+import { rehearsalPort } from "./zoho/rehearsal.js";
 import { Sink } from "./sink.js";
 function secondaryPort(app: App, port: ProviderPort) {
   if (app.route.type !== "sink" || !(port instanceof Sink))
     throw new Error("Missing pinned adapter");
   return new Sink("other");
 }
-function availableAccess(fence: { access: number; start: number }) {
+function availableAccess(fence: Awaited<ReturnType<Store["fence"]>>) {
+  if (!fence) return Infinity;
   const remaining = Math.floor(
     fence.access - (performance.now() - fence.start),
   );
@@ -30,25 +33,60 @@ export type DispatchPort =
       features: ProviderPort["features"];
       prepare(): Promise<ProviderPort>;
     };
+function selectPort(
+  store: Store,
+  app: App,
+  port: ProviderPort,
+  secondary: boolean,
+  pin: Pin | undefined,
+  alternative?: (revision: number) => ProviderPort,
+) {
+  let rehearsal: ReturnType<typeof rehearsalPort> | undefined;
+  if (pin?.provider === "zoho") {
+    if (
+      !alternative ||
+      !app.zoho ||
+      store.deployment?.role !== "worker" ||
+      secondary
+    )
+      throw new Error("Missing pinned provider");
+    port = alternative(pin.routeRevision);
+  } else if (pin?.provider === "zoho-test") {
+    if (!(port instanceof Sink) || secondary || store.deployment)
+      throw new Error("Missing rehearsal transport");
+    rehearsal = rehearsalPort(app, pin);
+    port = rehearsal.port;
+  } else if (secondary) port = secondaryPort(app, port);
+  return { port, rehearsal };
+}
 export async function dispatch(
   store: Store,
   app: App,
   source: DispatchPort,
   obs?: Pick<Observability, "provider">,
   target?: string,
+  alternative?: (revision: number) => ProviderPort,
 ) {
   // A committed reservation consumes rolling quota even when released.
   // Pin credentials first. No other work may rotate this serial worker's port.
   let port = "prepare" in source ? await source.prepare() : source;
   const job = await store.claim(app, source.features.maxEncodedBytes, target);
   if (!job) return false;
-  const { traceParent, secondary, ...mail } = job;
+  const { traceParent, secondary, pin, ...mail } = job;
+  let rehearsal: ReturnType<typeof rehearsalPort> | undefined;
   let fence;
-  let access = Infinity;
+  let access: number;
   try {
-    if (secondary) port = secondaryPort(app, port);
+    ({ port, rehearsal } = selectPort(
+      store,
+      app,
+      port,
+      !!secondary,
+      pin,
+      alternative,
+    ));
     fence = await store.fence(app, mail.attemptId);
-    if (fence) access = availableAccess(fence);
+    access = availableAccess(fence);
   } catch (error) {
     await releaseUnsent(store, app, mail.attemptId);
     throw error;
@@ -65,7 +103,7 @@ export async function dispatch(
       result = await port.sendOnce(
         mail,
         AbortSignal.timeout(Math.min(10000, remaining, access)),
-        fence ? Date.parse(mail.expiresAt) - remaining : undefined,
+        fence || rehearsal ? Date.parse(mail.expiresAt) - remaining : undefined,
       );
     } catch {
       result = { outcome: "unknown", reason: "interrupted" };
@@ -78,6 +116,13 @@ export async function dispatch(
     result.outcome === "accepted"
   ) {
     await store.settleSink(app, mail, result.receiptId);
+  } else if (rehearsal && result.outcome === "accepted") {
+    await store.settleRehearsal(
+      app,
+      mail,
+      result.receiptId,
+      rehearsal.feedback(store.clock()),
+    );
   } else await store.settle(app, mail, result);
   return true;
 }

@@ -4,6 +4,12 @@
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
+[Decision 0022](decisions/0022-provider-portability.md) defines the M5 provider boundary and [qualification checks](runbooks/zoho.md).
+
+[Decision 0021](decisions/0021-transport-boundary.md) applies the PR #7 boundary to M5–M8. Product teams own business decisions and tests. [T102–116](roadmap/acceptance.md#ortak-taşıma-kabulü) specify the planned transport checks.
+
+[Decision 0020](decisions/0020-product-fleet.md) defines [M4f](roadmap/phases/04f-fleet/README.md) for multiple products, workload identities, provider renewals and signed installation. [PR #7](roadmap/acceptance.md#pr-7-merge) merged M4e and M4f. [Product installation](runbooks/product-release.md) and permission to send require separate decisions.
+
 [Local decision 0019](decisions/0019-common-messaging.md) defines [M4e](roadmap/phases/04e-messaging/README.md) for application-owned message types, locales and content, multi-application operations, reporting and optional quotas. [REST v2](integrations/v2.md) is the sole product API. Production acceptance remains separate.
 
 [Local implementation decision 0016](decisions/0016-application-access.md) covers [M4d](roadmap/phases/04d-application-access/README.md), the private application onboarding and provider policy work required before the first product connection.
@@ -21,9 +27,9 @@ The phase tracker owns live execution status. This page preserves the original d
 | D01 | Confirmed | Prioritize a single REST API, documented parameters, event consumption, security and replaceable providers. Build UI and usage reports later. | A separate product must run independently. |
 | D02 | Confirmed | HodeTech internal product backends first, with an organization boundary for possible future customers. | External customer, sender ownership or billing requirements appear. |
 | D03 | Pilot choice | SES v2 first, Zoho second. Keep an offline fake for all deterministic tests. | Regional approval, data location, policy or support prevents use. |
-| D04 | Implemented locally | One recipient per delivery. [Approved alert copies](decisions/0010-scoped-submission.md) share one admission transaction. A request key survives credential rotation. | Batch cost or thread semantics justify a separate API. |
+| D04 | Implemented locally | A [REST v2 submission](integrations/v2.md) has one intent and one delivery per recipient. A request key survives credential rotation. | [M6-03](roadmap/phases/06-service-mail/README.md) considers independent items with their own keys and results. |
 | D05 | Implemented locally | PostgreSQL coordinates jobs and an ordered pull feed. Each subscriber owns a checkpoint. API and workers can run separately. | Measured queue lag, contention or recovery needs justify extra infrastructure. |
 | D06 | Implemented locally | No automatic replay after an ambiguous handoff. Keep original bindings until evidence resolves. | A provider supplies an enforceable, independently tested guarantee covering the complete retry window. |
-| D07 | Proposed | Separate campaign, reply routing and mailbox responsibilities. | Consent, content and abuse controls are independently qualified. |
+| D07 | Planned boundary | Products own campaigns, recipient preferences and conversations. M7 and M8 cover authorized transport and routing. | A new channel, data flow or stronger cancellation guarantee is needed. |
 | D08 | Confirmed service choice | All HodeTech projects use HodeConnect for product email integrations. [Product requirements](decisions/0002-product-templates.md) inform the M2c catalog. | The owner changes the service boundary or introduces external sending identities. |
-| D09 | Confirmed sequence, local implementation | [M2c](decisions/0005-catalog.md) and the [versioned library](decisions/0011-template-library.md) own brand profiles, template engine and product templates before M3 and M4. M6 expands later use cases. | A new product requires another schema, simultaneous API versions or independent publishing. Reopened in [M4e](roadmap/phases/04e-messaging/README.md) for a single active product API under [decision 0019](decisions/0019-common-messaging.md). |
+| D09 | Updated after PR #7 | [M2c](decisions/0005-catalog.md) covers historical catalog work. [Decision 0019](decisions/0019-common-messaging.md) allows direct content and optional product-owned templates. M6 tests common delivery behavior. | Revisit when a new technical capability is needed. New business fields, copy and locales belong to the product. |

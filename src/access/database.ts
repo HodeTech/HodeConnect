@@ -13,14 +13,14 @@ export const isolatedRole = `
       (has_any_column_privilege(oid,'SELECT,UPDATE,INSERT,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER')))))
   and not exists(select 1 from pg_proc where pronamespace='hm_private'::regnamespace
     and (proowner=current_user::regrole or has_function_privilege(oid,'EXECUTE')))
-  and (select count(*)=20 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
+  and (select count(*)=22 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
     and c.relowner<>current_user::regrole and
     (select count(*)=1 and bool_and(polname='isolate' and polcmd='*' and polpermissive and polroles='{0}'
      and pg_get_expr(polqual,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$
      and pg_get_expr(polwithcheck,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$)
      from pg_policy where polrelid=c.oid))
    from pg_class c where relnamespace='public'::regnamespace and relname in
-   ('hm_design','hm_submission','hm_rules','hm_asset','hm_probe','hm_binding','hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
+   ('hm_route','hm_webhook','hm_design','hm_submission','hm_rules','hm_asset','hm_probe','hm_binding','hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
     'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
@@ -50,6 +50,9 @@ function permissions(role: Role): Record<string, Permissions> {
       message: [
         "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline cancel_requested",
       ],
+      route_health: ["*"],
+      route: ["scope profile revision target plan recorded"],
+      webhook: ["scope received results"],
       usage_message: ["*"],
       stream: ["scope history_from last_api_at last_feed_at"],
       rules: ["*"],
@@ -62,6 +65,8 @@ function permissions(role: Role): Record<string, Permissions> {
     };
   if (role === "operator")
     return {
+      route_health: ["*"],
+      route: ["*", "scope profile revision target plan actor operation"],
       rules: ["*", "*"],
       asset: [],
       stream: ["scope"],
@@ -72,6 +77,20 @@ function permissions(role: Role): Record<string, Permissions> {
       control: ["*", "scope revision action ticket credential_id"],
     };
   return runtimePermissions(role);
+}
+function providerPermissions(
+  all: boolean,
+  reader: boolean,
+  inbox: boolean,
+): Record<string, Permissions> {
+  let route: Permissions = [],
+    webhook: Permissions = [];
+  if (reader) route = [all ? "*" : "scope profile revision target plan"];
+  if (inbox)
+    webhook = all
+      ? ["*", "*", "", true]
+      : ["*", "scope request_hash payload_hash results"];
+  return { route, webhook, route_health: reader ? ["*"] : [] };
 }
 function runtimePermissions(role: Role): Record<string, Permissions> {
   const all = role === "combined",
@@ -97,6 +116,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
+    ...providerPermissions(all, api || worker, inbox),
     submission: [read, create, "", worker],
     design: [read, create],
     asset: assetPermissions(all, worker, read, upload),
@@ -187,6 +207,8 @@ const routines: Record<string, Role[]> = {
   "hm_rule_usage(jsonb,text,boolean,integer,text,text)": ["reports"],
   "hm_window()": ["worker"],
   "hm_prune_usage()": ["worker"],
+  "hm_record_tls(text,integer,text,boolean,boolean)": ["worker"],
+  "hm_prune_webhooks()": ["worker"],
   "hm_safety(text[],boolean)": ["intake"],
   "hm_resolve(text,text,text,timestamptz)": ["worker", "intake"],
   "hm_reserve(text,text,text,text,timestamptz,jsonb,jsonb,integer,bigint)": [
@@ -206,6 +228,12 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
         ? roles.some((r) => r !== "platform" && r !== "reports")
         : roles.includes(role),
   }));
+  // Installed with the staff reporting role only. All other roles must lack EXECUTE.
+  if (role === "reports")
+    functions.push({
+      name: "public.hm_trace(text,text[],integer,text)",
+      allowed: true,
+    });
   const result = await pool.query<{ safe: boolean }>(
     `
  with expected as (select to_regprocedure(name) oid, allowed from jsonb_to_recordset($1::jsonb) as x(name text,allowed boolean)),
@@ -214,6 +242,12 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  select ` +
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
+ and exists(select from pg_constraint where conrelid='public.hm_route'::regclass and conname='hm_route_kind' and contype='c' and convalidated)
+ and exists(select from pg_class where relname='provider_tls' and relnamespace='hm_private'::regnamespace and relkind='r')
+ and (select count(*)=4 from pg_index i join pg_class c on i.indexrelid=c.oid
+   where c.relnamespace='public'::regnamespace and i.indisvalid and i.indisready
+   and ((i.indrelid='public.hm_message'::regclass and c.relname in ('hm_zoho_wait','hm_recent_probes','hm_sender_trace'))
+     or (i.indrelid='public.hm_webhook'::regclass and c.relname='hm_webhook_received')))
  and exists(select 1 from pg_attribute where attrelid='public.hm_message'::regclass
    and attname='v2' and atttypid='jsonb'::regtype and not attisdropped)
  and exists(select 1 from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum
@@ -227,7 +261,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
    and a.attname='cancel_requested' and a.attnotnull and a.atttypid='boolean'::regtype and pg_get_expr(d.adbin,d.adrelid)='false')
  and (select count(*)=2 from pg_attribute where attrelid='public.hm_stream'::regclass and not attisdropped
    and attname in ('last_api_at','last_feed_at') and atttypid='timestamptz'::regtype)
- and (select count(*)=3 from pg_class where relnamespace='public'::regnamespace and relname in ('hm_delivery','hm_ledger','hm_usage_message') and relkind='v'
+ and (select count(*)=4 from pg_class where relnamespace='public'::regnamespace and relname in ('hm_delivery','hm_ledger','hm_usage_message','hm_route_health') and relkind='v'
    and reloptions = array['security_barrier=true']
    and relowner=(select nspowner from pg_namespace where nspname='hm_private'))
  and (select count(*)=6 from pg_attribute where attrelid=to_regclass('public.hm_delivery') and not attisdropped
@@ -256,7 +290,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
    ('hm_submission'::regclass,'hm_design'::regclass,'hm_rules'::regclass,'hm_asset'::regclass)
    and conname in ('hm_receipt_shape','hm_definition_shape','hm_rule_shape','hm_asset_key'))
  and exists(select from pg_index where indexrelid=to_regclass('public.hm_message_v2') and indisvalid and indisready)
- and (select count(*)=23 and bool_and(
+ and (select count(*)=26 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
  and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped

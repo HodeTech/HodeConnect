@@ -4,6 +4,16 @@
 
 [Bağlantı ve yetkileri](network.md) kur, [e-posta örneğini](email.md) sentetik ortamda çalıştır. [HTTP sözleşmesinde](v2.md) yer alan `/v2` yollarını kullan. Ürün sunucusu gönderim, durum, iptal ve olay süreçlerini kendi sorumluluklarıyla eşler. Tarayıcı HodeConnect kimliği taşımaz.
 
+### Karar ve test sahipliği
+
+| Değişiklik | Üründe uygulayın ve sınayın | HodeConnect’te kontrol edin |
+| --- | --- | --- |
+| Yeni bir bildirim veya dil | Alıcıyı, iş koşulunu, dili, metni, tutarı ve hedef bağlantıyı belirleyin. Hazır `content` ile başlayabilir veya kendi `template` tanımınızı yayımlayabilirsiniz. | İşlem hakkı, izinli profil ve adres, zarf biçimi. Yönetilen şablonda ayrıca kapsam, yayın, sürüm, dil ve parametre biçimi. |
+| Karar değişti | Gönderilmemiş işi ürün kuyruğunda durdurun. Kabul belirsizse özgün anahtarla [iptal isteyin](operations.md). Yeni bir iş gerekip gerekmediğine sonuçla birlikte karar verin. | İptal, aktarım ve geç kanıtları ayrı izleyin. Sağlayıcıya devredilmiş bir ileti geri çağrılamaz. |
+| Teslimat sonucu geldi | Bildirimi tekilleştirin. Ödeme, giriş, üyelik veya destek işlemini kendi kaynağınızdan doğrulayın. | [Alıcı durumu ve kanıtı](events.md) okuyun. Profil veya şablon adı yeni yetki vermez. |
+
+Başarılı `POST /v2/messages/validate` gönderim, alıcı izni veya iş verisinin doğruluğunu kanıtlamaz. Örneğin şablon bir alanı metin olarak bekliyorsa biçime uyan yanlış tutarı ancak ürün yakalar. Kimliğin kapsamıyla beklenen kapsam uyuşmazsa platform isteği reddeder. Yetkili bir kimlikle yanlış kişiyi seçmeyi önlemek ise ürüne aittir. [Sorumluluk kararı](../decisions/0021-transport-boundary.md)
+
 ## 2. Ürünü incele ve sınırları belirle
 
 1. Mevcut SMTP, sağlayıcı SDK’sı, arka plan görevleri, yeniden denemeler, zamanlanmış işler ve elle tekrar gönderme ekranlarını çıkar. Aynı işin iki yoldan e-posta üretip üretmediğini kontrol et.

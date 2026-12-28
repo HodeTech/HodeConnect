@@ -8,6 +8,12 @@ export class Denied extends Error {
     super("Request refused");
   }
 }
+// Only a same-key submission that reached expiry validation after receipt lookup.
+export class ExpiredProbe extends Denied {
+  constructor() {
+    super(422, "provider");
+  }
+}
 export const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9]\d{0,11}$/);
 export const uuid = z.uuid().toLowerCase();
 export type DB = PoolClient;

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { staffResponses } from "./staff-responses.mjs";
 import { z } from "zod";
 import { templateAction } from "../dist/src/platform/plan.js";
+import { destination } from "../dist/src/messaging/submission.js";
 import { envelope } from "../dist/src/staff/service.js";
 const scope = "hodetech/sample/backend/development";
 const operation = "664700d4-ef1a-411e-9883-dd98fbd01083",
@@ -86,6 +87,8 @@ const examples = Object.fromEntries(
       confirm: scope,
       reason: "OPS-105",
     },
+    { action: "overview", days: 7 },
+    { action: "trace", days: 7, recipient: "reader@example.org" },
     { action: "find", id: "msg_" + "a".repeat(24) },
     {
       action: "trial",
@@ -133,6 +136,45 @@ const examples = Object.fromEntries(
     { action: "switch", scope },
     { action: "close", target },
     { action: "result", id: target },
+    { action: "providers", days: 7 },
+    {
+      action: "providerSave",
+      reason: "OPS-12",
+      confirm: scope,
+      revision: 0,
+      baseline: "a".repeat(64),
+      config: {
+        primary: "primary",
+        overrides: [],
+        zoho: { name: "EU", senders: ["a".repeat(64)] },
+      },
+    },
+    {
+      action: "providerCheck",
+      alternate: true,
+      slot: "a".repeat(64),
+      revision: 1,
+      expiresAt: "2030-01-01T00:05:00Z",
+    },
+    {
+      action: "providerTest",
+      alternate: true,
+      slot: "a".repeat(64),
+      revision: 1,
+      expiresAt: "2030-01-01T00:05:00Z",
+      reason: "OPS-12",
+      confirm: scope,
+    },
+    { action: "routeCheck", profile: "receipts" },
+    {
+      action: "routeChange",
+      profile: "receipts",
+      target: "zoho-test",
+      candidate: "a".repeat(64),
+      confirm: scope,
+      reason: "OPS-12",
+      revision: 0,
+    },
   ].map((command, i) => [
     command.action,
     {
@@ -261,6 +303,9 @@ const schema = {
               "designWrite",
               "trialSend",
               "quota",
+              "routeChange",
+              "providerSave",
+              "providerTest",
               "extend",
               "switch",
               "request",
@@ -294,6 +339,17 @@ const schema = {
 };
 // The archived test harness shares the internal envelope parser only.
 for (const group of schema.properties.command.anyOf) {
+  for (const variant of group.oneOf) {
+    if (variant.properties.action.const === "trace") {
+      variant.anyOf = [{ required: ["sender"] }, { required: ["recipient"] }];
+      Object.assign(
+        variant.properties.recipient,
+        z.toJSONSchema(destination, { io: "input", target: "openapi-3.0" }),
+      );
+      variant.description =
+        "Administrator only. Exact mailbox or configured sender. Both filters must match when supplied. Recipient search requires a mounted scope-specific lookup key.";
+    }
+  }
   group.oneOf = group.oneOf.filter(
     ({ properties: { action } }) =>
       !(action.enum ?? [action.const]).every(templateAction),
@@ -328,7 +384,7 @@ responses[200].content["application/json"].schema = success;
 responses[200]["x-command-responses"] = byAction;
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.3.0" },
+  info: { title: "HodeConnect private staff", version: "1.4.0" },
   components: {
     schemas,
     securitySchemes: {
@@ -350,7 +406,7 @@ const doc = {
     "/staff/v1/command": {
       post: {
         description:
-          "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for designRead/designWrite. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
+          "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         security: [{ session: [] }],
         parameters: [
           {

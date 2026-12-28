@@ -30,7 +30,9 @@ Bu bölümü ve sonundaki kabul listesini üründeki entegrasyon belgesine kopya
 | Alıcının kaynağı, yetki ve tercih kontrolü, vazgeçme veya iptal kuralı | … |
 | Gönderen profili, izinli adresi seçen kural, yanıt profili ve kopya izni | … |
 | İçerik kaynağı, doğrulama sahibi ve kullanıcı girdileri için denetim | … |
-| Doğrudan içerikte varsa tür ve sürüm çifti, gerekiyorsa abonelikten ayrılma işlemi ve tercih kaynağı | … |
+| Üründe iş kuralı ihlalini önleyen test ile HodeConnect’te kapsam veya zarf hatasını gösteren testin ayrı kanıtları | … |
+| Doğrudan içerikte varsa tür ve sürüm çifti | … |
+| Her iki içerik yolunda gerekiyorsa abonelikten ayrılma işlemi, tercih kaynağı ve bekleyen niyetlerin iptali | … |
 | Şablon kullanılıyorsa anahtar, sözleşme sürümü, içerik sürümü, diller ve alternatif dil seçimi | … |
 | Makbuzda seçilen profil ve yönetilen şablonda dil ile sürüm kontrolü | … |
 | Değişken → ürün kaynağı, tipi, sınırı ve veri sınıfı. Sentetik örneğe bağlantı | … |

@@ -212,14 +212,25 @@ try {
   await finance.selectOption("#view select", "1");
   await finance.getByText("1,234567", { exact: true }).waitFor();
   await finance.getByText("−0,000001", { exact: true }).waitFor();
-  await finance.getByText("1,234568", { exact: true }).waitFor();
+  for (const group of [".balance-line", ".invoice"])
+    await finance
+      .locator(group)
+      .filter({ hasText: "EUR" })
+      .getByText("1,234568", { exact: true })
+      .waitFor();
   await finance.getByText("Farkı inceleyin", { exact: true }).waitFor();
   await finance.getByRole("button", { name: "Eşleşti", exact: true }).click();
   assert.equal(await finance.locator(".invoice:visible").count(), 0);
-  await finance.getByRole("button", { name: "Tümü", exact: true }).click();
+  assert(await finance.getByRole("button", { name: "CSV indir" }).isDisabled());
+  await finance.getByRole("button", { name: "Fark var", exact: true }).click();
   const csv = finance.waitForEvent("download");
   await finance.getByText("CSV indir").click();
   const output = readFileSync(await (await csv).path(), "utf8");
+  assert.equal(
+    output.trim().split(/\r?\n/).length,
+    1 + (await finance.locator(".invoice:visible").count()),
+  );
+  await finance.getByRole("button", { name: "Tümü", exact: true }).click();
   assert(
     output.includes(scope + ",") &&
       output.includes("1234567,-1,1234568") &&

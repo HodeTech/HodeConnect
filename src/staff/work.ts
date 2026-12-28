@@ -1,16 +1,34 @@
+import {
+  routeCheck,
+  routeChange,
+  compareRoutes,
+  changeRoute,
+} from "./routes.js";
+import {
+  providers,
+  providerSave,
+  providerTest,
+  providerCheck,
+  readProviders,
+  saveProviders,
+} from "./providers.js";
+import { live, senderSlot, probeBody } from "../delivery/directory.js";
+import { rehearsal } from "../delivery/portability.js";
 import { providerPreview } from "../access/provider.js";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { X509Certificate } from "node:crypto";
 import {
   credentialId,
+  policy,
   control,
   ControlConflict,
   certificateId,
 } from "../access/control.js";
 import { digest, scope, type App } from "../access/registry.js";
-import { Denied } from "./common.js";
+import { Denied, ExpiredProbe } from "./common.js";
 import {
+  scoped,
   period,
   simulation,
   usage,
@@ -20,7 +38,7 @@ import {
 import { rules } from "../messaging/quota.js";
 import { actions } from "../messaging/library.js";
 import { definition } from "../messaging/content.js";
-import { request } from "../messaging/submission.js";
+import { destination, request } from "../messaging/submission.js";
 import { permitted, staffRole } from "../platform/plan.js";
 import { read } from "./report.js";
 const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9]\d{0,11}$/);
@@ -49,6 +67,12 @@ const designWrite = z.discriminatedUnion("action", [
 export const command = z.discriminatedUnion("action", [
   period,
   simulation,
+  routeCheck,
+  routeChange,
+  providers,
+  providerSave,
+  providerTest,
+  providerCheck,
   z.strictObject({
     action: z.literal("quota"),
     rules,
@@ -74,6 +98,14 @@ export const command = z.discriminatedUnion("action", [
     finance: z.literal(true).optional(),
     days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
   }),
+  z
+    .strictObject({
+      action: z.literal("trace"),
+      sender: z.email().max(254).optional(),
+      recipient: z.string().max(512).optional(),
+      days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
+    })
+    .refine((c) => !!(c.sender || c.recipient)),
   z.strictObject({
     action: z.literal("find"),
     id: z.string().regex(/^msg_[a-zA-Z0-9_-]{16,64}$/),
@@ -119,6 +151,29 @@ export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["disable", "delete"]), ...revision }),
 ]);
 export type Command = z.infer<typeof command>;
+async function rejectProbe(
+  response: Response,
+  send: boolean,
+  expiresAt: string,
+): Promise<never> {
+  if (send && response.status === 422 && Date.parse(expiresAt) <= Date.now()) {
+    const problem = await response.json();
+    if (problem?.field === "/expiresAt" && problem.code === "invalid_message")
+      throw new ExpiredProbe();
+  }
+  const status = response.status === 401 ? 403 : response.status;
+  throw new Denied(
+    [400, 403, 404, 409, 412, 413, 422, 423, 429].includes(status)
+      ? status
+      : 503,
+    "provider",
+  );
+}
+function authorizeWork(role: string, c: Command, s: string) {
+  const member = staffRole.safeParse(role);
+  if (!member.success || !permitted(member.data, c.action, s))
+    throw new Denied();
+}
 // Only a redacted projection of a local, public certificate copy reaches the browser.
 export function certificateStatus(copy: Buffer | undefined, id: string) {
   try {
@@ -147,9 +202,9 @@ export function trialAllowed(
 ) {
   return (
     !!app.messaging &&
-    app.environment === "development" &&
+    ((app.environment === "development" && app.route.type === "sink") ||
+      (live(app) && app.deliveryTest?.credential === digest(lib.token))) &&
     app.enabled &&
-    app.route.type === "sink" &&
     !!app.workload &&
     lib.workload === app.workload &&
     app.credentials.some(
@@ -195,6 +250,7 @@ export class Work {
       trial?: string;
       trialCall?: (path: string, init: RequestInit) => Promise<Response>;
     },
+    readonly recipientLookup?: (address: string, legacy?: boolean) => string,
   ) {}
   async studioAccess() {
     const closed = { editing: false, designs: false, testing: false };
@@ -258,6 +314,8 @@ export class Work {
           .filter(
             (x) =>
               x.scopes.length === 1 &&
+              (!this.app.deliveryTest ||
+                credentialId(this.app.deliveryTest.credential) !== x.id) &&
               !x.revoked &&
               !status.peers.some((peer) => peer.key === x.id && peer.revoked) &&
               Date.parse(x.expiresAt) > Date.now(),
@@ -299,6 +357,7 @@ export class Work {
     return (
       this.app.environment === "development" &&
       this.app.route.type === "sink" &&
+      !this.app.deliveryTest &&
       this.ready(this.studio?.trial, "messages.write")
     );
   }
@@ -358,6 +417,69 @@ export class Work {
       );
     return result;
   }
+  async overview(start: Date, end: Date) {
+    const s = scope(this.app);
+    const access = await scoped(this.operator, s, true, (db) => policy(db, s));
+    let restriction = "none";
+    if (access.stopped) restriction = "stopped";
+    else if (access.paused) restriction = "paused";
+    else if (!this.app.enabled) restriction = "disabled";
+    return scoped(this.data, s, true, async (db) => {
+      const daily = (
+        await db.query(
+          `select (admitted at time zone 'UTC')::date::text as day,
+        v2->>'delivery'='synthetic' as synthetic,
+        count(*)::int as total,
+        count(*) filter(where state='delivered')::int as delivered,
+        count(*) filter(where state in ('scheduled','queued','retry_wait','submitted','dispatching'))::int as pending,
+        count(*) filter(where state in ('failed','unknown','delayed','bounced','complained','expired'))::int as attention
+        from hm_usage_message where scope=$1 and admitted >= $2 and admitted < $3
+        and v2->>'delivery' in ('synthetic','provider') group by 1,2 order by 1,2`,
+          [s, start, end],
+        )
+      ).rows;
+      const activity = (
+        await db.query(
+          "select last_api_at,last_feed_at from hm_stream where scope=$1",
+          [s],
+        )
+      ).rows[0];
+      return {
+        scope: s,
+        restriction,
+        synthetic: this.app.route.type === "sink",
+        profiles: new Set(this.app.messaging?.senders.map((x) => x.profile))
+          .size,
+        daily,
+        lastApi: activity?.last_api_at ?? null,
+        lastFeed: activity?.last_feed_at ?? null,
+      };
+    });
+  }
+  private async trace(c: Extract<Command, { action: "trace" }>, s: string) {
+    const address =
+      c.recipient === undefined ? null : destination.safeParse(c.recipient);
+    if (address && !address.success) throw new Denied(422, "recipient");
+    if (address && !this.recipientLookup) throw new Denied(403, "recipient");
+    const tag = address ? this.recipientLookup!(address.data) : null;
+    const origins = c.sender
+      ? (this.app.messaging?.senders ?? [])
+          .filter((x) => x.address.toLowerCase() === c.sender!.toLowerCase())
+          .map(senderSlot)
+      : null;
+    return scoped(this.data, s, true, async (db) => {
+      const { rows } = await db.query(
+        "select * from public.hm_trace($1,$2,$3,$4)",
+        [
+          tag,
+          origins,
+          c.days,
+          address ? this.recipientLookup!(address.data, true) : null,
+        ],
+      );
+      return { items: rows.slice(0, 50), more: rows.length > 50 };
+    });
+  }
   async comparison(c: Extract<Command, { action: "usage" }>, role: string) {
     const s = scope(this.app);
     if (role !== "admin" || !permitted(role, "usage", s)) throw new Denied();
@@ -376,11 +498,72 @@ export class Work {
     if (!actor || c.confirm !== s) throw new Denied();
     return applyRules(this.operator, s, actor, c.revision, c.rules, operation);
   }
+  private canProbe() {
+    const token = this.studio?.trial;
+    return (
+      this.ready(token, "messages.write") &&
+      (rehearsal(this.app) || live(this.app)) &&
+      !!token &&
+      this.app.deliveryTest?.credential === digest(token)
+    );
+  }
+  private async providerProbe(
+    c: Extract<Command, { action: "providerTest" | "providerCheck" }>,
+    operation?: string,
+  ) {
+    const sender = this.app.messaging?.senders.find(
+      (s) => senderSlot(s) === c.slot,
+    );
+    const send = c.action === "providerTest";
+    if (
+      !sender ||
+      !this.canProbe() ||
+      (send && (!operation || c.confirm !== scope(this.app)))
+    )
+      throw new Denied();
+    const response = await (this.studio?.trialCall ?? this.call)(
+      send ? "/v2/messages" : "/v2/messages/validate",
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(5000),
+        redirect: "error",
+        headers: {
+          authorization: "Bearer " + this.studio!.trial!,
+          "x-hodeconnect-expected-scope": scope(this.app),
+          "content-type": "application/json",
+          ...(send && operation && { "idempotency-key": operation }),
+        },
+        body: JSON.stringify(
+          probeBody(this.app, sender, c.revision, c.expiresAt, c.alternate),
+        ),
+      },
+    );
+    if (!response.ok) return rejectProbe(response, send, c.expiresAt);
+    return response.json();
+  }
   async run(c: Command, role: string, actor?: string, operation?: string) {
     const s = scope(this.app);
-    const member = staffRole.safeParse(role);
-    if (!member.success || !permitted(member.data, c.action, s))
-      throw new Denied();
+    authorizeWork(role, c, s);
+    if (c.action === "providers")
+      return readProviders(
+        this.data,
+        this.operator,
+        this.app,
+        c.days,
+        this.canProbe(),
+      );
+    if (c.action === "providerSave") {
+      if (!actor || !operation) throw new Denied();
+      return saveProviders(this.operator, this.app, c, actor, operation);
+    }
+    if (c.action === "providerTest" || c.action === "providerCheck")
+      return this.providerProbe(c, operation);
+    if (c.action === "routeCheck")
+      return compareRoutes(this.data, this.app, c.profile, this.operator);
+    if (c.action === "routeChange") {
+      if (!actor || !operation) throw new Denied();
+      return changeRoute(this.operator, this.app, c, actor, operation);
+    }
     if (c.action === "usage") {
       return usage(this.data, s, c, role);
     }
@@ -413,6 +596,12 @@ export class Work {
       Command,
       {
         action:
+          | "providers"
+          | "providerSave"
+          | "providerTest"
+          | "providerCheck"
+          | "routeCheck"
+          | "routeChange"
           | "usage"
           | "quota"
           | "simulate"
@@ -425,6 +614,7 @@ export class Work {
     role: string,
     s: string,
   ) {
+    if (c.action === "trace") return this.trace(c, s);
     if (c.action === "report") {
       return this.readReport(c, role);
     }

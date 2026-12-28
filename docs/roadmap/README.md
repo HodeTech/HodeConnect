@@ -1,8 +1,16 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
-**27 Aralık 2026 · M4e-01, 16, 17.** Ürün bağlantıları yalnız [REST v2](../integrations/README.md) kullanır. [Uygulama ve geri dönüş kaydı](phases/04e-messaging/qualification.md#tek-ürün-apisi) önceki paralel yayın planının yerini alır. Önceki faz ve PR kayıtları tarihsel kanıttır.
+**27 Aralık 2026 · [PR #7](https://github.com/HodeTech/HodeConnect/pull/7) birleşti.** [M4e](phases/04e-messaging/README.md) ve [M4f](phases/04f-fleet/README.md) geliştirmeleri [`ca590d1`](https://github.com/HodeTech/HodeConnect/commit/ca590d1bd5b85bb3225db1ea682255959bd359ed) ile `main` dalına alındı. [Birleşme ve test kaydı](acceptance.md#pr-7-merge) 33 görevin teslimatını kapsıyor. 20 görevin yerel kabulü tamamlandı. 13 görev için hedef ortam veya bağımsız kabul bekleniyor. Son kayıtlı kurulum [PR #6 yönetim yayını](acceptance.md#pr-6-merge-and-manual-management).
 
-**26 Aralık 2026 · [M4e](phases/04e-messaging/README.md) yerel v2 sürümü.** Şablonsuz veya yönetilen e-posta, dil ve gönderici seçimi, [kullanım ve isteğe bağlı kotalar](phases/04e-messaging/usage.md) yerel olarak sınandı. [Ürün entegrasyonu](../integrations/v2.md) ve [açık kabul işleri](phases/04e-messaging/qualification.md#yerel-sonuçlar) ayrı izleniyor. Mevcut yönetim kurulumu otomatik güncellenmez.
+## PR #7 ile tamamlanan geliştirmeler
+
+- [x] **M4e-01…10** · Tek ürün API’si [REST v2](../integrations/README.md), şablonsuz metin ve HTML, sürümlü çok dilli şablonlar, gönderici seçimi, zamanlama ve alıcı bazında sonuç. [Geçiş kaydı](phases/04e-messaging/qualification.md#tek-ürün-apisi) önceki paralel yayın planının yerini alır.
+- [x] **M4e-11…17** · [Kullanım, isteğe bağlı kota ve maliyet](phases/04e-messaging/usage.md), kurulum sihirbazı, konsol, sentetik posta kutusu, [geçiş ve kurtarma provaları](phases/04e-messaging/qualification.md).
+- [x] **M4f-01…07** · [Çoklu uygulama ve profil](phases/04f-fleet/step1.md), [erişim yönetimi](phases/04f-fleet/step2.md), [imzalı kapalı kurulum ve ağ planı](phases/04f-fleet/step5.md), [sağlayıcı yetkilerinin yenilenmesi](phases/04f-fleet/renewal.md).
+- [x] **M4f-08…16** · [İptal, abonelik ve teslimat kanıtı](phases/04f-fleet/step3.md), [sağlık, kapasite ve raporlar](phases/04f-fleet/step4.md), 35 panel komutu için yanıt şemaları ve [iki ürünle yerel doğrulama](phases/04f-fleet/review-7.md#birleşmiş-sürüm).
+- [ ] **Saha kabulü** · [M4e-14, 16, 17](phases/04e-messaging/qualification.md#yerel-sonuçlar) ve [M4f-02…07, 10, 13…15](phases/04f-fleet/README.md#üretime-geçmeden-önce). [Sıradaki işler](#sıradaki-işler) ürün bağlantısı ve gönderim için gereken kararları gösterir.
+
+## Önceki teslimatlar
 
 **25 Aralık 2026 · [PR #4](https://github.com/HodeTech/HodeConnect/pull/4) birleşti.** 44 commit ve 191 dosyalık çalışma [094b3a2](https://github.com/HodeTech/HodeConnect/commit/094b3a2cd4569c64f7c72c7d8594d40497aaa1c9) ile `main` dalına alındı. M4c ve M4d’nin 22 görevi için geliştirme ve yerel testler tamamlandı. [PR, development ve main için sentetik doğrulama geçti](acceptance.md#pr-4-merge). Ürün bağlantısı ve üretim gönderimi kapalı.
 
@@ -39,21 +47,21 @@
 
 ## Bugün nerede duruyoruz?
 
-**17 fazdaki 131 görevin** 56’sı yerelde doğrulandı (`local`), altısı sürüyor (`active`), 50’si dış kanıt bekliyor (`blocked`) ve 19’u planlandı (`planned`). Üretim trafiği ve genel gönderim kapalı.
+**17 fazdaki 131 görevin** 56’sı yerelde doğrulandı (`local`), altısı sürüyor (`active`), 53’ü dış kanıt bekliyor (`blocked`) ve 16’sı planlandı (`planned`). [Son kayıtlı kurulumda](phases/04d-application-access/production.md#imzalı-yönetim-yayını) ürün trafiği ve genel gönderim kapalıydı.
 
-| Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
+| Faz | Yerel kabulü tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
 | [M0](phases/00-scope/README.md) | 1 / 5 | M0-05 ile [ürün sınırları](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) | M0-01…04 için ürün, bütçe, veri ve operasyon kararları |
 | [M1](phases/01-rest/README.md) | 5 / 5 | [E-posta kanalı ve uyumluluk](phases/01-rest/connect.md), altı REST işlemi, [şablon sahipliği ve izinli CC/BCC](../integration.md#uygulama-ve-kopyalar), kalıcı kuyruk, tekilleştirme, iptal ve [olay akışı](../integrations/events.md) | [Yerel pilotun](phases/01-rest/README.md) tekrar denemesi ve eşleşen teslimat olayı için sorumlu onayı |
 | [M2](phases/02-hardening/README.md) | 13 / 13 | [Rezervasyon ve maliyet](phases/02-hardening/handoff.md), rol ayrımı, anahtar değişimi, kesinti, geri yükleme ve [yayın provası](phases/02-hardening/operations.md) | Hedef altyapı, kapasite, kurtarma, bağımsız operatör ve yayın kanıtları |
 | [M2b](phases/02b-observability/README.md) | 10 / 10 | [33 panel](phases/02b-observability/implementation.md), [M4f ile 24 alarm](../runbooks/observability.md#bindingexpiring), iki işçi, kesinti ve toparlanma deneyleri | M2-07 dayanım kabulü, bağımsız çağrı zinciri, erişim ve maliyet doğrulaması |
-| [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
+| [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | Yalnız eski katalog yolu için M2c-05 marka ve M2c-07 ürün içeriği. M2c-08 bağımsız teslim onayı |
 | [M4e](phases/04e-messaging/README.md) | 14 / 17 | v2, içerik, teslimat, kota, operasyon uyarıları ve portal | M4e-14 ve M4e-16…17 için saha ve bağımsız kabul |
-| [M4f](phases/04f-fleet/README.md) | 6 / 16 | Çoklu profil, izlenebilir gönderim ve iptal, kapasite, imzalı kurulum ve entegrasyon standardı | Diğer on görevde yerel uygulama ve saha kabulü ayrı izlenir |
+| [M4f](phases/04f-fleet/README.md) | 6 / 16 | Çoklu profil, izlenebilir gönderim ve iptal, kapasite, imzalı kurulum ve entegrasyon standardı | Ürün CI’ları, kapalı kurulum, ağ, yenileme, sağlayıcı, 24 saatlik yük ve kurtarma |
 
 M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
-**50 görev dış kanıt bekliyor.** On tanesi M4f kapsamında ürün, altyapı ve işletim kabulünü gerektirir. Üçü M4e için çok ürünlü kurulum, bağımsız yeterlilik ve yayın kanıtıdır. PR #4 ile teslim edilen 22 görev bu sayıya dahildir. [M3](phases/03-ses/README.md) için beş sağlayıcı doğrulaması, [M4](phases/04-rollout/README.md) için beş ürün ve operasyon kabulü, [M4b](phases/04b-console/README.md) için dört personel ve raporlama kabulü, [M4c](phases/04c-platform/README.md) için on kimlik, kullanıcı deneyimi, ortam ve yayın görevi ve [M4d](phases/04d-application-access/README.md) için [üretim hazırlığı](phases/04d-application-access/production.md) dahil on üç uygulama erişimi ve bağlantı görevi `blocked` olarak izleniyor. Her biri için yerel geliştirme ve kalan kanıt ilgili fazda ayrıldı.
+**53 görev dış kanıt bekliyor.** [M5’in üç görevi](phases/05-portability/implementation.md) için yerel prova yapıldı. İki alanın DNS doğrulaması tamamlandı. Zoho müşteri incelemesi, veri işleyen kararı ve M4 kabulü bekleniyor. On tanesi M4f kapsamında ürün, altyapı ve işletim kabulünü gerektirir. Üçü M4e için çok ürünlü kurulum, bağımsız yeterlilik ve yayın kanıtıdır. PR #4 ile teslim edilen 22 görev bu sayıya dahildir. [M3](phases/03-ses/README.md) için beş sağlayıcı doğrulaması, [M4](phases/04-rollout/README.md) için beş ürün ve operasyon kabulü, [M4b](phases/04b-console/README.md) için dört personel ve raporlama kabulü, [M4c](phases/04c-platform/README.md) için on kimlik, kullanıcı deneyimi, ortam ve yayın görevi ve [M4d](phases/04d-application-access/README.md) için [üretim hazırlığı](phases/04d-application-access/production.md) dahil on üç uygulama erişimi ve bağlantı görevi `blocked` olarak izleniyor. Her biri için yerel geliştirme ve kalan kanıt ilgili fazda ayrıldı.
 
 **Stockholm SES · son kayıt 25 Aralık.** [İki alan adı ve DKIM](phases/03-ses/qualification.md#stockholm-staging) doğrulandı. [İzinli posta kutusu denemelerinden birinde](phases/03-ses/qualification.md#named-mailbox-exercise) alıcı teslimatı doğruladı. [İzleme izni düzeltildikten sonraki ayrı denemede](phases/03-ses/qualification.md#tracking-override) SES kabulü ile teslimat olayı eşleşti. [Yeni salt okunur kontrol](phases/03-ses/qualification.md#production-access-granted) üretim erişimini (`GRANTED`) doğruladı. Hesap sahibine gelen AWS bildirimi 24 saatte 50.000 alıcı ve saniyede 14 alıcı bildiriyor. Canlı kota ayrıca ölçülmeli. [Eski sandbox başlatıcısı](../runbooks/amazon.md) bu hesapla çalışmaz. Gerçek ürün için hesap ayrımı, gönderici ve kurum kabulü açık.
 
@@ -61,20 +69,28 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 
 ## Sıradaki işler
 
-**27 Aralık 2026 · [M4f](phases/04f-fleet/README.md)** altı ana adımda ürün sınırı, yönetim, API, raporlar, imzalı kurulum ve entegrasyon kabulünü izler. [Yedinci adım](phases/04f-fleet/renewal.md) çalışan süreçlerde yetki yenilemeyi kapsar. [Karar 0020](../decisions/0020-product-fleet.md) yerel çalışmayı ve yayın onayını ayırır.
+**Öncelik · İlk ürünün [kapalı kurulumu](../runbooks/product-release.md).** [Karar 0020](../decisions/0020-product-fleet.md) kapsamındaki yedi geliştirme adımı tamamlandı. Uygulama erişimi açılmadan önce aşağıdaki sırayı izleyin.
 
-**Sıradaki iş · [M4f kapalı kurulum](../runbooks/product-release.md) ve [önceki saha koşulları](phases/04e-messaging/qualification.md).** Birleşmiş sürüm, ayrı kullanıcı imzası ve doğrulanmış yedek gerekir. Çok uygulamalı kurulum, operasyon alarmlarının saha deneyi, uzun süreli yük ölçümleri, bağımsız entegrasyon ve yayın kanıtlarını tamamlayın. v2 için iki istemcinin yerel prova sonuçlarını üretim kanıtından ayrı tutun.
+1. **M4f-03, 15 · İki ürünün sabitlemelerini güncelleyin.** Her ürün deposunda `5380b20` yerine [birleşmiş sürümü ve doğrulanmış özetleri](phases/04f-fleet/review-7.md#birleşmiş-sürüm) kaydedin. [Uyumluluk kontrollerini](../integrations/compatibility.md) kendi CI’larında çalıştırın. İlk ürünün ortamını, sahibini, profilini, izinli adreslerini, yanıt politikasını ve yetkilerini onaylayın.
+2. **M4f-04, 14 · Kapalı kurulum için ayrı onay alın.** Kurulu sürümü ve geçiş defterini kontrol edin. Şifreli elle yedeği ayrı makinede geri yükleyin. İmaj, SQL paketi, ağ planı ve ürün listesi doğrulandıktan sonra yayın sahibinin tek kullanımlık `KUR` imzasıyla [015 geçişini](../engineering/delivery.md#m5--service-015-and-staff-004) gönderim kapalıyken uygulayın.
+3. **M4f-02, 05…07, 10, 13, 15 · Hedef ortamı doğrulayın.** Ürün VPN’i, özel DNS, SNI, mTLS, kapsam ayrımı, erişim iptali, yenileme, alarmlar ve 24 saatlik yük sonuçlarını kaydedin. Stockholm SES kimliği, DKIM, kota, geri bildirim ve varsa abonelik başlıklarını sınayın. [İlk gönderim](phases/04-rollout/README.md) ayrı ürün onayına bağlıdır.
+
+**Bakım takibi · M2-09, M4e-17.** [Birleşme günündeki SonarCloud kaydını](acceptance.md#pr-7-merge) ve [önceki inceleme kararlarını](phases/04f-fleet/review-7.md#x-01--sonarcloud) birlikte değerlendirin. Önce yetki ve gönderim akışlarındaki karmaşık işlevleri ele alın. Uygulanmış SQL geçişlerinin özetlerini koruyun.
 
 **Paralel saha işleri.** Uygulama ve yönetim kurulumunun açık kanıtları aşağıda izlenir. M4e yerel testleri saha onayı sağlamaz.
 
-1. **M4d-13 · Yönetim ekranından ilk kapalı ürün taslağını doğrula.** [Yönetim ve sürekli teslimat](phases/04d-application-access/production.md) ayrı doğrulanır. M0-01 ürün kararı, izin ve eski göndericinin kapatılması ilk uygulama bağlanırken gerekir. UptimeFinch ve Relavium için şu an etkin ürün yetkisi yoktur.
+1. **M4d-13 · Yönetim ekranından ilk kapalı ürün taslağını doğrula.** [İlk kurulumdaki](phases/04d-application-access/production.md#imzalı-yönetim-yayını) taslak oluşturma izni 24 saatliğine verilmişti. Yeni taslaktan önce geçerli yetkiyi doğrula. M0-01 ürün kararı, izin ve eski göndericinin kapatılması ilk uygulama bağlanırken gerekir.
 2. **M0-02…04 · İşletim kararlarını tamamla.** Trafik, maliyet ve hizmet sınırlarını, veri saklama ve anahtar yönetimini, asıl ve yedek nöbetçileri, kurtarma süresini ve kabul edilebilir veri kaybını belirle.
 3. **M4d-04…06 · Saha kurulumunu tamamla.** [Üç tünel ve özel ağ](phases/04d-application-access/production.md#saha-geçişi) kuruldu. Devralma, denetimli çıkış, iş yükü kimlikleri, sertifika iptali, yeniden başlatma ve bağımsız kurtarma kanıtlarını tamamla.
-4. **M2-07, M2b, M2c · Ortam ve ürün kanıtlarını paralel topla.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md), bağımsız uyarı ve [yalıtılmış kurtarma](../runbooks/recovery.md) denemelerini yap. M2c-05, M2c-07 ve M2c-08 için marka, kullanılan dillerde gerçek metin, posta istemcileri ve korumalı arşivden bağımsız geri yükleme onaylarını tamamla.
+4. **M2-07, M2b, M2c · Ortam ve ürün kanıtlarını paralel topla.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md), bağımsız uyarı ve [yalıtılmış kurtarma](../runbooks/recovery.md) denemelerini yap. Eski katalog yolunda M2c-05 ve M2c-07 için ürünün marka, dil ve posta istemcisi kanıtını topla. Doğrudan içerikte ürün sorumludur. M2c-08 için korumalı arşivden bağımsız geri yüklemeyi doğrula.
 5. **M3 → M4d → M4 · Sağlayıcıyı ve güvenli bağlantıyı doğrula, sonra kontrollü geçişi başlat.** [M3 koşulları](phases/03-ses/README.md) sağlanınca bölge, gönderici, yetki, simülatör olayları, kesinti ve kota kanıtlarını tamamla. M2c, M3 ve M4d kabulünden sonra [M4-01…03](phases/04-rollout/README.md) için gerçek ortam ayrımını, seçilen ürünün eski göndericisinin durduğunu ve bağımsız kurtarmayı doğrula. M4-04 için ayrı onaylı süre, adet ve bütçe ile tek hizmeti dene. M4-05’te kimlik doğrulama iletilerini ayrı değerlendir.
 6. **M4 → M4b → M4c · Yönetim deneyimini hedef ortamda doğrula.** [M4b-01…04](phases/04b-console/README.md) için ayrı kimlik ve ikinci faktör, kalıcı denetim, gerçek defter ve fatura mutabakatı, klavye ve yardımcı teknoloji denemeleri ile yayın sorumlusu onayı gerekiyor. [M4c’nin iki tur kullanıcı çalışmasını](phases/04c-platform/experience.md) ve bağımsız kabulünü kaydet. M4d için gereken ortam kontrolleri M4c fazının kapanmasını beklemez.
 
-**Planlanan 19 görev M5–M9’a aittir.** [M5-01](phases/05-portability/README.md) Zoho CPaaS adaptörünü kapsıyor. M2 sonrasında çevrimdışı örnekler hazırlanabilir. Canlı sağlayıcı değişimi M4 kabulüne bağlı. M4 sonrasında [M6](phases/06-service-mail/README.md) işlemsel iletileri, [M8](phases/08-conversations/README.md) gelen posta ve desteği kapsar. [M7’de izinli ticari iletiler](phases/07-campaigns/README.md) M4 ve M6’ya, [M9’da dış müşteri kararı](phases/09-external/README.md) M4b ve M5’e bağlıdır.
+**Planlanan 16 görev M6–M9’a aittir.** [27 Aralık kapsam kararı](../decisions/0021-transport-boundary.md) ve [15 yeni kabul senaryosu](acceptance.md#ortak-taşıma-kabulü) M5–M8’in 15 görevini günceller. Yeni içerik, dil, şablon veya iş kuralı için bu fazları beklemeyin. [Sorumluluk ayrımını](../engineering/product-architecture.md) uygulayın.
+
+- **M5** için [Zoho adaptörü, kalıcı olay girişi, sağlayıcı yönetimi, uygulama, profil ve adres geçiş provası](phases/05-portability/implementation.md) hazır. Gerçek sağlayıcı geçişi M4 kabulüne bağlıdır.
+- **M6** zamanlama, içerik bağımsızlığı, iptal, toplu öğeler, isteğe bağlı olay bildirimi ve SMS değerlendirmesini kapsar. **M7** ticari taşıma için M4 ve M6-06 kanıtını, kullanılırsa ayrıca toplu işlem veya bildirim yeterliliğini arar. Kitle ve tercihler üründedir.
+- **M8** gelen e-posta yönlendirmesini ve ayrı SMTP kararını kapsar. Destek iş akışı üründedir. **M9** dış müşteri kararı için M4b ve M5’e bağlıdır.
 
 **Paralel takip.** M3-02 ve M3-03 için yeni deneme öncesinde [son test oturumunun ve gönderici yetkisinin kapandığını](phases/03-ses/qualification.md#tracking-override) doğrula. İlk `unknown` denemesini bağımsız kanıtla [uzlaştır](../runbooks/recovery.md). Kanıt olmadan rezervasyonu kaldırma veya tekrar gönderme.
 
@@ -96,10 +112,10 @@ Her faz kendi görevlerini, giriş ve çıkış ölçütlerini, uygulama kayıtl
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | blocked | M4 | Ürün, arayüz, finans |
 | M4c | [Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı](phases/04c-platform/README.md) | blocked | M2, M2b, M4b | Platform, güvenlik, UX, operasyon |
 | M4f | [Çoklu uygulama işletimi ve üretim aktivasyonu](phases/04f-fleet/README.md) | active | M4e, M4d | Ürün, platform ve operasyon |
-| M5 | [İkinci sağlayıcı ve geçiş](phases/05-portability/README.md) | planned | M4 | Backend, operasyon |
-| M6 | [İşlemsel e-posta, entegrasyonlar ve olası SMS kanalı](phases/06-service-mail/README.md) | planned | M4 | Ürün ekipleri, backend |
-| M7 | [İzinli ticari iletiler](phases/07-campaigns/README.md) | planned | M4, M6 | Veri sorumlusu, pazarlama |
-| M8 | [Gelen ileti ve destek](phases/08-conversations/README.md) | planned | M4 | Destek, güvenlik |
+| M5 | [İkinci e-posta sağlayıcısı ve rota geçişi](phases/05-portability/README.md) | blocked | M4, M4f | Platform, operasyon |
+| M6 | [İşlemsel iletim ve entegrasyon yetenekleri](phases/06-service-mail/README.md) | planned | M4, M4e, M4f | Platform, tüketici ekipleri |
+| M7 | [İzinli ticari e-postanın taşınması](phases/07-campaigns/README.md) | planned | M4, M6-06 | Platform, operasyon, ürün sahibi |
+| M8 | [Gelen e-posta ve yanıt yönlendirme](phases/08-conversations/README.md) | planned | M4 | Platform, operasyon |
 | M9 | [Dış müşteri kararı](phases/09-external/README.md) | planned | M4b, M5 | Ürün, güvenlik, finans |
 
 ```mermaid
@@ -129,7 +145,11 @@ flowchart LR
     M2b --> M4c
     M4b --> M4c
     M4 --> M5 --> M9
-    M4 --> M6 --> M7
+    M4 --> M6
+    M4f -. saha kanıtı .-> M5
+    M4e -. sözleşme .-> M6
+    M4f -. saha kanıtı .-> M6
+    M6 -. M6-06 iptal ve uzlaştırma .-> M7
     M4 --> M7
     M4 --> M8
 ```
@@ -140,7 +160,7 @@ flowchart LR
 - [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı dış bağlantı olmadan sınanır. `pnpm ses:drill` yerel mTLS API’si ve PostgreSQL ile iki dilde gönderimi, geri bildirimleri, durdurmayı ve kuyruk toparlanmasını sentetik olarak doğrular. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Gönderici profili, hesap izolasyonu, çalışma ortamı rolleri, veri aktarımı ve deneme bütçesi doğrulandıktan sonra deneyler SES simülatörüyle sınırlıdır.
 - [M4d](phases/04d-application-access/README.md) iki sentetik ürünle kurulum, kimlik, erişim durdurma, rota ve kurtarma kanıtı üretir. M4c’nin gerekli saha kontrolleri uygulanır. M4c’nin faz olarak kapanmasını beklemek M4b üzerinden döngü oluşturacağı için kabul kararları ayrıdır.
 - [M4](phases/04-rollout/README.md) için M2c, M3 ve M4d faz kapıları korunur. M2c altyapı kontrolleri ayrı bir önkoşuldur. Ürün için ayrıca M4e, ilgili M4f kabulü ve seçili özelliklerin saha kanıtı aranır. Şablonsuz v2 yolunda içerik sorumlusu uygulamadır. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
-- [M4b-04 şablon editörü](phases/04b-console/README.md) sürüm karşılaştırma, kaydetme ve önizleme akışlarını kapsar. [M4c](phases/04c-platform/README.md) kalıcı erişim, panel ve yayın süreci için yerel doğrulama sağladı. Ortama dağıtım gönderimi açmaz. M5–M9 kapsamında ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı planlanıyor.
+- [M4b-04 şablon editörü](phases/04b-console/README.md) sürüm karşılaştırma, kaydetme ve önizleme akışlarını kapsar. [M4c](phases/04c-platform/README.md) kalıcı erişim, panel ve yayın süreci için yerel doğrulama sağladı. Ortama dağıtım gönderimi açmaz. M5’in yerel provasını M6–M8 planı izler. Ürüne ait olay ve doğrulamalar ürün deposunda kalır.
 
 ## Takip kuralları
 

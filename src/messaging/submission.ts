@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
+import { directory, senderSlot, probeBody } from "../delivery/directory.js";
+import { selectRoute } from "../delivery/portability.js";
 import { oneClick, permitsUnsubscribe } from "../delivery/unsubscribe.js";
 import { z } from "zod";
 import { domainToASCII } from "node:url";
@@ -42,7 +45,7 @@ const localPart =
   /^(?=.{1,64}@)[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@/u;
 // Runs of hyphens are valid only between non-hyphen characters in a label.
 const dnsLabel = /[\p{L}\p{M}\p{N}]+(?:-+[\p{L}\p{M}\p{N}]+)*/u;
-const destination = z
+export const destination = z
   .string()
   .regex(
     new RegExp(
@@ -149,7 +152,7 @@ export function routePin(app: App, vault: Vault) {
   return vault.tag(scope(app), "v2-route", [leaseRoute(app), app.messaging]);
 }
 // hm_message.profile is the bounded delivery lane used by retry, feedback,
-// queue and operator reports. The address slot stays in the sealed envelope.
+// queue and operator reports. Only a profile-bound sender digest is used for exact searches.
 const deliveryClass = {
   identity: { lane: "accounts", priority: 1, purpose: "authentication" },
   transactional: { lane: "billing", priority: 3, purpose: "transactional" },
@@ -199,20 +202,48 @@ function validateOptions(c: Caller, q: Request, count: number) {
   )
     throw new Problem(422, "invalid_message", "/unsubscribe");
 }
+async function checkProbe(
+  t: Tx,
+  c: Caller,
+  q: Request,
+  sender: ReturnType<typeof choose>,
+) {
+  if (c.key.sha256 !== c.app.deliveryTest?.credential) return false;
+  if (!q.expiresAt || Date.parse(q.expiresAt) > +t.now + 600000)
+    throw new Problem(403, "forbidden");
+  const revision = (await directory(t.db, t.s))?.revision ?? 0;
+  const expected = request.safeParse(
+    probeBody(
+      c.app,
+      sender,
+      revision,
+      q.expiresAt,
+      q.reference?.endsWith("_alternate"),
+    ),
+  );
+  if (!expected.success || !isDeepStrictEqual(q, expected.data))
+    throw new Problem(403, "forbidden");
+  return true;
+}
+function resolveReply(
+  sender: ReturnType<typeof choose>,
+  key: Request["replyTo"],
+) {
+  if (!key) return;
+  if (!sender.reply || !Object.hasOwn(sender.reply, key) || !sender.reply[key])
+    throw new Problem(422, "invalid_message", "/replyTo");
+  return sender.reply[key];
+}
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
   if (!v.senders.includes(sender))
     throw new Problem(422, "sender_unavailable", "/sender");
+  const probe = await checkProbe(t, c, q, sender);
   const all = destinations(c.app, q);
   validateOptions(c, q, all.length);
   const { due, end } = timing(t, c, q);
-  const reply =
-    q.replyTo && sender.reply && Object.hasOwn(sender.reply, q.replyTo)
-      ? sender.reply[q.replyTo]
-      : undefined;
-  if (q.replyTo && !reply)
-    throw new Problem(422, "invalid_message", "/replyTo");
+  const reply = resolveReply(sender, q.replyTo);
   const { body, selection } = q.template
     ? await published(t, c, q.template, sender)
     : {
@@ -246,9 +277,23 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
       extraTo: shared ? q.to.slice(1).map(box) : [],
     },
   };
-  const bytes = measureBatch(base, all, q);
-  const plan = capacity(c.app, sender.address);
+  const mimeBytes = measureBatch(base, all, q);
+
+  const alternate = probe && q.reference?.endsWith("_alternate") === true;
+  const choice = await selectRoute(
+    t,
+    c.app,
+    sender.profile,
+    base,
+    all,
+    alternate,
+  );
+  const bytes = Math.max(mimeBytes, choice?.wireBytes ?? 0);
+  if (probe && !choice) throw new Problem(403, "forbidden");
+  const plan = capacity(c.app, sender.address, choice?.pin.provider);
   return {
+    choice,
+    probe,
     maxCost: plan ? estimate(plan.tariff, bytes) : 0,
     due,
     end,
@@ -377,6 +422,31 @@ async function priorReceipt(
   }
   return { intent, fingerprint, saved: undefined };
 }
+function submissionMetadata(
+  app: App,
+  q: Request,
+  id: string,
+  {
+    base,
+    selection,
+    sender,
+    choice,
+    probe,
+  }: Awaited<ReturnType<typeof prepare>>,
+) {
+  return {
+    ...selection,
+    ...(!choice?.pin.slot && { originSlot: senderSlot(sender) }),
+    ...choice?.pin,
+    ...(probe && { probe: true }),
+    ...(q.classification && { classification: q.classification }),
+    delivery: app.route.type === "sink" ? "synthetic" : "provider",
+    submission: id,
+    assets: base.version2!.files.map((f) => f.id),
+    class: sender.class,
+    capacity: capacityKey(sender, choice?.pin.provider),
+  };
+}
 export async function submitV2(
   t: Tx,
   c: Caller,
@@ -399,6 +469,7 @@ export async function submitV2(
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
   if (paused) throw new Problem(503, "unavailable", undefined, 30, "paused");
+  const prepared = await prepare(t, c, vault, q);
   const {
     base,
     end: preparedEnd,
@@ -406,19 +477,12 @@ export async function submitV2(
     all,
     selection,
     maxCost,
-  } = await prepare(t, c, vault, q);
+    choice,
+  } = prepared;
   if (!key) return { valid: true, selection, recipientCount: all.length };
   const id = opaque("sub"),
     route = routePin(app, vault);
-  const meta = {
-    ...selection,
-    ...(q.classification && { classification: q.classification }),
-    delivery: app.route.type === "sink" ? "synthetic" : "provider",
-    submission: id,
-    assets: base.version2!.files.map((f) => f.id),
-    class: sender.class,
-    capacity: capacityKey(sender),
-  };
+  const meta = submissionMetadata(app, q, id, prepared);
   const jobs = all.map((x) => ({
     ...x,
     recipient: vault.recipient(t.s, x.to.address.toLowerCase()),
@@ -477,13 +541,18 @@ export async function submitV2(
         due,
         end,
         parent,
-        evidenceRoute(app),
+        choice?.source ?? evidenceRoute(app),
         j.tags,
         vault.version,
         spec?.route === "sink-secondary",
         binding(app)?.policy.revision,
         all.length > 1,
-        { ...meta, role: j.role, index: j.index },
+        {
+          ...meta,
+
+          role: j.role,
+          index: j.index,
+        },
       ],
     );
     await emit(t, data.rows[0]!, "admission");
@@ -561,7 +630,13 @@ export async function verifiedMail(
   r: Row & {
     recipient: string;
     route: string;
-    v2: { senderProfile: string; class: string; capacity: string } | null;
+    v2: {
+      senderProfile: string;
+      class: string;
+      capacity: string;
+      provider?: string;
+      slot?: string;
+    } | null;
   },
   raw: unknown,
   attemptId: string,
@@ -582,7 +657,8 @@ export async function verifiedMail(
       (sender) =>
         sender.profile === r.v2?.senderProfile &&
         sender.class === r.v2.class &&
-        capacityKey(sender) === r.v2.capacity &&
+        capacityKey(sender, r.v2.provider) === r.v2.capacity &&
+        (!r.v2.slot || senderSlot(sender) === r.v2.slot) &&
         deliveryClass[sender.class].lane === r.profile &&
         deliveryClass[sender.class].purpose === mail.purpose &&
         sender.address === mail.from.address &&

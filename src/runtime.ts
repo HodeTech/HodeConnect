@@ -20,7 +20,9 @@ import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { registry } from "./access/registry.js";
-import { sealCatalogProfile } from "./storage/catalog.js";
+import { checkConnections } from "./delivery/connectivity.js";
+import { zohoWorker, listenForZoho } from "./delivery/zoho/connection.js";
+import { messagingPin, sealCatalogProfile } from "./storage/catalog.js";
 import { Store } from "./storage/store.js";
 import { Vault } from "./access/vault.js";
 import type { server as apiServer } from "./api/http.js";
@@ -48,6 +50,8 @@ type Mode = "api" | "worker" | "intake" | "all";
 type Monitoring = Awaited<ReturnType<typeof startDiagnostics>>;
 
 export function checkAssetMode(app: App, isolated: boolean, mode: Mode) {
+  if (app.messaging?.portability && (isolated || mode !== "all"))
+    throw new Error("Provider rehearsal requires combined local sink mode");
   if (app.messaging?.assets && (isolated || mode !== "all"))
     throw new Error("Asset scanning requires combined local sink mode");
 }
@@ -312,8 +316,26 @@ function workerAdapter(route: App["route"], runtime: Delivery) {
   runtime.transports.add(adapter);
   return adapter;
 }
-function startWorkers(
-  { apps, HC_MODE, epoch }: Settings,
+async function monitorConnections(
+  pool: Pool,
+  app: App,
+  epoch: number,
+  signal: AbortSignal,
+) {
+  while (!signal.aborted) {
+    const start = performance.now();
+    await checkConnections(pool, app, epoch, signal).catch(() =>
+      console.error("Provider TLS status unavailable"),
+    );
+    await pause(
+      Math.max(1000, 60000 - (performance.now() - start)),
+      undefined,
+      { signal },
+    ).catch(() => {});
+  }
+}
+async function startWorkers(
+  { apps, HC_MODE, epoch, secrets }: Settings,
   runtime: Delivery,
   store: Store,
   pool: Pool,
@@ -323,53 +345,85 @@ function startWorkers(
 ) {
   if (HC_MODE === "api") return;
   const run = background(tasks, monitoring, signal);
-  for (const app of apps) {
+  async function sweep(app: App) {
+    await store.sweep(app);
+    if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
+    if (HC_MODE === "all" && app.messaging?.assets)
+      for (let i = 0; i < 4; i++)
+        if (!(await inspect(pool, app, runtime.vault))) break;
+  }
+  async function startIntake(app: App) {
     const r = app.route;
-    if (HC_MODE === "intake") {
-      if (r.type === "sink") continue;
-      const poll = poller(
-        store,
-        app,
-        r,
-        {
-          async verifyAndNormalize(input) {
-            return normalize(r, input);
-          },
+    if (r.type === "sink") return;
+    const hook = app.zoho
+      ? await listenForZoho(app, secrets!, store)
+      : undefined;
+    if (hook) runtime.transports.add(hook);
+    const poll = poller(
+      store,
+      app,
+      r,
+      {
+        async verifyAndNormalize(input) {
+          return normalize(r, input);
         },
-        monitoring?.obs,
-        queue(r, runtime.session),
-      );
-      run(
-        app,
-        "feedback",
-        guardedPoll(poll, signal, (healthy) =>
-          intakeHeartbeat(pool, app, epoch, healthy),
-        ),
-        1000,
-      );
-      continue;
-    }
+      },
+      monitoring?.obs,
+      queue(r, runtime.session),
+    );
     run(
       app,
-      "sweep",
-      async () => {
-        await store.sweep(app);
-        if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
-        if (HC_MODE === "all" && app.messaging?.assets)
-          for (let i = 0; i < 4; i++)
-            if (!(await inspect(pool, app, runtime.vault))) break;
-      },
-      5000,
+      "feedback",
+      guardedPoll(poll, signal, async (healthy) => {
+        const ok = await intakeHeartbeat(pool, app, epoch, healthy);
+        if (hook)
+          await intakeHeartbeat(
+            pool,
+            app,
+            epoch,
+            ok && hook.healthy(),
+            "zoho/" + messagingPin(app),
+          );
+        return ok;
+      }),
+      1000,
     );
+  }
+  function startDispatch(app: App) {
+    const r = app.route;
     const adapter = workerAdapter(r, runtime);
+    const alternative = app.zoho ? zohoWorker(app, secrets!) : undefined;
+    if (
+      HC_MODE === "worker" &&
+      r.type === "ses-production" &&
+      app.deliveryTest &&
+      app.enabled
+    )
+      tasks.push(monitorConnections(pool, app, epoch, signal));
     if (runtime.consoleDispatch) onDemand(app, store, adapter, monitoring, run);
     else if (app.enabled)
       run(
         app,
         "dispatch",
-        () => dispatch(store, app, adapter, monitoring?.obs),
+        () =>
+          dispatch(
+            store,
+            app,
+            adapter,
+            monitoring?.obs,
+            undefined,
+            alternative,
+          ),
         r.type === "sink" ? 100 : 1100,
       );
+  }
+  for (const app of apps) {
+    if (HC_MODE === "intake") {
+      await startIntake(app);
+      continue;
+    }
+    run(app, "sweep", () => sweep(app), 5000);
+    startDispatch(app);
   }
 }
 
@@ -430,7 +484,7 @@ async function main(server: typeof apiServer) {
     // before its next caller is checked against the cached certificate lease.
     if (HC_MODE === "api" && followsRenewals(apps[0]!))
       tasks.push(watchBinding(store, apps[0]!, signal, monitoring));
-    startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
+    await startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
   } finally {

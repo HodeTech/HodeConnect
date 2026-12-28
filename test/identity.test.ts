@@ -13,7 +13,7 @@ import { verifyStaff } from "../src/staff/permissions.js";
 import { CheckedService as Service } from "./staff-wire.js";
 import { login } from "../src/staff/session.js";
 import { provider, Identity } from "../src/staff/oidc.js";
-import { Denied } from "../src/staff/common.js";
+import { Denied, ExpiredProbe } from "../src/staff/common.js";
 import type { Work } from "../src/staff/work.js";
 const scope = "hodetech/sample/backend/development";
 const issuer = "https://login.test.example.org/realms/test",
@@ -189,6 +189,9 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
           designs: false,
           testing: false,
         }),
+        async overview() {
+          throw Error("report unavailable");
+        },
         entitlements: async () => ({ live: [], rights: [] }),
         app: {
           ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),
@@ -210,6 +213,101 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     two = new Service(second, b, work);
   const read = async (token: string, command: object, service = one) =>
     (await service.execute(token, { scope, command })).body as any;
+  // An authorization error on a second call does not disprove a commit.
+  // Only downstream expiry after the original receipt lookup is definitive.
+  const probe = req({
+    action: "providerTest",
+    slot: digest("slot"),
+    revision: 0,
+    confirm: scope,
+    reason,
+    expiresAt: "2020-01-01T00:00:00Z",
+  });
+  const errors = [new Error("unknown"), new Denied(403), new ExpiredProbe()];
+  const probes = new Service(
+    p,
+    b,
+    new Map([
+      [
+        scope,
+        {
+          ...work.get(scope),
+          run: async () => {
+            throw errors.shift();
+          },
+        } as unknown as Work,
+      ],
+    ]),
+  );
+  await assert.rejects(probes.execute(admin, probe), /unknown/);
+  await assert.rejects(probes.execute(admin, probe), fails(403));
+  assert.equal(
+    (await read(admin, { action: "result", id: probe.operation })).state,
+    "pending",
+  );
+  await assert.rejects(probes.execute(admin, probe), fails(422));
+  assert.equal(
+    (await read(admin, { action: "result", id: probe.operation })).state,
+    "denied",
+  );
+  const dashboard = { action: "overview", days: 7 };
+  await assert.rejects(read(approver, dashboard), fails(403));
+  const unavailableSummary = await read(admin, dashboard);
+  assert.deepEqual(unavailableSummary.apps, [{ scope, status: "unavailable" }]);
+  const summary = {
+    scope,
+    restriction: "none",
+    synthetic: true,
+    profiles: 1,
+    daily: [],
+    lastApi: null,
+    lastFeed: null,
+  };
+  const scopedReads = new Service(
+    p,
+    b,
+    new Map([
+      [
+        scope,
+        {
+          app: { messaging: { senders: [] } },
+          overview: async () => summary,
+          run: async () => ({ items: [], more: false }),
+        } as unknown as Work,
+      ],
+    ]),
+  );
+  assert.deepEqual((await read(admin, dashboard, scopedReads)).apps, [summary]);
+  const trace = { action: "trace", recipient: "lookup@example.org", days: 7 };
+  await assert.rejects(read(approver, trace, scopedReads), fails(403));
+  assert.deepEqual(await read(admin, trace, scopedReads), {
+    items: [],
+    more: false,
+  });
+  const audit = (await read(admin, { action: "audit" })).items.find(
+    (x: { action: string }) => x.action === "trace",
+  );
+  assert.deepEqual(audit.details, {
+    generation,
+    recipient: true,
+    sender: false,
+    days: 7,
+    rows: 0,
+  });
+  assert.ok(!JSON.stringify(audit).includes(trace.recipient));
+  // Seed both minute buckets so the test stays deterministic across a rollover.
+  const person = (
+    await p.query("select person from staff.sessions where token=$1", [
+      digest(admin),
+    ])
+  ).rows[0].person;
+  await p.query(
+    `insert into staff.throttle(bucket,source,hits)
+    select floor(extract(epoch from now())/60)+n,$1,30 from generate_series(0,1) n
+    on conflict(bucket,source) do update set hits=30`,
+    [digest("trace:" + person)],
+  );
+  await assert.rejects(read(admin, trace, scopedReads), fails(429));
   const events = await read(admin, { action: "audit" });
   const initialGrants = events.items.filter((row: { action: string }) =>
     row.action.startsWith("bootstrap_"),

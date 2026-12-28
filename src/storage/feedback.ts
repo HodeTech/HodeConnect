@@ -12,20 +12,29 @@ import { legacyBinding, evidenceRoute } from "../messages/render.js";
 import { evidenceTransition } from "../messages/transitions.js";
 import { type Tx, move } from "./transaction.js";
 import type { Feedback } from "../../contracts/provider.js";
+function matchesRoute(
+  app: App,
+  r: { evidence_route: string | null; route: string },
+  source?: string,
+) {
+  if (source !== undefined) return r.evidence_route === source;
+  return r.evidence_route === null
+    ? r.route === legacyBinding(app)
+    : r.evidence_route === evidenceRoute(app);
+}
 export async function persistFeedback(
   t: Tx,
   app: App,
   vault: Vault,
   e: Feedback,
+  verifiedSource?: string,
 ) {
   const { db, s } = t;
   if (!e.receiptId || !e.attemptId) return "unmatched" as const;
   const r = await findAttempt(t, e.attemptId);
   if (
     !r ||
-    (r.evidence_route === null
-      ? r.route !== legacyBinding(app)
-      : r.evidence_route !== evidenceRoute(app)) ||
+    !matchesRoute(app, r, verifiedSource) ||
     (r.recipient !== vault.recipient(s, e.destination) &&
       r.recipient !== vault.recipient(s, e.destination.toLowerCase())) ||
     (!r.released && !r.receipt && !["dispatching", "unknown"].includes(r.state))
@@ -46,7 +55,7 @@ export async function persistFeedback(
     await review(t, e.attemptId, "event");
     return "unmatched" as const;
   }
-  if (!(await bindReceipt(t, e.attemptId, route, e.receiptId))) {
+  if (!(await bindReceipt(t, e.attemptId, r, e.receiptId))) {
     if (r.released) await dispute(t, r, e.attemptId);
     return "unmatched" as const;
   }

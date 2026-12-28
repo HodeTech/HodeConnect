@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect private staff",
-    "version": "1.3.0"
+    "version": "1.4.0"
   },
   "components": {
     "schemas": {
@@ -1694,6 +1694,10 @@
               },
               "copies": {
                 "type": "boolean"
+              },
+              "portability": {
+                "type": "boolean",
+                "const": true
               },
               "schedule": {
                 "type": "boolean"
@@ -3928,6 +3932,18 @@
             "type": "integer",
             "minimum": 0
           },
+          "traceSenders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "providerManagement": {
+            "type": "boolean"
+          },
+          "recipientSearch": {
+            "type": "boolean"
+          },
           "senders": {
             "type": "array",
             "items": {
@@ -4493,6 +4509,18 @@
                         }
                       ]
                     },
+                    "profile": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "sink",
+                        "zoho-test",
+                        "hold"
+                      ]
+                    },
                     "state": {
                       "type": "string"
                     },
@@ -4526,6 +4554,19 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "sender": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "boolean"
+                    },
+                    "days": {
+                      "enum": [
+                        1,
+                        7,
+                        30
                       ]
                     },
                     "rows": {
@@ -5183,6 +5224,191 @@
           }
         ]
       },
+      "OverviewResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "end",
+          "apps"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "status"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                    },
+                    "status": {
+                      "enum": [
+                        "management",
+                        "unavailable"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "synthetic",
+                    "restriction",
+                    "profiles",
+                    "lastApi",
+                    "lastFeed",
+                    "daily"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                    },
+                    "synthetic": {
+                      "type": "boolean"
+                    },
+                    "restriction": {
+                      "enum": [
+                        "none",
+                        "disabled",
+                        "paused",
+                        "stopped"
+                      ]
+                    },
+                    "profiles": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "lastApi": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastFeed": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "daily": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "day",
+                          "synthetic",
+                          "total",
+                          "delivered",
+                          "pending",
+                          "attention"
+                        ],
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "synthetic": {
+                            "type": "boolean"
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "delivered": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pending": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "attention": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      },
+                      "maxItems": 60
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "TraceResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "more"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "state",
+                "profile",
+                "admitted"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/MessageId"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "profile": {
+                  "type": "string"
+                },
+                "admitted": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            "maxItems": 50
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
       "FindResponse": {
         "type": "object",
         "additionalProperties": false,
@@ -5749,6 +5975,912 @@
           }
         }
       },
+      "ProvidersResponse": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "baseline": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "config": {
+            "type": "object",
+            "properties": {
+              "zoho": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 48,
+                        "pattern": "^[\\p{L}\\p{M}\\p{N} ._()-]+$"
+                      },
+                      "senders": {
+                        "minItems": 1,
+                        "maxItems": 128,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "senders"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "primary": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "zoho",
+                  "hold"
+                ]
+              },
+              "overrides": {
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "profile": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    },
+                    "slot": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "use": {
+                      "type": "string",
+                      "enum": [
+                        "primary",
+                        "zoho",
+                        "hold"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "profile",
+                    "use"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "zoho",
+              "primary",
+              "overrides"
+            ],
+            "additionalProperties": false
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "zoho": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 48,
+                            "pattern": "^[\\p{L}\\p{M}\\p{N} ._()-]+$"
+                          },
+                          "senders": {
+                            "minItems": 1,
+                            "maxItems": 128,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "senders"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "primary": {
+                    "type": "string",
+                    "enum": [
+                      "primary",
+                      "zoho",
+                      "hold"
+                    ]
+                  },
+                  "overrides": {
+                    "maxItems": 256,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "profile": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                        },
+                        "slot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "use": {
+                          "type": "string",
+                          "enum": [
+                            "primary",
+                            "zoho",
+                            "hold"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "profile",
+                        "use"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "zoho",
+                  "primary",
+                  "overrides"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "changedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "synthetic": {
+            "type": "boolean"
+          },
+          "testing": {
+            "type": "boolean"
+          },
+          "tlsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sesTls": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "zohoTls": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "delayed": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "quarantine": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "senders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "profile": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "slot": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "gaps": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "profile",
+                "address",
+                "slot",
+                "gaps"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "primary": {
+            "type": "object",
+            "properties": {
+              "region": {
+                "type": "string"
+              },
+              "tariff": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "const": "USD"
+                  },
+                  "recipientMicros": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "kibMicros": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  }
+                },
+                "required": [
+                  "revision",
+                  "currency",
+                  "recipientMicros",
+                  "kibMicros"
+                ],
+                "additionalProperties": false
+              },
+              "second": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "day": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "region",
+              "tariff",
+              "second",
+              "day"
+            ],
+            "additionalProperties": false
+          },
+          "alternative": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "region": {
+                    "type": "string"
+                  },
+                  "tariff": {
+                    "type": "object",
+                    "properties": {
+                      "revision": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "const": "USD"
+                      },
+                      "recipientMicros": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000000000
+                      },
+                      "kibMicros": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000000
+                      }
+                    },
+                    "required": [
+                      "revision",
+                      "currency",
+                      "recipientMicros",
+                      "kibMicros"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "second": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "day": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "testOnly": {
+                    "type": "boolean"
+                  },
+                  "expires": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "region",
+                  "tariff",
+                  "second",
+                  "day",
+                  "testOnly",
+                  "expires"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "messages": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pending": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unknown": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "suppressed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "expired": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "cancelled": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "delivered": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "complaints": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "bounces": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "disputed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "accepted": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "held": {
+                  "type": "string"
+                },
+                "debit": {
+                  "type": "string"
+                },
+                "oldest": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "latency": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "provider",
+                "messages",
+                "pending",
+                "unknown",
+                "suppressed",
+                "failed",
+                "expired",
+                "cancelled",
+                "delivered",
+                "complaints",
+                "bounces",
+                "disputed",
+                "attempts",
+                "accepted",
+                "held",
+                "debit",
+                "oldest",
+                "latency"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "id",
+                "state",
+                "provider",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "revision",
+          "baseline",
+          "config",
+          "previous",
+          "checkedAt",
+          "changedAt",
+          "synthetic",
+          "testing",
+          "tlsAt",
+          "sesTls",
+          "zohoTls",
+          "locked",
+          "outdated",
+          "stale",
+          "delayed",
+          "ready",
+          "quarantine",
+          "senders",
+          "primary",
+          "alternative",
+          "totals",
+          "tests"
+        ],
+        "additionalProperties": false
+      },
+      "ProviderSaveResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Revision"
+          },
+          {
+            "$ref": "#/components/schemas/Replay"
+          }
+        ]
+      },
+      "ProviderCheckResponse": {
+        "$ref": "#/components/schemas/Validation"
+      },
+      "ProviderTestResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          {
+            "$ref": "#/components/schemas/TrialReceipt"
+          },
+          {
+            "$ref": "#/components/schemas/Replay"
+          }
+        ]
+      },
+      "RouteCheckResponse": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+          },
+          "profile": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "string",
+            "enum": [
+              "sink",
+              "zoho-test",
+              "hold"
+            ]
+          },
+          "candidate": {
+            "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sample": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "sink": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "zoho": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "sink",
+                  "zoho"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tariff": {
+            "type": "object",
+            "properties": {
+              "currency": {
+                "type": "string",
+                "const": "USD"
+              },
+              "recipientMicros": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "kibMicros": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "currency",
+              "recipientMicros",
+              "kibMicros",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          "second": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "day": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "changedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "quarantine": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "delayed": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "messages": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pending": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unknown": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "suppressed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "expired": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "cancelled": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "delivered": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "complaints": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "bounces": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "disputed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "accepted": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "held": {
+                  "type": "string"
+                },
+                "debit": {
+                  "type": "string"
+                },
+                "oldest": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "latency": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "provider",
+                "messages",
+                "pending",
+                "unknown",
+                "suppressed",
+                "failed",
+                "expired",
+                "cancelled",
+                "delivered",
+                "complaints",
+                "bounces",
+                "disputed",
+                "attempts",
+                "accepted",
+                "held",
+                "debit",
+                "oldest",
+                "latency"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "profile",
+          "revision",
+          "active",
+          "candidate",
+          "gaps",
+          "sample",
+          "tariff",
+          "second",
+          "day",
+          "changedAt",
+          "checkedAt",
+          "quarantine",
+          "delayed",
+          "stale",
+          "outdated",
+          "locked",
+          "totals"
+        ],
+        "additionalProperties": false
+      },
+      "RouteChangeResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Revision"
+          },
+          {
+            "$ref": "#/components/schemas/Replay"
+          }
+        ]
+      },
       "TrialResponse": {
         "$ref": "#/components/schemas/Validation"
       },
@@ -6086,7 +7218,7 @@
     },
     "/staff/v1/command": {
       "post": {
-        "description": "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for designRead/designWrite. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
+        "description": "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         "security": [
           {
             "session": []
@@ -6319,6 +7451,25 @@
                     }
                   }
                 },
+                "overview": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "overview",
+                      "days": 7
+                    }
+                  }
+                },
+                "trace": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "trace",
+                      "recipient": "reader@example.org",
+                      "days": 7
+                    }
+                  }
+                },
                 "find": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
@@ -6358,7 +7509,7 @@
                 "extend": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01013",
                     "command": {
                       "action": "extend"
                     }
@@ -6393,7 +7544,7 @@
                 "request": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
                     "command": {
                       "action": "request",
                       "reason": "OPS-12",
@@ -6407,7 +7558,7 @@
                 "decide": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01016",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
                     "command": {
                       "action": "decide",
                       "reason": "OPS-12",
@@ -6420,7 +7571,7 @@
                 "accept": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -6432,7 +7583,7 @@
                 "assign": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
                     "command": {
                       "action": "assign",
                       "reason": "OPS-18",
@@ -6446,7 +7597,7 @@
                 "requestRole": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
                     "command": {
                       "action": "requestRole",
                       "reason": "OPS-19",
@@ -6459,7 +7610,7 @@
                 "withdraw": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101c",
                     "command": {
                       "action": "withdraw",
                       "reason": "OPS-20",
@@ -6471,7 +7622,7 @@
                 "decline": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101d",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -6483,7 +7634,7 @@
                 "cancel": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101c",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101e",
                     "command": {
                       "action": "cancel",
                       "reason": "OPS-21",
@@ -6495,7 +7646,7 @@
                 "suspend": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101d",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101f",
                     "command": {
                       "action": "suspend",
                       "reason": "OPS-22",
@@ -6507,7 +7658,7 @@
                 "remove": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101e",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01020",
                     "command": {
                       "action": "remove",
                       "reason": "OPS-23",
@@ -6529,7 +7680,7 @@
                 "switch": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01020",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01022",
                     "command": {
                       "action": "switch",
                       "scope": "hodetech/sample/backend/development"
@@ -6539,7 +7690,7 @@
                 "close": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01021",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01023",
                     "command": {
                       "action": "close",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088"
@@ -6555,10 +7706,93 @@
                     }
                   }
                 },
+                "providers": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "providers",
+                      "days": 7
+                    }
+                  }
+                },
+                "providerSave": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01026",
+                    "command": {
+                      "action": "providerSave",
+                      "confirm": "hodetech/sample/backend/development",
+                      "reason": "OPS-12",
+                      "revision": 0,
+                      "baseline": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "config": {
+                        "zoho": {
+                          "name": "EU",
+                          "senders": [
+                            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                          ]
+                        },
+                        "primary": "primary",
+                        "overrides": []
+                      }
+                    }
+                  }
+                },
+                "providerCheck": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "providerCheck",
+                      "slot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "revision": 1,
+                      "alternate": true,
+                      "expiresAt": "2030-01-01T00:05:00Z"
+                    }
+                  }
+                },
+                "providerTest": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01028",
+                    "command": {
+                      "action": "providerTest",
+                      "confirm": "hodetech/sample/backend/development",
+                      "reason": "OPS-12",
+                      "slot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "revision": 1,
+                      "alternate": true,
+                      "expiresAt": "2030-01-01T00:05:00Z"
+                    }
+                  }
+                },
+                "routeCheck": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "routeCheck",
+                      "profile": "receipts"
+                    }
+                  }
+                },
+                "routeChange": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0102a",
+                    "command": {
+                      "action": "routeChange",
+                      "confirm": "hodetech/sample/backend/development",
+                      "reason": "OPS-12",
+                      "profile": "receipts",
+                      "revision": 0,
+                      "target": "zoho-test",
+                      "candidate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  }
+                },
                 "acceptWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -6570,7 +7804,7 @@
                 "declineWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101d",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -6604,6 +7838,36 @@
                     "anyOf": [
                       {
                         "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "overview"
+                              },
+                              "days": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "const": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 7
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 30
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "days"
+                            ],
+                            "additionalProperties": false
+                          },
                           {
                             "type": "object",
                             "properties": {
@@ -7310,6 +8574,294 @@
                             "properties": {
                               "action": {
                                 "type": "string",
+                                "const": "routeCheck"
+                              },
+                              "profile": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "profile"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "routeChange"
+                              },
+                              "confirm": {
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "profile": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483646
+                              },
+                              "target": {
+                                "type": "string",
+                                "enum": [
+                                  "sink",
+                                  "zoho-test",
+                                  "hold"
+                                ]
+                              },
+                              "candidate": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "confirm",
+                              "reason",
+                              "profile",
+                              "revision",
+                              "target",
+                              "candidate"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "providers"
+                              },
+                              "days": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "const": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 7
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 30
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "days"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "providerSave"
+                              },
+                              "confirm": {
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483646
+                              },
+                              "baseline": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "config": {
+                                "type": "object",
+                                "properties": {
+                                  "zoho": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "name": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 48,
+                                            "pattern": "^[\\p{L}\\p{M}\\p{N} ._()-]+$"
+                                          },
+                                          "senders": {
+                                            "minItems": 1,
+                                            "maxItems": 128,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "pattern": "^[a-f0-9]{64}$"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "senders"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "primary": {
+                                    "type": "string",
+                                    "enum": [
+                                      "primary",
+                                      "zoho",
+                                      "hold"
+                                    ]
+                                  },
+                                  "overrides": {
+                                    "maxItems": 256,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "profile": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                        },
+                                        "slot": {
+                                          "type": "string",
+                                          "pattern": "^[a-f0-9]{64}$"
+                                        },
+                                        "use": {
+                                          "type": "string",
+                                          "enum": [
+                                            "primary",
+                                            "zoho",
+                                            "hold"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "profile",
+                                        "use"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "zoho",
+                                  "primary",
+                                  "overrides"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "confirm",
+                              "reason",
+                              "revision",
+                              "baseline",
+                              "config"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "providerTest"
+                              },
+                              "confirm": {
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "slot": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483646
+                              },
+                              "alternate": {
+                                "type": "boolean"
+                              },
+                              "expiresAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "confirm",
+                              "reason",
+                              "slot",
+                              "revision",
+                              "expiresAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "providerCheck"
+                              },
+                              "slot": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483646
+                              },
+                              "alternate": {
+                                "type": "boolean"
+                              },
+                              "expiresAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "slot",
+                              "revision",
+                              "expiresAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
                                 "const": "quota"
                               },
                               "rules": {
@@ -7823,6 +9375,61 @@
                             "properties": {
                               "action": {
                                 "type": "string",
+                                "const": "trace"
+                              },
+                              "sender": {
+                                "type": "string",
+                                "maxLength": 254,
+                                "format": "email",
+                                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                              },
+                              "recipient": {
+                                "type": "string",
+                                "maxLength": 512,
+                                "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$",
+                                "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                              },
+                              "days": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "const": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 7
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 30
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "days"
+                            ],
+                            "additionalProperties": false,
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "sender"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "recipient"
+                                ]
+                              }
+                            ],
+                            "description": "Administrator only. Exact mailbox or configured sender. Both filters must match when supplied. Recipient search requires a mounted scope-specific lookup key."
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
                                 "const": "find"
                               },
                               "id": {
@@ -8134,6 +9741,9 @@
                             "designWrite",
                             "trialSend",
                             "quota",
+                            "routeChange",
+                            "providerSave",
+                            "providerTest",
                             "extend",
                             "switch",
                             "request",
@@ -8284,6 +9894,12 @@
                       "$ref": "#/components/schemas/ReportResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/OverviewResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TraceResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/FindResponse"
                     },
                     {
@@ -8291,6 +9907,24 @@
                     },
                     {
                       "$ref": "#/components/schemas/SimulateResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProvidersResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProviderSaveResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProviderCheckResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProviderTestResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RouteCheckResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RouteChangeResponse"
                     },
                     {
                       "$ref": "#/components/schemas/TrialResponse"
@@ -8401,6 +10035,12 @@
               "report": {
                 "$ref": "#/components/schemas/ReportResponse"
               },
+              "overview": {
+                "$ref": "#/components/schemas/OverviewResponse"
+              },
+              "trace": {
+                "$ref": "#/components/schemas/TraceResponse"
+              },
               "find": {
                 "$ref": "#/components/schemas/FindResponse"
               },
@@ -8409,6 +10049,24 @@
               },
               "simulate": {
                 "$ref": "#/components/schemas/SimulateResponse"
+              },
+              "providers": {
+                "$ref": "#/components/schemas/ProvidersResponse"
+              },
+              "providerSave": {
+                "$ref": "#/components/schemas/ProviderSaveResponse"
+              },
+              "providerCheck": {
+                "$ref": "#/components/schemas/ProviderCheckResponse"
+              },
+              "providerTest": {
+                "$ref": "#/components/schemas/ProviderTestResponse"
+              },
+              "routeCheck": {
+                "$ref": "#/components/schemas/RouteCheckResponse"
+              },
+              "routeChange": {
+                "$ref": "#/components/schemas/RouteChangeResponse"
               },
               "trial": {
                 "$ref": "#/components/schemas/TrialResponse"

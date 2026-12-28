@@ -1146,11 +1146,21 @@ test("v2 requires an explicit expiry only when the scope has no default", async 
   const discovery = async () => (await call("/v2/capabilities")).json();
   assert.equal((await discovery()).validitySeconds, 3600);
   const sendAt = new Date(Date.now() + 600000).toISOString().slice(0, 19) + "Z";
-  const planned = await call(path, { ...msg, sendAt }, randomToken());
+  const plannedKey = randomToken();
+  const planned = await call(path, { ...msg, sendAt }, plannedKey);
   assert.equal(planned.status, 202);
   assert.equal(
     Date.parse((await planned.json()).expiresAt),
     Date.parse(sendAt) + 3600000,
+  );
+  delete app.messaging!.validitySeconds;
+  app.messaging!.revision++;
+  await assert.rejects(new Store(pool, vault).ready(app), /Drain portable/);
+  app.messaging!.revision--;
+  app.messaging!.validitySeconds = 3600;
+  assert.equal(
+    (await call("/v2/submissions/cancel", { key: plannedKey })).status,
+    200,
   );
   delete app.messaging!.validitySeconds;
   app.messaging!.revision++;

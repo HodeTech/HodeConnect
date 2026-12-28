@@ -1,4 +1,10 @@
 import {
+  blockedRoute,
+  candidate,
+  zohoBytes,
+  type Pin,
+} from "../delivery/portability.js";
+import {
   capacity,
   findAttempt,
   dispute,
@@ -11,6 +17,7 @@ import {
   safety,
   safetyTags,
 } from "./accounting.js";
+import { liveRoute } from "../delivery/directory.js";
 import { selectedSender } from "../messages/senders.js";
 import { profileLimits } from "../access/domains.js";
 import { verifyGate } from "./gate.js";
@@ -51,7 +58,9 @@ type Job = Row &
   Binding & {
     priority: number;
     order_due: string;
-    v2: (Parameters<typeof quota>[1] & { capacity: string }) | null;
+    v2:
+      | (Parameters<typeof quota>[1] & { capacity: string } & Partial<Pin>)
+      | null;
     secondary: boolean;
     safety_tags: string[];
     content_revoked: boolean;
@@ -79,6 +88,14 @@ export async function claim(
 ) {
   const r = await nextJob(t, app, vault, clock, skipped, target, after);
   if (!r) return;
+  if (r.v2?.provider) {
+    const dimension = await blockedRoute(t, app, r.v2 as Pin);
+    if (dimension)
+      return {
+        position: { priority: r.priority, due: r.order_due, id: r.id },
+        deferred: { dimension },
+      };
+  }
   if (
     r.v2 &&
     ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
@@ -374,13 +391,26 @@ async function reserveMail(
   clock: () => number,
   attempt: string,
 ) {
-  const bytes = encodedBytes(mail);
+  let bytes = encodedBytes(mail);
+  if (r.v2?.provider === "zoho") {
+    bytes = Math.max(
+      bytes,
+      zohoBytes(mail, liveRoute(app, r.v2.routeRevision!), +t.now),
+    );
+  } else if (r.v2?.provider === "zoho-test") {
+    const { route } = candidate(app, r.v2.senderProfile!, r.v2.routeRevision!);
+    bytes = Math.max(bytes, zohoBytes(mail, route, +t.now));
+  }
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");
     return { revoked: true };
   }
   // All addresses in this profile share its registered sender budget.
-  const limits = capacity(app, r.v2 ? mail.from.address : app.from[r.profile]!);
+  const limits = capacity(
+    app,
+    r.v2 ? mail.from.address : app.from[r.profile]!,
+    r.v2?.provider,
+  );
   if (!limits) return;
   const cost = estimate(limits.tariff, bytes);
   if (
@@ -421,7 +451,20 @@ async function reserveMail(
   )
     return capacityWait;
   await move(t, r, "dispatching", "dispatch", { attempt });
-  return { ...mail, secondary: r.secondary, traceParent: r.trace_parent };
+  const pin = r.v2?.provider
+    ? {
+        provider: r.v2.provider,
+        ...(r.v2.slot && { slot: r.v2.slot }),
+        routeRevision: r.v2.routeRevision!,
+        senderProfile: r.v2.senderProfile!,
+      }
+    : undefined;
+  return {
+    ...mail,
+    ...(pin && { pin }),
+    secondary: r.secondary,
+    traceParent: r.trace_parent,
+  };
 }
 async function retry(t: Tx, r: Row, due: Date) {
   const dispute = await t.db.query(
@@ -465,12 +508,7 @@ async function settledAttempt(t: Tx, attempt: string, result: DispatchResult) {
   if (!r) return;
   if (
     result.outcome === "accepted" &&
-    !(await bindReceipt(
-      t,
-      attempt,
-      r.evidence_route ?? r.route,
-      result.receiptId,
-    ))
+    !(await bindReceipt(t, attempt, r, result.receiptId))
   ) {
     if (r.released) await dispute(t, r, attempt);
     return;

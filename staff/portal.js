@@ -1,3 +1,4 @@
+import { dashboard } from "./dashboard.js";
 import { applications } from "./applications.js";
 import { shell } from "./shell.js";
 import { usage } from "./usage.js";
@@ -199,6 +200,7 @@ const status = (key) =>
     pending: t("Rol talebi", "Role requested"),
     denied: t("Reddedildi", "Denied"),
     applied: t("Uygulandı", "Applied"),
+    read: t("Görüntülendi", "Read"),
     accepted: t("Kabul edildi", "Accepted"),
     cancelled: t("İptal edildi", "Cancelled"),
   })[key] ?? key;
@@ -242,10 +244,18 @@ function offerResume(out, id, draft) {
         draft.scope !== user.scope
       )
         return;
-      await post(draft.replay, id);
-      uncertain.delete(id);
-      pendingNotice();
-      await refresh();
+      const response = await post(draft.replay, id);
+      if (uncertain.get(id)?.draft !== draft) return;
+      if (response.state === "pending") {
+        notice(t("İşlem bekliyor", "Operation pending") + " · " + id);
+        return;
+      }
+      if (response.state === "denied") {
+        await settleOperation(id, response.state, draft);
+        notice(status("denied") + " · " + id, true);
+        return;
+      }
+      await settleOperation(id, "applied", draft);
       notice(
         t(
           "İşlem kaydedildi. Görünümü yenileyin.",
@@ -265,6 +275,28 @@ async function settleOperation(id, state, draft) {
   pendingNotice();
   if (
     state === "applied" &&
+    draft?.scope === user.scope &&
+    editVersion === draft.version &&
+    ["quota", "designWrite", "trialSend"].includes(draft.replay?.action)
+  ) {
+    dirty = false;
+    await refresh();
+    if (current) await navigate(current);
+    return;
+  }
+  if (
+    state === "applied" &&
+    current === "controls" &&
+    draft?.scope === user.scope &&
+    ["providerSave", "providerTest"].includes(draft.replay?.action) &&
+    (!dirty || editVersion === draft.version)
+  ) {
+    dirty = false;
+    await navigate("controls", false, false, "providers");
+    return;
+  }
+  if (
+    state === "applied" &&
     editVersion === draft?.version &&
     current === "controls"
   ) {
@@ -277,8 +309,48 @@ async function settleOperation(id, state, draft) {
     );
   } else if (state === "applied" && !dirty && current) await navigate(current);
 }
-function pendingNotice(item, stop = false, draft = undefined) {
+// Reload recovery keeps opaque operation references only. Command bodies
+// and editor data never leave memory. The server rechecks scope and actor.
+function operationKey() {
+  return "hc-operations/" + user.person + "/" + user.scope;
+}
+function storeOperations() {
+  if (!user) return;
+  try {
+    const refs = Array.from(uncertain, ([id, { stop }]) => [id, stop]);
+    if (refs.length)
+      sessionStorage.setItem(operationKey(), JSON.stringify(refs));
+    else sessionStorage.removeItem(operationKey());
+  } catch {
+    /* Storage may be disabled. The in-memory warning remains. */
+  }
+}
+function restoreOperations() {
+  try {
+    const refs = JSON.parse(sessionStorage.getItem(operationKey()) ?? "[]");
+    if (!Array.isArray(refs)) return;
+    for (const ref of refs) {
+      if (
+        !Array.isArray(ref) ||
+        typeof ref[0] !== "string" ||
+        !/^[-0-9a-f]{36}$/i.test(ref[0])
+      )
+        continue;
+      uncertain.set(ref[0], { stop: ref[1] === true });
+    }
+    pendingNotice();
+  } catch {
+    /* Optional tab storage. */
+  }
+}
+function pendingNotice(
+  item,
+  stop = false,
+  draft = undefined,
+  resetting = false,
+) {
   if (item && !uncertain.has(item)) uncertain.set(item, { stop, draft });
+  if (!resetting) storeOperations();
   pending = uncertain.keys().next().value;
   const out = $("#pending");
   out.hidden = !pending;
@@ -343,7 +415,7 @@ function reset() {
   lastRoute = undefined;
   retryAt = 0;
   $("#progress").hidden = $("#connectivity").hidden = true;
-  pendingNotice();
+  pendingNotice(undefined, false, undefined, true);
   inFlight = undefined;
   refreshSeq++;
   epoch++;
@@ -443,10 +515,9 @@ function schedule() {
           "Oturumunuz iki dakika içinde kapanacak. ",
           "Your session ends within two minutes. ",
         ),
-        Date.parse(user.freshUntil) > Date.now() &&
-          Math.min(Date.parse(user.ends), membershipEnd) -
-            Date.parse(user.expires) >
-            1000
+        Math.min(Date.parse(user.ends), membershipEnd) -
+          Date.parse(user.expires) >
+          1000
           ? button(t("Süreyi uzat", "Extend session"), async () => {
               await command("extend");
               await refresh();
@@ -520,7 +591,13 @@ async function refresh() {
     user.testing !== next.testing
   )
     clearSessionView();
+  const entering =
+    !user || user.person !== next.person || user.scope !== next.scope;
   user = next;
+  if (entering) {
+    uncertain.clear();
+    restoreOperations();
+  }
   retryAt = 0;
   $("#connectivity").hidden = true;
   schedule();
@@ -575,15 +652,25 @@ function checkPending(action, fields) {
       operation: pending,
     });
 }
-function rememberDraft(error, action, fields) {
-  if (["trialSend", "designWrite", "quota"].includes(action))
+function rememberDraft(error, action, fields, version) {
+  if (
+    [
+      "trialSend",
+      "designWrite",
+      "quota",
+      "routeChange",
+      "providerSave",
+      "providerTest",
+    ].includes(action)
+  )
     error.draft = {
-      replay: structuredClone({ action, ...fields }),
+      version,
+      replay: { action, ...fields },
       actor: user.person,
       scope: user.scope,
     };
   if (action === "applicationSave")
-    error.draft = { version: editVersion, subject: fields.subject };
+    error.draft = { version, subject: fields.subject };
 }
 async function command(action, fields = {}) {
   const write = [
@@ -591,6 +678,9 @@ async function command(action, fields = {}) {
     "designWrite",
     "trialSend",
     "quota",
+    "routeChange",
+    "providerSave",
+    "providerTest",
     "close",
     "switch",
     "extend",
@@ -616,6 +706,8 @@ async function command(action, fields = {}) {
     "disable",
   ].includes(action);
   if (write) checkPending(action, fields);
+  const version = editVersion;
+  if (write) fields = structuredClone(fields);
   const operation = write ? crypto.randomUUID() : undefined,
     old = epoch;
   let data;
@@ -633,7 +725,7 @@ async function command(action, fields = {}) {
     }
     if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
-      rememberDraft(error, action, fields);
+      rememberDraft(error, action, fields, version);
     }
     throw error;
   } finally {
@@ -677,12 +769,33 @@ function issue(e) {
     );
     return;
   }
+  const text = errorMessage(e);
+  notice(text, true);
+  if (e.field === "reauth")
+    note.append(
+      " ",
+      t(
+        "Yazmak için yeniden giriş yapın. Önce taslağınızın bir kopyasını alın. ",
+        "Sign in again to write. Copy your draft first. ",
+      ),
+      loginLink(),
+    );
+  if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
+  highlightIssue(e, text);
+  if (e.status === 412) $("#view [data-conflict] button")?.focus();
+}
+function errorMessage(e) {
   let text;
   if (e.stop) text = stopWarning();
   else if (e.field === "testing")
     text = t(
       "Deneme gönderimi kapalı. Duraklatmayı ve erişim durumunu kontrol edin.",
       "Trial unavailable. Check pause and access status.",
+    );
+  else if (e.field === "recipient" && e.status === 422)
+    text = t(
+      "Tam ve geçerli bir alıcı adresi girin.",
+      "Enter a complete, valid recipient address.",
     );
   else if (e.field === "apiVersion")
     text = t(
@@ -735,19 +848,7 @@ function issue(e) {
         "Bağlantı kesildi. Son durumu yenileyin.",
         "Connection interrupted. Refresh to confirm status.",
       );
-  notice(text, true);
-  if (e.field === "reauth")
-    note.append(
-      " ",
-      t(
-        "Yazmak için yeniden giriş yapın. Önce taslağınızın bir kopyasını alın. ",
-        "Sign in again to write. Copy your draft first. ",
-      ),
-      loginLink(),
-    );
-  if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
-  highlightIssue(e, text);
-  if (e.status === 412) $("#view [data-conflict] button")?.focus();
+  return text;
 }
 async function run(fn) {
   if (busy) return;
@@ -1202,9 +1303,13 @@ function eventName(key) {
       archive: t("Arşivleme", "Archive"),
       trialSend: t("Sentetik gönderim", "Synthetic delivery"),
       designWrite: t("Şablon yönetimi", "Template management"),
+      providerSave: t("Sağlayıcı ayarları", "Provider settings"),
+      providerTest: t("Sağlayıcı teslimat testi", "Provider delivery test"),
+      routeChange: t("Profil rotası", "Profile route"),
       quota: t("Kota değişikliği", "Quota change"),
       usageExport: t("Kullanım dışa aktarımı", "Usage export"),
       applicationSave: t("Uygulama kaydı", "Application saved"),
+      trace: t("Adresle mesaj arama", "Address lookup"),
       find: t("Mesaj sorgusu", "Message lookup"),
       request: t("Davet", "Invitation"),
       requestRole: t("Rol talebi", "Role request"),
@@ -1444,6 +1549,21 @@ async function directory(name) {
                   ? t("İşlem bekliyor", "Operation pending")
                   : status(x.details?.state ?? x.outcome),
               ),
+              ...(x.action === "trace"
+                ? [
+                    el(
+                      "small",
+                      [
+                        x.details.sender && t("Gönderici", "Sender"),
+                        x.details.recipient && t("Alıcı", "Recipient"),
+                        x.details.days + t(" gün", " days"),
+                        x.details.rows + t(" sonuç", " results"),
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    ),
+                  ]
+                : []),
               ...(x.details?.role ? [el("small", role(x.details.role))] : []),
               ...(x.action === "designWrite" && x.details?.action
                 ? [
@@ -1464,9 +1584,15 @@ async function directory(name) {
               "name",
               el(
                 "small",
-                x.target +
+                (x.action === "routeChange"
+                  ? x.details.profile + " · " + (x.details.target ?? x.target)
+                  : x.target) +
                   " · r" +
-                  (x.prior ?? "—") +
+                  (x.prior ??
+                    (["providerSave", "routeChange"].includes(x.action)
+                      ? x.details.revision
+                      : undefined) ??
+                    "—") +
                   " → r" +
                   (x.revision ?? "—"),
               ),
@@ -1590,11 +1716,14 @@ function ask(label, info, fn) {
   );
 }
 function applicationList(fromControls = false) {
+  const onDashboard = current === "dashboard";
   const grants = box("card", el("h2", t("Uygulamalarım", "My applications")));
   grants.id = "applications";
   grants.tabIndex = -1;
   for (const grant of user.grants) {
     const [, project, application, environment] = grant.scope.split("/");
+    const openControls =
+      fromControls || (onDashboard && grant.role === "admin");
     const current = grant.scope === user.scope;
     function appendGrant() {
       grants.append(
@@ -1625,7 +1754,7 @@ function applicationList(fromControls = false) {
                   [
                     grant.scope,
                     role(grant.role),
-                    fromControls
+                    openControls
                       ? t("Uygulamalar", "Applications")
                       : t("Ana menü", "Main navigation"),
                     t(
@@ -1636,7 +1765,7 @@ function applicationList(fromControls = false) {
                   async () => {
                     await command("switch", { scope: grant.scope });
                     location.replace(
-                      fromControls ? "/?view=applications" : "/",
+                      openControls ? "/?view=applications" : "/",
                     );
                   },
                 ),
@@ -1645,6 +1774,7 @@ function applicationList(fromControls = false) {
       );
     }
     appendGrant();
+    grants.lastElementChild.dataset.scope = grant.scope;
     if (fromControls) {
       const row = grants.lastElementChild;
       if (current) row.classList.add("selected-app");
@@ -1931,6 +2061,7 @@ async function logout(target) {
   }
 }
 function renderView(name, appView) {
+  if (name === "dashboard") return dashboard(ui, user, navigate);
   if (name === "controls")
     return applications(ui, user, flows.controls, navigate, appView);
   if (name === "account") return account();
@@ -1947,7 +2078,7 @@ async function navigate(
   if (!leave()) return;
   dirty = false;
   const old = epoch;
-  if (name === "account" && !known) await refresh();
+  if (["account", "dashboard"].includes(name) && !known) await refresh();
   current = name;
   lastRoute = { name, appView };
   const url = name === "controls" ? "/?view=applications" : "/";
@@ -1983,23 +2114,33 @@ async function navigate(
   }
 }
 function screens() {
+  if (!user.scope && user.grants.some((g) => g.role === "admin"))
+    return ["dashboard", "account"];
   if (user.management) {
     if (user.role === "admin")
-      return ["controls", "members", "approvals", "audit", "account"];
+      return [
+        "dashboard",
+        "controls",
+        "members",
+        "approvals",
+        "audit",
+        "account",
+      ];
     if (user.role !== "approver") return ["account"];
   }
   return [
     ...({
       admin: [
-        "members",
-        "approvals",
-        "audit",
+        "dashboard",
         "report",
         "usage",
         ...(user.designs || user.testing ? ["studio"] : []),
         "find",
         "controls",
         "finance",
+        "members",
+        "approvals",
+        "audit",
       ],
       approver: ["approvals", "audit"],
       operations: ["report", "usage", "find", "controls"],

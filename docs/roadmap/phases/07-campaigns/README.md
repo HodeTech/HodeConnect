@@ -1,15 +1,30 @@
-# M7 · Permission-based campaigns
+# M7 · İzinli ticari e-postanın taşınması
 
-**Entry.** M4 and M6 plus a jurisdiction, processor, consent and product decision. Keep campaigns unavailable on the service-mail endpoint.
+**27 Aralık 2026 · PR #7 sonrası plan incelemesi · Platform, operasyon ve ürün sahibi.** [Karar 0021](../../../decisions/0021-transport-boundary.md) gereği ürün veya onun seçtiği kampanya sistemi hedef kitleyi, izni ve içeriği yönetir. HodeConnect yalnız yetkilendirilmiş ticari trafiği taşır, teknik durdurma kararını uygular ve alıcı bazında sonuç verir.
 
-| ID | State | Deliverable and proof | Cases | Record or dependency |
+**Bugün.** [Tek tıkla abonelikten çıkış başlıkları](../../../integrations/subscriptions.md) belirli koşullarda taşınabilir. Başlık desteği ticari gönderim izni sağlamaz. [Gönderen sınıfları](../../../../src/messaging/settings.ts) ve [sağlayıcı özellikleri](../../../../src/delivery/features.ts) bugün ticari taşımayı açmaz. İşlemsel gönderim profili bunun yerine kullanılamaz.
+
+**Başlangıç.** M4 kabulü, [M6-06 iptal ve uzlaştırma kanıtı](../06-service-mail/README.md), uygun sağlayıcı ve yetkili ürün sahibinin veri, alıcı izni ve kullanım amacı kararı gerekir. Kapsamda toplu öğe veya olay bildirimi kullanılıyorsa ilgili M6 yeteneği de doğrulanır. İptal ve uzlaştırma her vazgeçmede gerektiği için M6-06 zorunludur. Tekil gönderim ve çekilen olaylarla çalışabilen bir ürün toplu işlem, olay bildirimi veya SMS değerlendirmesini beklemez.
+
+| Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M7-01 | planned | Data owner records policy version, source, brand, channel, topic, consent and withdrawal history. Reject unproven imports, expired authority and cross-brand enrollment. | T09, T20 | [Eligibility](../../../scenarios.md) |
-| M7-02 | planned | Marketing builds S11–S12 immutable audiences and waves. Revalidate preferences at handoff. Implement one-click opt-out, immediate holds and external sync with duplicate-safe processing. Exclude portal-only and unlisted [Relavium offers](../../../roadmap/relavium.md) from email distribution. | T05, T20 | [Policy order](../../../engineering/workflows.md) |
-| M7-03 | planned | Operations isolates budget, worker capacity and sender reputation. Test unsubscribe during a wave, mid-wave pause and critical login throughput during saturation. | T11, T16, T20 | [Capacity](../../../engineering/performance.md) |
+| M7-01 | planned | Varsayılan kapalı ticari taşıma yetkisini uygulama, ortam, profil ve uygun rota bazında tanımla. Erişim değişikliğini denetle. Kullanılabilirliği keşifte, yetki ve eksikleri panelde göster. | T09, T19, T20, T111 | [Uygulama sınırı](../../../decisions/0020-product-fleet.md) |
+| M7-02 | planned | [M4f-10](../04f-fleet/step3.md) başlıklarını ticari rotada doğrula. İzin geri çekildiğinde ürünün gönderdiği iptali, kayıp yanıtı ve geç sağlayıcı sonucunu uzlaştır. | T05, T20, T94, T95, T112 | [Başlık doğrulama](../../../../src/delivery/unsubscribe.ts) |
+| M7-03 | planned | Trafik, kuyruk, gönderen itibarı, maliyet ve durdurma etki alanını ayır. Ticari trafik yoğunken kısa ömürlü işlemsel iletileri ve bağımsız durdurmayı ölç. | T11, T16, T72, T79, T97, T113 | [Kapasite ve raporlar](../04f-fleet/step4.md) |
 
-**Exit.** A reviewed pilot wave respects late withdrawals and preserves critical traffic. Demonstrate documented deletion, suppression retention and vendor reconciliation.
+## Kim hangi anda karar verir?
 
-**Stop and recovery.** Stop future waves, retain holds, consume pending feedback and reconcile every accepted recipient. No automatic replay on restart.
+| An | Ürün veya kampanya sistemi | HodeConnect |
+| --- | --- | --- |
+| Hazırlık | İzin kanıtını ve geçmişini, marka ve konu seçimini, kitleyi, dalgaları, sıklığı, dili, deney gruplarını ve görünür çıkış bağlantısını yönetir. | Ticari gönderim yetkisini ayrı tanımlar. Sağlayıcı desteği, alan adı, başlıklar, doğrulanmış gönderen ve durdurma mekanizmasını sınar. |
+| Gönderim | Her alıcının güncel iznini teslim isteğinden hemen önce yeniden denetler. Tercih kaynağına ulaşılamıyorsa yeni işi bekletir. | İçerikten amaç çıkarmaz. Kimlik, izinli taşıma sınıfı, tek alıcı, başlık, süre, teslimat engeli, kapasite ve varsa yönetici kotasını denetler. |
+| Vazgeçme | HTTPS uç noktasında tercihi ve bekleyen iptalleri kalıcı kaydeder. Yeni niyetleri durdurur. Önceden iletilen, kabulü belirsiz olanlar dahil ilgili niyetleri iptal eder. | İptalin kazanabildiği işleri durdurur. Devam eden denemede iptal isteğini korur. Geç kanıtı bildirir. Kişinin diğer aboneliklerini veya hesap haklarını değiştirmez. |
+| Kurtarma | Güncel tercih ve tamamlanmış eylem kayıtlarıyla uzlaştırır. Eski alıcı listesinden doğrudan devam etmez. | İptal kayıtlarını, doğrulanmış şikâyetleri, kalıcı adres hatalarını ve sağlayıcı engellerini korur. Teknik engeller ürün izniyle kaldırılamaz. |
 
-[Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
+**Yarış koşulu.** Uzun vadeli dalgalar ürün kuyruğunda tutulur. Tercih kaydının değişmesi ile sağlayıcıya aktarım arasında ortak bir işlem yoktur. İptal sağlayıcıya aktarılan iletiyi geri çekemez. Uygulama son aktarım anına kadar kesin durdurma gerektiriyorsa bu güvence ayrı bir protokolle kanıtlanana kadar ilgili akışı açmayın.
+
+**Çıkış.** Ürün tarafında yinelenen POST tek değişiklik yapmalı, GET tercih değiştirmemeli. [İki başlığın aynı geçerli DKIM imzasında yer almasını](https://www.rfc-editor.org/rfc/rfc8058.html#section-4) kontrollü çıktı üzerinde doğrulayın. Yetkisiz profil ve uygunsuz sağlayıcı devre dışı kalmalı. Gecikme, ret, şikâyet, iptal ve maliyet sonuçlarını kapsam bazında karşılaştırın. İşletme kotası isteğe bağlıdır. Teknik kapasite ve sağlayıcı sınırları geçerlidir.
+
+**Durdurma ve dönüş.** Ürün yeni dalgaları durdurur, HodeConnect ticari akışı duraklatır. Gerekiyorsa bağımsız durdurma için ayrı kapsam kullanın. Açık niyetler ve geri bildirim uzlaştırılmadan tekrar başlamayın. Vazgeçmeyi genel adres engeline dönüştürmeyin. Mevcut teknik engellerin kapsamını daraltmayın.
+
+[Yol haritası](../../README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Değişiklik kaydı](../../../engineering/change-template.md)

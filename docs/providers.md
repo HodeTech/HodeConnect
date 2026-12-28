@@ -1,8 +1,10 @@
 # Provider selection and changeover
 
+**27 December 2026 · [M5 implementation](roadmap/phases/05-portability/README.md).** The platform owns provider selection for each approved binding. Products choose an authorized sender and supply direct content or their scoped template. The product owns business eligibility and recipient permission. The adapter never asks for a product-specific template ID or preference store. An administrator links approved accounts under **Applications → Providers**. The most specific choice wins, from the address within its profile to the profile to the application default. Provider tests have their own restricted identity. Production keeps the signed SES binding and adds an optional scoped Zoho Agent. Only qualified sender capabilities are eligible. See [setup and rollback](runbooks/zoho.md). The second live route remains unqualified.
+
 **25 December 2026 · [M4d proposal](roadmap/phases/04d-application-access/providers.md).** Keep sending identity records distinct from application routing. Qualify both providers before selecting between them without DNS edits. [M5](roadmap/phases/05-portability/README.md) owns the second live adapter.
 
-**Recommendation, 21 December 2026.** Use Amazon SES v2 over HTTPS as the first live adapter after qualification. Prove portability with a local fake first and Zoho CPaaS as the second independent implementation. A project may choose a different verified default without changing the public API.
+**Recommendation, 21 December 2026.** Use Amazon SES v2 over HTTPS as the first live adapter after qualification. Prove portability with a local fake first and Zoho CPaaS as the second independent implementation. An operator may assign a different qualified route without changing the product API.
 
 **Historical status on 22 December 2026.** For the subsequent regional approval see [25 December evidence](roadmap/phases/03-ses/qualification.md#production-access-granted). [Stockholm staging](roadmap/phases/03-ses/qualification.md#stockholm-staging) has two verified SES domains and separate feedback resources. Runtime access, an approved tariff, reply handling and delivery tests remain open.
 
@@ -21,7 +23,7 @@ USD planning figures exclude tax, credits, attachments, data transfer, queueing,
 
 ## One internal port
 
-[ProviderPort](../contracts/provider.ts) is implemented by the [offline sink](../src/delivery/sink.ts) and [SES simulator adapter](../src/delivery/ses/send.ts). The [pilot guide](pilot.md) distinguishes tested behavior from the deployment plan below. A provider factory binds one adapter to an immutable route revision and obtains a short-lived or rotated credential from an authorized secret store. Keep credentials out of jobs. The route maps application, environment, verified sender and purpose to an account, region, optional tenant, event configuration and transport policy.
+[ProviderPort](../contracts/provider.ts) is implemented by the [offline sink](../src/delivery/sink.ts), [SES adapter](../src/delivery/ses/send.ts) and [Zoho candidate](../src/delivery/zoho/send.ts). [M5 qualification](runbooks/zoho.md) remains offline. The [pilot guide](pilot.md) distinguishes tested behavior from the deployment plan below. A provider factory binds one adapter to an immutable route revision and obtains a short-lived or rotated credential from an authorized secret store. Keep credentials out of jobs. The route maps application, environment, verified sender and purpose to an account, region, optional tenant, event configuration and transport policy.
 
 | Step | Amazon SES | Zoho CPaaS |
 | --- | --- | --- |
@@ -35,7 +37,7 @@ USD planning figures exclude tax, credits, attachments, data transfer, queueing,
 
 A tag, client reference or message ID identifies an attempt. Never infer server-side deduplication or authoritative lookup from its existence. Default provider deduplication to null and lookup to unsupported until conformance evidence exists. Map provider errors to the narrow reasons in the port. Any uncaught exception after ownership of a handoff is ambiguous. Never expose vendor types, raw messages or tokens to product code.
 
-Discovery maintains a signed-off capability record per route revision. Check category, content, size, region, tracking controls, feedback authentication, privacy, rate limits and available budget. Reject or hold a route that lacks a required feature. Never drop an attachment or unsubscribe header to make a route fit. Leave provider-managed templates disabled in the pilot. The same localized snapshot should render identically before transport. No features outside the declared port until a reviewed extension.
+Discovery maintains a signed-off capability record per route revision. Check permitted transport class, supported formats, size, region, tracking controls, feedback authentication, privacy, rate limits and available budget. Reject or hold a route that lacks a required feature. Never drop an attachment or unsubscribe header to make a route fit. Leave provider-managed templates disabled in the pilot. The same localized snapshot should render identically before transport. No features outside the declared port until a reviewed extension.
 
 ## First installation on Amazon SES
 
@@ -59,11 +61,13 @@ Require the [webhook authentication key and producer signature](https://www.zoho
 
 ## Switching without duplicate mail
 
-1. Create a disabled candidate binding. Re-verify each domain, sender, permission, quota, privacy rule, template size and feedback endpoint. Sync applicable suppressions and current consent. Do not transfer content from past mail.
+The [offline rehearsal](runbooks/zoho.md#yerel-prova) persists one revision per development scope for the default, profiles and individual sender addresses. In that lab both adapters use the same synthetic rate and shared reservation limits. The following checklist applies to a future authorized live switch.
+
+1. Create a disabled candidate binding. Re-verify each domain, sender, permission, quota, privacy rule, encoded message size and feedback endpoint. Reconcile applicable suppressions. Products recheck recipient eligibility before submission and cancel affected queued intents. Keep consent records in the product. Do not transfer content from past mail.
 2. Render and map synthetic examples on both adapters with network disabled. Compare text, visible links, locale, recipient and headers. Never mirror a real recipient to two providers.
 3. Approve a route revision with an effective time and rollback reference. Pilot on an approved test audience, then a bounded share of **new** intents. Keep one sticky route per admitted message. Compare acceptance, hard bounces, complaints, missing events, latency, cost and sample sizes by cohort.
 4. Stop on unexpected recipients, authentication failure, tracking changes, missing feedback or excessive delays. Restore the prior verified route for new work. Pause both if safety is uncertain. Keep old ingestion active through the late-event window.
-5. Drain existing jobs on their frozen binding if still safe. Moving an undispatched job requires a recorded operator decision, matching capabilities, no unresolved attempt and revalidation under current policy. Preserve its original deadline, ID and complete attempt history. Never reroute an accepted or uncertain send.
+5. Drain existing jobs on their frozen binding if still safe. Otherwise stop and reconcile those jobs. Preserve the original deadlines, IDs and complete attempt history. Never rebind existing work on cutover or reversal.
 6. Reconcile old reservations, late suppressions and invoices. Disable outbound access first. Retire event credentials only when the provider's feedback window and internal retention allow. Keep provider-neutral restrictions across migration.
 
-No automatic cross-provider fallback in the pilot. A later policy may permit a second provider only after a documented non-acceptance, explicit app authorization, identical compliance and transactional fencing. The default on ambiguity remains a hold.
+No automatic cross-provider fallback. Only new intents can use a changed binding. Revisit [the transport decision](decisions/0021-transport-boundary.md) before proposing any exception.

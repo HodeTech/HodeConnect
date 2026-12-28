@@ -56,11 +56,14 @@
       </main>
     </div>
     <dialog id="drawer" aria-labelledby="detail"></dialog>
-    <dialog aria-labelledby="action-title" aria-describedby="warning">
+    <dialog
+      aria-labelledby="action-title"
+      aria-describedby="warning confirm-scope"
+    >
       <form id="confirm">
         <h2 id="action-title">İşlemi onayla</h2>
         <p id="warning"></p>
-        <strong class="mono"></strong>
+        <strong id="confirm-scope" class="mono"></strong>
         <label for="field-scope"
           ><span>Kapsam</span
           ><input name="scope" id="field-scope" autocomplete="off" required

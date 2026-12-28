@@ -1,5 +1,8 @@
--- Apply after 013 to separately provisioned non-owner logins of these names.
+-- Apply after 015 to separately provisioned non-owner logins of these names.
 begin;
+grant select(scope,profile,revision,target,plan) on hm_route to hm_api,hm_worker;
+grant select on hm_route_health to hm_api,hm_worker;
+grant select,insert(scope,request_hash,payload_hash,results) on hm_webhook to hm_inbox;
 grant select,insert on hm_submission,hm_design to hm_api;
 grant select,insert(scope,id,expires,payload,version,created) on hm_asset to hm_api;
 grant select on hm_rules to hm_api,hm_worker;
@@ -36,7 +39,7 @@ grant select,update(changed,revision,state,payload,payload_version,tries,attempt
 grant update(floor) on hm_stream to hm_worker;
 grant select,delete on hm_event to hm_worker;
 grant select on hm_suppression to hm_worker;
-grant execute on function hm_lock_limits,hm_reserve,hm_policies,hm_window,hm_prune_usage to hm_worker;
+grant execute on function hm_lock_limits,hm_reserve,hm_policies,hm_window,hm_prune_usage,hm_prune_webhooks,hm_record_tls to hm_worker;
 
 grant select on hm_ledger to hm_worker,hm_inbox;
 grant select,insert on hm_attempt_receipt,hm_review to hm_worker,hm_inbox;

@@ -2,6 +2,8 @@
 
 **22 December 2026 · Product and platform owners · Active · Local self-review.** Offline requirements and schema comparison on HodeConnect [4e8769e](https://github.com/HodeTech/HodeConnect/commit/4e8769e141cc0029605d08d69b1ac1204ecb4c3f) plus this change. Portal inputs were the local ADR-0013, `docs/reference/hodemail.md` and the P02, P06–P12 plans on top of [4d72c00](https://github.com/HodeTech/relavium-portal/commit/4d72c00df56228ddb22ab8007dfa1a56b3199d0a). The Portal mail profile was still uncommitted. Record immutable producer and consumer revisions together before qualifying a binding.
 
+**27 December 2026 · M0-01 clarification.** This is a historical field comparison. The versions below identify old template revisions. The [current integration](../../../integrations/product.md) supports direct content or a product-defined schema. The product owns the CLI warning, time bounds, billing values and tests. See the [paired client checks](../04f-fleet/review-7.md#birleşmiş-sürüm) for the later evidence.
+
 ## Scope
 
 The [inventory](../../../roadmap/relavium.md) distinguishes the local pilot fields from product requirements. [S01](../../../integrations/identity.md) lacks the requested lifetime and CLI distinction in its copy. [S02](../../../integrations/billing.md) v2 omits expected USD. Rewriting a published revision would invalidate prior contracts. [Proposed revisions](../../../../contracts/proposals/relavium.yaml) are isolated from [OpenAPI](../../../../contracts/openapi.yaml), discovery and dispatch. [Catalog review](../../../decisions/0002-product-templates.md) covers branding, grant separation, alternatives and the old-reader migration.
@@ -20,6 +22,6 @@ Use the [local commands](../../../engineering/delivery.md) in the HodeConnect ro
 
 ## Recovery and next decisions
 
-Revert the draft and its checks together if they misrepresent the product. Keep existing affected integrations paused on any disagreement and preserve original IDs. There is no service rollback for this documentation and test change. Future activation requires [M0](README.md) decisions and [M4](../04-rollout/README.md) rollout evidence. Select an eligible non-critical candidate separately. M2c precedes M6-01 and M6-06 publication. M6-02 covers documents and lifecycle notices. Require separate approval for campaigns, replies and each product context.
+Revert the draft and its checks together if they misrepresent the product. Keep existing affected integrations paused on any disagreement and preserve original IDs. There is no service rollback for this documentation and test change. Future activation requires [M0](README.md) decisions and [M4](../04-rollout/README.md) rollout evidence. Select an eligible non-critical candidate separately. For the managed catalog path require M2c and M6-01 evidence. Require [M6-06](../06-service-mail/README.md) cancellation and reconciliation evidence before activation. Verify publication independently. M6-02 covers documents and lifecycle notices. Require separate approval for campaigns, replies and each product context.
 
 [Acceptance](../../acceptance.md) · [Release notes](../../../../CHANGELOG.md)

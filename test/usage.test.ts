@@ -1,3 +1,4 @@
+import { Vault } from "../src/access/vault.js";
 import { responseFor } from "./staff-wire.js";
 import { after, test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -10,6 +11,7 @@ import { assertAllocations } from "../src/access/domains.js";
 import type { App } from "../src/access/registry.js";
 import {
   services,
+  vault,
   gate,
   intake,
   scoped,
@@ -152,6 +154,10 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     undefined,
     undefined,
     { trial: trialToken },
+    Vault.recipientLookup(
+      scope(app),
+      vault.intakeMaterial(scope(app)).recipient,
+    ),
   );
   assert.equal((await work.studioAccess()).testing, true);
   const run = async (c: unknown, role = "admin") => {
@@ -226,6 +232,93 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   const key = randomToken();
   await write.submitV2(caller, msg, key);
   await write.submitV2(caller, msg, key);
+  const byAddress = { action: "trace", days: 1, recipient: "ONE@EXAMPLE.ORG" };
+  assert.equal(command.safeParse({ action: "trace", days: 1 }).success, false);
+  for (const role of ["support", "operations", "editor", "finance", "approver"])
+    await assert.rejects(run(byAddress, role), { status: 403 });
+  await assert.rejects(run({ ...byAddress, recipient: "one" }), {
+    status: 422,
+  });
+  // The matching slot can come after 128 other profiles for the same address.
+  const expanded = structuredClone(app);
+  const senders = expanded.messaging!.senders;
+  senders.unshift(
+    ...Array.from({ length: 128 }, (_, i) => ({
+      ...senders[0]!,
+      profile: "notice" + i,
+    })),
+  );
+  const senderOnly = new Work(
+    registry([expanded])[0]!,
+    "",
+    reader,
+    operator,
+    () => [],
+    async () => {
+      throw new Error("unexpected");
+    },
+  );
+  await assert.rejects(
+    senderOnly.run(command.parse(byAddress), "admin", "operator-1"),
+    { status: 403 },
+  );
+  await assert.rejects(
+    senderOnly.run(
+      command.parse({ ...byAddress, sender: address }),
+      "admin",
+      "operator-1",
+    ),
+    { status: 403 },
+  );
+  const acrossProfiles = await senderOnly.run(
+    command.parse({ action: "trace", days: 7, sender: address }),
+    "admin",
+    "operator-1",
+  );
+  assert.equal(acrossProfiles.items.length, 2);
+  assert.ok(
+    acrossProfiles.items.every(
+      (item: { profile: string }) => item.profile === "status",
+    ),
+  );
+  assert.throws(() => Vault.recipientLookup(scope(app), "invalid"));
+  const hit = await run(byAddress);
+  assert.equal(hit.items.length, 1);
+  assert.equal(hit.items[0].profile, "status");
+  assert.equal(
+    (await run({ action: "find", id: hit.items[0].id })).message.profile,
+    "status",
+  );
+  assert.equal(
+    (await run({ action: "report", days: 7 })).ages[0].profile,
+    "status",
+  );
+  assert.doesNotMatch(JSON.stringify(hit), /@|Private|Secret/);
+  assert.deepEqual(await run({ ...byAddress, sender: address }), hit);
+  assert.equal(
+    (await run({ action: "trace", days: 7, sender: address })).items.length,
+    2,
+  );
+  assert.deepEqual(
+    (await run({ ...byAddress, sender: "other@example.org" })).items,
+    [],
+  );
+  const start = new Date(Date.now() - 86400000),
+    end = new Date(Date.now() + 1000);
+  const dashboard = await work.overview(start, end);
+  assert.equal(dashboard.daily[0].synthetic, true);
+  assert.equal(
+    dashboard.daily.reduce((n, r) => n + r.pending, 0),
+    2,
+  );
+  assert.ok(
+    responseFor("overview")(
+      JSON.parse(JSON.stringify({ apps: [dashboard], start, end })),
+    ),
+  );
+  await assert.rejects(reader.query("select recipient from hm_message"), {
+    code: "42501",
+  });
   // A v2 identity sender may use the alerts transport slot. It must still
   // participate in the authentication queue and age signal.
   const queue = await snapshot(worker, app);
@@ -501,7 +594,7 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
   await write.ready(app);
   await gate(app);
   const legacy = await post();
-  await write.submitV2(
+  const secondSubmission = await write.submitV2(
     { app, key: app.credentials[1]! },
     {
       to: [{ address: "two@example.org" }],
@@ -518,7 +611,24 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
     async () => {
       throw new Error("unexpected");
     },
+    undefined,
+    undefined,
+    undefined,
+    Vault.recipientLookup(
+      scope(app),
+      vault.intakeMaterial(scope(app)).recipient,
+    ),
   );
+  const trace = await work.run(
+    command.parse({
+      action: "trace",
+      days: 1,
+      recipient: services(app).body.to.address,
+    }),
+    "admin",
+  );
+  assert.ok(responseFor("trace")(JSON.parse(JSON.stringify(trace))));
+  assert.equal(trace.items[0].id, legacy.id);
   const report = (filters: object = {}) =>
     work.run(
       command.parse({
@@ -556,6 +666,11 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
     0,
   );
   await write.cancel({ app, key: app.credentials[0]! }, legacy.id);
+  await assert.rejects(write.ready(next), /Drain portable/);
+  await write.cancel(
+    { app, key: app.credentials[1]! },
+    secondSubmission.recipients[0]!.messageId,
+  );
   await write.ready(next);
   assert.equal((await report()).total.admitted, 2);
   await assert.rejects(write.ready(app), /Stale messaging/);

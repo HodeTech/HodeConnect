@@ -4,7 +4,7 @@
 
 **23 Aralık 2026 · [PR #2 birleşti](../../acceptance.md#pr-2-merge).** M2c-03, M2c-08 ve M2c-09’un yerel geliştirmeleri tamamlandı. [Kütüphane testleri](library.md) uyumsuz sürüm, toplu geri çekme, eski yedek ve eşzamanlı düzenlemeyi kapsar. [M4b-04 editör arayüzü](../04b-console/README.md) yerelde çalışıyor. Saha kabulü bekliyor.
 
-**Öncelik.** M1 üzerinde M2 ve M2b ile paralel başlar. Çıkış M0 kararlarına bağlıdır. Eski M6-05 kapsamı M2c-01…05, M6-07 kapsamı M2c-06 ve M2c-08 ile takip edilir. İlk canlı ürünün metinleri bu faza dahildir. Sonraki ürün senaryoları M6’da genişler.
+**Öncelik.** M1 üzerinde M2 ve M2b ile paralel başlar. Çıkış M0 kararlarına bağlıdır. Eski M6-05 kapsamı M2c-01…05, M6-07 kapsamı M2c-06 ve M2c-08 ile takip edilir. İlk ürün incelemesi tarihsel katalog yolunu kapsar. Doğrudan içerik için katalog gerekmez. [M6](../06-service-mail/README.md) ortak iletim yeteneklerini sınar. Yeni ürün metinlerini ve alan doğrulamalarını ürün ekibi yönetir.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
@@ -18,7 +18,7 @@
 | M2c-08 | local | İzni kaldırılmış eski işleri yeniden açmadan üçüncü ürün kabul deneyi, özel rollerde katalog geçişi, sabit referans ve güncel OpenAPI ile arşiv doğrulama, kapalı nesilden ayrı izinle geri dönüş ve ortak test saatiyle yerel teslim provası | T12, T17, T32, T34, T35 | [Arşiv ve kurtarma](qualification.md) |
 | M2c-09 | local | [Şablon oluşturma ve yayın](../../../integrations/template-library.md). Uygulama kapsamında veritabanında içerik sürümleri, taslak, önizleme, yayın, kapatma ve silme API’si, sürüm ve gönderici eşleştirme, izin doğrulama ve kuyruk bağları | T03, T05, T09, T17, T32, T33, T34, T37 | [Uygulama](library.md) |
 
-[Kabul incelemesinde](../00-scope/review.md) M2c-08 için yalnız çevrimdışı teknik prova kabul edildi. Bağımsız ürün kabulü, korumalı arşivden kurtarma ve imzalı teslim kaydı zorunlu. M2c-05 ve M2c-07 için marka uyumu ve ürünün geçiş kararı açık.
+[Kabul incelemesinde](../00-scope/review.md) M2c-08 için yalnız çevrimdışı teknik prova kabul edildi. Bağımsız ürün kabulü, korumalı arşivden kurtarma ve imzalı teslim kaydı zorunlu. M2c-05 ve M2c-07 eski katalog yolunda ürünün marka ve içerik kabulünü izler. [Karar 0021](../../../decisions/0021-transport-boundary.md) uyarınca doğrudan içerik için platform marka, metin veya dil onayı gerekmez.
 
 [M1-05](../01-rest/connect.md) ile uygulanacak 009 geçişi şablon kaynaklarını ve kuyruk bağlarını korur. Şablonlar e-posta kanalına aittir.
 

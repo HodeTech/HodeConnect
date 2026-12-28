@@ -4,8 +4,10 @@
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { fullScope, staffRole } from "../dist/src/platform/plan.js";
-import { settings } from "../dist/src/messaging/settings.js";
+import { settings, slug } from "../dist/src/messaging/settings.js";
 import { rule } from "../dist/src/messaging/quota.js";
+import { providerReport } from "../dist/src/staff/providers.js";
+import { comparison, routeChange } from "../dist/src/staff/routes.js";
 import { period } from "../dist/src/staff/usage.js";
 import { proposal } from "../dist/src/access/proposal.js";
 import { capacitySchema } from "../dist/src/access/capacity.js";
@@ -87,6 +89,9 @@ const profile = object(
     provider: str,
     limitPerMinute: count,
     recipientLimitPerHour: count,
+    traceSenders: array(str),
+    providerManagement: bool,
+    recipientSearch: bool,
     senders: array(str),
   },
 );
@@ -146,6 +151,8 @@ const audit = page({
         role,
         previous: maybe(role),
         membership: maybe(count),
+        profile: shape(slug),
+        target: shape(routeChange.shape.target),
         state: str,
         revision: count,
         phase: str,
@@ -153,6 +160,9 @@ const audit = page({
         base: maybe(str),
         version: maybe(revision),
         contentVersion: maybe(revision),
+        sender: bool,
+        recipient: bool,
+        days: one(1, 7, 30),
         rows: count,
         asOf: time,
         partial: bool,
@@ -520,9 +530,55 @@ const actions = {
   applicationStatus,
   controls,
   report: either(ref("OperationsReport"), ref("FinanceReport")),
+  overview: object({
+    start: time,
+    end: time,
+    apps: array(
+      either(
+        object({ scope, status: one("management", "unavailable") }),
+        object({
+          scope,
+          synthetic: bool,
+          restriction: one("none", "disabled", "paused", "stopped"),
+          profiles: count,
+          lastApi: dateOrNull,
+          lastFeed: dateOrNull,
+          daily: array(
+            object({
+              day: { type: "string", format: "date" },
+              synthetic: bool,
+              total: count,
+              delivered: count,
+              pending: count,
+              attention: count,
+            }),
+            60,
+          ),
+        }),
+      ),
+    ),
+  }),
+  trace: object({
+    items: array(
+      object({
+        id: ref("MessageId"),
+        state: str,
+        profile: str,
+        admitted: time,
+      }),
+      50,
+    ),
+    more: bool,
+  }),
   find,
   usage,
   simulate,
+  providers: shape(providerReport),
+  providerSave: either(ref("Revision"), ref("Replay")),
+  providerCheck: ref("Validation"),
+  providerTest: either(ref("Receipt"), ref("TrialReceipt"), ref("Replay")),
+  routeCheck: shape(comparison),
+  routeChange: either(ref("Revision"), ref("Replay")),
   trial: ref("Validation"),
   designRead: ref("DesignView"),
   trialSend: either(ref("Receipt"), ref("TrialReceipt"), ref("Replay")),

@@ -357,6 +357,8 @@ export async function verifyGrants(admin) {
       "grant select(payload) on hm_asset to hm_reports",
       "grant select(receipt) on hm_submission to hm_reports",
       "grant select(definition) on hm_design to hm_reports",
+      "grant select(request_hash) on hm_webhook to hm_reports",
+      "revoke execute on function public.hm_trace from hm_reports",
       "grant select(v2) on hm_message to hm_reports",
       "revoke select on hm_usage_message from hm_reports",
       "grant select(scope) on hm_message to hm_reports with grant option",
@@ -429,6 +431,24 @@ export async function verifyGrants(admin) {
       "rollback; begin; grant update(state) on hm_asset to hm_operator; set local role hm_operator",
     );
     assert.equal(await verifyPrivileges(db, "operator"), false);
+    for (const [login, role, drift] of [
+      ["hm_inbox", "intake", "grant delete on hm_webhook to hm_inbox"],
+      [
+        "hm_worker",
+        "worker",
+        "grant execute on function public.hm_trace to hm_worker",
+      ],
+      [
+        "hm_worker",
+        "worker",
+        "revoke execute on function public.hm_record_tls from hm_worker",
+      ],
+    ]) {
+      await db.query("rollback;begin;set local role " + login);
+      await verifyRuntime(db, role);
+      await db.query("reset role;" + drift + ";set local role " + login);
+      await assert.rejects(verifyRuntime(db, role), undefined, drift);
+    }
     for (const drift of [
       "grant truncate on hm_message to hm_api",
       "grant trigger on hm_event to hm_api",
@@ -449,6 +469,14 @@ export async function verifyGrants(admin) {
       "alter table hm_submission disable trigger guard_cleanup",
       "drop index hm_message_v2",
       "alter table hm_asset drop constraint hm_asset_key",
+      "grant insert on hm_route to hm_api",
+      "alter table hm_webhook no force row level security",
+      "alter table hm_route drop constraint hm_route_kind",
+      "drop index hm_recent_probes",
+      "drop index hm_zoho_wait",
+      "drop index hm_webhook_received",
+      "drop table hm_private.provider_tls cascade",
+      "grant select on hm_webhook to hm_api",
       "grant insert on hm_rules to hm_api",
       "grant delete on hm_submission to hm_api",
       "alter table hm_design no force row level security",

@@ -43,6 +43,7 @@ export async function intakeHeartbeat(
   app: App,
   epoch: number,
   healthy: boolean,
+  route = leaseRoute(app),
 ) {
   const db = await pool.connect();
   let discard = false;
@@ -59,7 +60,7 @@ export async function intakeHeartbeat(
  healthy=excluded.healthy and (excluded.epoch>hm_intake.epoch or
  (hm_intake.healthy and hm_intake.checked between excluded.checked-interval '30 seconds' and excluded.checked))
  returning healthy`,
-      [scope(app), leaseRoute(app), epoch, healthy],
+      [scope(app), route, epoch, healthy],
     );
     await db.query("commit");
     return result.rows[0]!.healthy;

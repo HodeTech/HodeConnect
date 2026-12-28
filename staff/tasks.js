@@ -117,6 +117,17 @@ export function tasks(ui, view, user, navigate) {
     );
     root.classList.add("mail-report");
     root.children[2].className = "caption";
+    if (finance && user.provider === "sink")
+      root.append(
+        el(
+          "p",
+          t(
+            "Sentetik teslimat · Tutarlar test tarifesine göre hesaplanır. Gerçek harcama oluşmaz.",
+            "Synthetic delivery · Estimates use the test tariff. No real charges.",
+          ),
+          "tag",
+        ),
+      );
     if (!finance && d.summary) appendSummary(root, d);
     if (finance) appendCosts(root, d, finance);
     else if (user.role === "admin")
@@ -133,6 +144,40 @@ export function tasks(ui, view, user, navigate) {
     if (["ses-sandbox", "ses-test"].includes(user.provider))
       return t("Amazon SES · ", "Amazon SES · ");
     return "";
+  }
+  function deliveryFlow(s) {
+    const flow = box("card flow");
+    const number = new Intl.NumberFormat(english ? "en" : "tr");
+    for (const [label, value] of [
+      [t("Sırada", "Queued"), s.pending],
+      [t("Kanıt bekliyor", "Awaiting evidence"), s.submitted],
+      [t("Teslim edildi", "Delivered"), s.delivered],
+      [t("Kalıcı ret", "Hard bounce"), s.bounces],
+      [t("Şikâyet", "Complaints"), s.complaints],
+    ]) {
+      const meter = el("meter");
+      meter.max = Math.max(s.admitted, 1);
+      meter.value = value;
+      meter.setAttribute("aria-label", label);
+      flow.append(
+        box(
+          "flow-stage",
+          el("small", label),
+          el("strong", number.format(value)),
+          meter,
+        ),
+      );
+    }
+    flow.append(
+      el(
+        "small",
+        t(
+          "Çubuklar toplam kabule göredir. Bir ileti hem teslim hem şikâyet kaydı alabilir.",
+          "Bars are relative to admissions. The same message can have both delivery and complaint evidence.",
+        ),
+      ),
+    );
+    return flow;
   }
   function appendSummary(root, d) {
     const s = d.summary;
@@ -215,6 +260,7 @@ export function tasks(ui, view, user, navigate) {
         [t("Teslim", "Delivered"), s.delivered],
         [t("Teslim oranı", "Delivery rate"), percentage(d.rate)],
       ]),
+      deliveryFlow(s),
       el(
         "p",
         t(
@@ -254,9 +300,7 @@ export function tasks(ui, view, user, navigate) {
       box(
         "row",
         el("h2", t("İşlem bekleyenler", "Work queue")),
-        button(t("Kimlikle ara", "Look up by ID"), () =>
-          navigate("find", true),
-        ),
+        button(t("Mesaj ara", "Find a message"), () => navigate("find", true)),
       ),
     );
     const groups = [
@@ -442,9 +486,28 @@ export function tasks(ui, view, user, navigate) {
         ],
         [t("Eşleşen", "Matched"), bills.length - issues],
         [t("Farklı", "Discrepancies"), issues],
-        [t("Fatura eksik", "Missing invoices"), missing],
+        [
+          d.invoiceError
+            ? t("Doğrulanamadı", "Unverified")
+            : t("Fatura eksik", "Missing invoices"),
+          missing,
+        ],
       ]),
     );
+    if (d.costs.length) {
+      const balances = box("balance-list");
+      for (const row of d.costs) {
+        const summary = box(
+          "balance-line",
+          el("b", row.currency),
+          fact(t("Tahmini maliyet", "Estimated cost"), amount(row.debit)),
+          fact(t("Ayrılan", "Held"), amount(row.held)),
+          fact(t("Fatura farkı", "Invoice difference"), amount(row.difference)),
+        );
+        balances.append(summary);
+      }
+      root.append(balances);
+    }
     if (d.costs.length) {
       const filters = box("tools finance-filter");
       const empty = el(
@@ -456,6 +519,10 @@ export function tasks(ui, view, user, navigate) {
         "empty",
       );
       empty.hidden = true;
+      const exportButton = appendExport(d, costs, entries);
+      const matches = el("small");
+      matches.setAttribute("role", "status");
+      matches.textContent = d.costs.length + " / " + d.costs.length;
       const states = [
         [t("Tümü", "All"), () => true],
         [
@@ -471,6 +538,9 @@ export function tasks(ui, view, user, navigate) {
             b.setAttribute("aria-pressed", String(b === choice));
           d.costs.forEach((v, i) => (entries.children[i].hidden = !match(v)));
           empty.hidden = d.costs.some(match);
+          exportButton.disabled = !empty.hidden;
+          matches.textContent =
+            d.costs.filter(match).length + " / " + d.costs.length;
         });
         choice.setAttribute(
           "aria-pressed",
@@ -478,16 +548,15 @@ export function tasks(ui, view, user, navigate) {
         );
         filters.append(choice);
       }
-      costs.append(filters, empty);
-      appendExport(d, costs);
+      costs.append(filters, matches, empty);
     }
   }
-  function appendExport(d, costs) {
+  function appendExport(d, costs, entries) {
     const exportRows = button(t("CSV indir", "Download CSV"), () => {
       const lines = [
         "scope,from_utc,until_exclusive_utc,currency,attempts,estimated_micros,held_micros,invoiced_micros,adjustment_micros,difference_micros,invoice_revision",
       ];
-      for (const v of d.costs)
+      for (const v of d.costs.filter((_, i) => !entries.children[i].hidden))
         lines.push(
           [
             user.scope,
@@ -533,13 +602,14 @@ export function tasks(ui, view, user, navigate) {
         el(
           "small",
           t(
-            "CSV tüm para birimlerini mikro birimlerle içerir.",
-            "CSV includes all currencies in micro-units.",
+            "CSV yalnız filtreye uyan para birimlerini mikro birimlerle içerir.",
+            "CSV includes only matching currencies in micro-units.",
           ),
         ),
         exportRows,
       ),
     );
+    return exportRows;
   }
   function appendCosts(root, d, finance) {
     const costs = box(
@@ -572,6 +642,9 @@ export function tasks(ui, view, user, navigate) {
         ),
       );
     const entries = box("stack currency-list");
+    const missingInvoice = d.invoiceError
+      ? t("Fatura doğrulanamadı", "Invoice unverified")
+      : t("Fatura bekleniyor", "Awaiting invoice");
     const bills = d.costs.filter((v) => v.invoiced != null);
     if (finance) financeSummary(root, d, bills, costs, entries);
     for (const v of d.costs) {
@@ -590,9 +663,7 @@ export function tasks(ui, view, user, navigate) {
           ),
           el(
             "span",
-            v.invoiced == null
-              ? t("Fatura bekleniyor", "Awaiting invoice")
-              : reconciliation,
+            v.invoiced == null ? missingInvoice : reconciliation,
             v.invoiced == null || v.difference !== "0"
               ? "pill review"
               : "pill active",
@@ -631,7 +702,7 @@ export function tasks(ui, view, user, navigate) {
     id.maxLength = 68;
     id.setAttribute("autocapitalize", "none");
     id.setAttribute("aria-label", t("Mesaj kimliği", "Message ID"));
-    const result = box("stack");
+    const result = box("stack trace-detail");
     result.setAttribute("aria-live", "polite");
     id.oninput = () => {
       id.removeAttribute("aria-invalid");
@@ -646,8 +717,8 @@ export function tasks(ui, view, user, navigate) {
       el(
         "p",
         t(
-          "Gönderim yanıtındaki id alanını kullanın. CC ve BCC kopyalarını kendi kimlikleriyle takip edin. Alıcı veya içerikle arama yapılmaz.",
-          "Use the id from the submission response. Use each copy’s own ID for CC and BCC. Recipient and content search are unavailable.",
+          "Gönderim yanıtındaki recipients[].messageId alanını kullanın. Her alıcının ve kopyanın kendi kimliği vardır.",
+          "Use recipients[].messageId from the submission response. Each recipient and copy has a separate ID.",
         ),
       ),
     );
@@ -697,13 +768,26 @@ export function tasks(ui, view, user, navigate) {
             }
           }),
         );
-      tools.append(button(t("Durumu yenile", "Refresh status"), lookup));
+      tools.append(
+        button(t("Durumu yenile", "Refresh status"), async () => {
+          const back = result.querySelector(".back-results");
+          try {
+            await lookup();
+          } finally {
+            if (back) result.prepend(back);
+          }
+        }),
+      );
       result.append(
         tools,
         box(
           "row",
           heading,
-          el("span", m.profile + " · r" + m.revision + " · " + m.state, "pill"),
+          el(
+            "span",
+            m.profile + " · r" + m.revision + " · " + stateText(m.state),
+            "pill",
+          ),
         ),
       );
       const next =
@@ -820,20 +904,184 @@ export function tasks(ui, view, user, navigate) {
     id.onkeydown = (e) => {
       if (e.key === "Enter") submit.click();
     };
-    return box(
-      "card",
+    const byId = box("stack", box("search-message", id, submit), guide);
+    const root = box(
+      "stack trace",
       el("h1", t("Mesajı izle", "Trace a message")),
+      el("p", user.scope + " · UTC", "mono"),
+    );
+    const queries = box("card", byId);
+    root.append(queries, result);
+    if (!user.traceSenders) return root;
+    const sender = select(
+      [
+        ["", t("Tüm gönderenler", "All senders")],
+        ...user.traceSenders.map((a) => [a, a]),
+      ],
+      t("Gönderici adresi", "Sender address"),
+    );
+    const recipient = el("input");
+    recipient.autocomplete = "off";
+    recipient.inputMode = "email";
+    recipient.spellcheck = false;
+    recipient.maxLength = 512;
+    recipient.placeholder = "reader@example.org";
+    recipient.dataset.field = "recipient";
+    recipient.disabled = !user.recipientSearch;
+    const days = select(
+      [1, 7, 30].map((n) => [n, n + t(" gün", n === 1 ? " day" : " days")]),
+      t("Arama dönemi", "Search period"),
+    );
+    days.value = "7";
+    const label = (name, node) => {
+      const l = el("label", name);
+      l.append(node);
+      return l;
+    };
+    const matches = box("stack trace-results");
+    matches.setAttribute("aria-live", "polite");
+    const clear = () => {
+      matches.replaceChildren();
+      result.replaceChildren();
+      id.value = "";
+      notice("");
+    };
+    const query = () => ({
+      days: Number(days.value),
+      ...(sender.value && { sender: sender.value }),
+      ...(recipient.value.trim() && { recipient: recipient.value.trim() }),
+    });
+    function matchCount(n, more) {
+      if (!n)
+        return t(
+          "Eşleşme yok. Adresi, uygulamayı ve arama dönemini kontrol edin.",
+          "No matches. Check the address, application and search period.",
+        );
+      if (more)
+        return t(
+          "En yeni 50 sonuç · Dönemi daraltabilirsiniz.",
+          "Latest 50 matches · Narrow the period for fewer results.",
+        );
+      return n + t(" sonuç", n === 1 ? " match" : " matches");
+    }
+    async function search() {
+      clear();
+      const q = query();
+      if (!q.sender && !q.recipient) {
+        notice(
+          user.recipientSearch
+            ? t(
+                "Gönderici seçin veya tam alıcı adresini girin.",
+                "Select a sender or enter an exact recipient address.",
+              )
+            : t("Bir gönderici seçin.", "Select a sender."),
+          true,
+        );
+        sender.focus();
+        return;
+      }
+      const { items, more } = await command("trace", q);
+      if (JSON.stringify(q) !== JSON.stringify(query()) || byAddress.hidden)
+        return;
+      matches.append(el("strong", matchCount(items.length, more)));
+      for (const m of items) {
+        const open = button(t("İzle", "Trace"), async () => {
+          id.value = m.id;
+          await lookup();
+          if (!result.childElementCount) return;
+          const back = button(t("Sonuçlara dön", "Back to results"), () => {
+            result.replaceChildren();
+            open.focus();
+          });
+          back.classList.add("back-results");
+          result.prepend(back);
+        });
+        open.setAttribute("aria-label", open.textContent + " · " + m.id);
+        matches.append(
+          box(
+            "overview-head trace-row",
+            box(
+              "name",
+              el("code", m.id),
+              el("small", m.profile + " · " + utc(m.admitted)),
+            ),
+            el("span", stateText(m.state), "tag"),
+            open,
+          ),
+        );
+      }
+    }
+    const findAddress = button(
+      t("Adresle ara", "Search addresses"),
+      search,
+      "primary",
+    );
+    recipient.onkeydown = (e) => {
+      if (e.key === "Enter") findAddress.click();
+    };
+    const byAddress = box(
+      "stack",
+      box(
+        "hc-fields",
+        label(t("Gönderici adresi", "Sender address"), sender),
+        ...(user.recipientSearch
+          ? [label(t("Tam alıcı adresi", "Exact recipient address"), recipient)]
+          : []),
+        label(t("Arama dönemi", "Search period"), days),
+      ),
       el(
-        "p",
+        "small",
+        user.recipientSearch
+          ? t(
+              "Bir veya iki alanı doldurun. İki adres girerseniz ikisi de eşleşmelidir. Adresler kayda yazılmaz.",
+              "Use either address or both. Both must match when supplied. Addresses are not logged.",
+            )
+          : t(
+              "Alıcı araması bu ortamda yapılandırılmadı.",
+              "Recipient lookup is not configured in this environment.",
+            ),
+      ),
+      el(
+        "small",
         t(
-          "Yalnız tam mesaj kimliğiyle arayın. Tüm zamanlar UTC.",
-          "Use an exact message ID. All times UTC.",
+          "V2 kayıtları kabul zamanına göre sıralanır. Gönderici filtresi, adres bağı olmayan eski kayıtları kapsamaz.",
+          "V2 records are ordered by admission time. Sender filters exclude older records without an address binding.",
         ),
       ),
-      box("search-message", id, submit),
-      guide,
-      result,
+      box(
+        "tools",
+        findAddress,
+        button(t("Temizle", "Clear"), () => {
+          recipient.value = sender.value = "";
+          days.value = "7";
+          clear();
+          sender.focus();
+        }),
+      ),
+      matches,
     );
+    byAddress.oninput = clear;
+    const changeMode = (address) => {
+      clear();
+      recipient.value = sender.value = "";
+      byId.hidden = address;
+      byAddress.hidden = !address;
+      idMode.setAttribute("aria-pressed", String(!address));
+      addressMode.setAttribute("aria-pressed", String(address));
+    };
+    const idMode = button(t("Mesaj kimliği", "Message ID"), () =>
+        changeMode(false),
+      ),
+      addressMode = button(
+        t("Gönderici veya alıcı", "Sender or recipient"),
+        () => changeMode(true),
+      );
+    queries.prepend(box("tools segment", idMode, addressMode));
+    queries.append(byAddress);
+    byAddress.hidden = true;
+    idMode.setAttribute("aria-pressed", "true");
+    addressMode.setAttribute("aria-pressed", "false");
+    return root;
   }
   function controlTitle(c) {
     if (c.stopped) return t("Erişim durduruldu", "Access stopped");
@@ -876,13 +1124,25 @@ export function tasks(ui, view, user, navigate) {
                 (p) =>
                   p.key === k.id &&
                   !p.revoked &&
+                  !p.certificateRevoked &&
+                  (!p.validity || Date.parse(p.validity.expires) > now) &&
                   (!p.until || Date.parse(p.until) > now),
               ))),
       );
     const soon = valid.filter((k) => {
-      const peer = c.peers?.find((p) => p.key === k.id && !p.revoked);
-      return [k.expiresAt, c.head?.expires, peer?.until].some(
-        (date) => date && Date.parse(date) <= now + 86400000,
+      const deadline = now + 86400000;
+      if (Date.parse(k.expiresAt) <= deadline) return true;
+      if (!c.head) return false;
+      return (
+        Date.parse(c.head.expires) <= deadline ||
+        !c.peers.some(
+          (p) =>
+            p.key === k.id &&
+            !p.revoked &&
+            !p.certificateRevoked &&
+            (!p.validity || Date.parse(p.validity.expires) > deadline) &&
+            (!p.until || Date.parse(p.until) > deadline),
+        )
       );
     });
     credentials.append(
@@ -940,7 +1200,10 @@ export function tasks(ui, view, user, navigate) {
         ),
         box(
           "facts",
-          fact(t("Rota", "Route"), c.head?.route ?? user.provider),
+          fact(
+            t("Temel bağlantı", "Base connection"),
+            c.head?.route ?? user.provider,
+          ),
           fact(
             t("Gönderici profilleri", "Sender profiles"),
             user.senders.join(", "),

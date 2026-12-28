@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { request } from "node:https";
 import { z } from "zod";
 import { decode } from "../shared/json.js";
+import { Vault } from "../access/vault.js";
 import { privateDatabase } from "../access/keys.js";
 import { registry, scope, digest } from "../access/registry.js";
 import { protectedFile, tlsConfig } from "../access/tls.js";
@@ -74,6 +75,15 @@ function library(
         req.end(options.body ?? undefined);
       }),
   };
+}
+function optionalLookup(path: string, s: string) {
+  if (!existsSync(path)) return undefined;
+  try {
+    return Vault.recipientLookup(s, protectedFile(path, 128).toString().trim());
+  } catch {
+    console.error("Recipient lookup disabled for scope", s);
+    return undefined;
+  }
 }
 async function main() {
   const dir = process.env.HC_STAFF_DIR ?? "";
@@ -148,6 +158,7 @@ async function main() {
     for (const app of apps) {
       const s = scope(app);
       const { editor, lib, trial } = editorBindings(app, s);
+      const lookup = join(dir, "recipient-search", s);
       work.set(
         s,
         new Work(
@@ -190,6 +201,7 @@ async function main() {
             ...(editor?.apiVersion === 2 && lib ? { editor: lib.token } : {}),
             ...(trial ? { trial: trial.token, trialCall: trial.call } : {}),
           },
+          optionalLookup(lookup, s),
         ),
       );
     }

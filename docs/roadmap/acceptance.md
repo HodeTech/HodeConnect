@@ -8,9 +8,9 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | --- | --- | --- |
 | T01 | Concurrent same-key requests, rotated credential, API crash just after commit | One ID, one cost reservation and one dispatch attempt. |
 | T02 | Same key with edited recipient or body, stale deadline, cross-environment key | Conflict, expiry or authorization error as appropriate. No new effect. |
-| T03 | Wrong sender, duplicate JSON key, unexpected locale, header controls, dangerous link, oversized body | Safe field-level error before queuing. No recipient or challenge in telemetry. |
+| T03 | Wrong sender, duplicate JSON key, header controls, oversized body or invalid managed schema, locale or link slot | Reject the invalid envelope or managed structure before queuing. Direct mail requires no registered locale or business link validation. No recipient or challenge in telemetry. |
 | T04 | Transaction abort, scheduler restart, two workers claiming a due message | No lost confirmed intent. Exactly one dispatch claim. |
-| T05 | Cancel during lease, revoke sender or change consent just before handoff | One serialized decision. Cancel succeeds only when dispatch cannot follow. |
+| T05 | Cancel during lease, revoke sender or receive a product cancellation after withdrawal | Serialize the local decision. Only confirm cancellation when dispatch cannot follow. Preserve a pending request during handoff and report late or unknown results accurately. |
 | T06 | Provider accepted, then connection dropped or worker crashed before receipt persisted | Unknown and held. Verified feedback resolves the original without a second send. |
 | T07 | Definitive rate refusal followed by success, permanent refusal, deadline while waiting | Bounded retries only after safe refusal. The expired code is never sent. |
 | T08 | Duplicate, out-of-order and pre-receipt feedback plus an expired cursor | One effective transition per fact. No downgrade. Reconcile and resume the scoped feed. |
@@ -25,8 +25,8 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T17 | Restore a previous database snapshot with late opt-outs, reservations and provider receipts | No blind sends. Reconcile against independent evidence. Report time and gap to the owner. |
 | T18 | Move new mail to another provider, receive a delayed old bounce, then revert | No duplicate message. Restriction applies to the new route and rollback. |
 | T19 | Candidate lacks required regional or content capability, or a secret expires | Route stays closed. No feature removed, data relocated or credential shared. |
-| T20 | Unsubscribe after audience freeze, repeat one-click POST, invalidate contact source | Stop the intended promotion, record withdrawal and preserve eligible account notices. |
-| T21 | Spoofed reply, malicious attachment, repeated inbound ID, auto-reply loop | No staff authorization, safe quarantine and one thread event at most. |
+| T20 | Product withdraws permission after selecting recipients, repeats one-click POST or loses its preference source | Product records one change, stops new promotions and cancels related intents. Platform reports actual cancellation outcomes. An opt-out alone does not block unrelated traffic. Delivery restrictions still apply. |
+| T21 | Spoofed reply, unsafe attachment, repeated inbound ID, auto-reply loop | Isolate unsafe input and preserve one scoped transport identity on redelivery. Only the receiving product may authorize a staff action or update a thread. |
 | T22 | Simultaneous synthetic sender, replay, cancellation and denial | Distinguish each HTTP response from committed transitions. A rollback cannot leave a success metric. |
 | T23 | Sensitive synthetic inputs and arbitrary paths | Metrics, logs and spans contain only approved fields. No user-controlled series dimensions. |
 | T24 | API admission followed by separate worker process | Generated trace context links the committed job and provider outcome across processes. |
@@ -35,8 +35,8 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T27 | Alert firing, recovery, low sample count, silent target | Rule fixtures and real test routing demonstrate meaningful alerts without circular email dependencies. |
 | T28 | Dashboard queries over multiple replicas and scopes | No duplicated shared gauges, cross-tenant access, synthetic/live mixing or unbounded series growth. |
 | T29 | Expose two revisions for a single sender to old and new readers, then revoke one while queued | Discovery stays compatible. Only the approved sender, revision and locale can dispatch. Replays preserve receipts. No automatic downgrade. |
-| T30 | Change the expected charge, cancel a renewal, duplicate merchant mail or revoke access to a receipt | Correct USD amount and local date in both languages. Cancel before handoff or reconcile a late cancellation without a duplicate. Only the authorized document opens after authentication. |
-| T31 | Swap recovery and login, delay a code, reorder device notices or revoke an invitation | Explicit purpose and original deadline. No credential in device notices. Mail state, link previews and revoked invitations cannot grant access. |
+| T30 | Product changes the expected charge, cancels a renewal, finds overlapping merchant mail or revokes receipt access | The product tests amount, currency, local date, ownership and document access. HodeConnect preserves the submitted values, records cancellation or late evidence and prevents duplicate admission. |
+| T31 | Swap recovery and login, delay a code, reorder device notices or revoke an invitation | The product tests purpose, lifetime, copy and authorization. HodeConnect enforces the transmitted deadline, reports evidence and never infers account state. |
 | T32 | Reuse a product template under a second brand, change the origin, then revoke one scope | No borrowed privileges, substituted content, external asset fetch, duplicate intent or leaked audience. Unaffected apps continue. |
 | T33 | Invalid placeholders, colors, destination, locale or caller-supplied brand | Fail before dispatch. Trusted text renders identically in independent processes and HTML escapes all values. |
 | T34 | Queue under one generation, publish a second, restart a stale worker, then drain or revoke | Admission and discovery agree. Retained revisions render original copy. Removed grants stop the job. Stale processes cannot fall back. |
@@ -536,3 +536,57 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 27 Aralık 2026 · PR 7, M4f-01…16 ve T86…101 · [İki rapor ve SonarCloud incelemesi](phases/04f-fleet/review-7.md) imzalı kabul, görev devri, günlük kota, TLS devri, konsol, stüdyo, yetki, gösterge ve geri yükleme sınamalarını kapsar. Canlı kabul durumları değişmedi.
 
 27 Aralık 2026 · Platform ve ürün · M4f-05, 15, 16 · [T90, T100, T101 takip kaydı](phases/04f-fleet/review-7.md#komutlar-ve-istemci-kabulü). Ubuntu üzerinde üç ağ şablonu doğrulandı. 35 personel komutu için yanıt modelleri ve ilk kurulum denetim kaydı sınandı. İki ürünün yalıtılmış kopyaları güncel v2 ile çalıştı. Ürünlerin kendi CI kanıtı, gerçek ağ ve uzun yük denemesi açık.
+
+## PR 7 merge
+
+**27 Aralık 2026 · İnceleyen Codex · [M4e-01…17](phases/04e-messaging/README.md) · T61–85 · [M4f-01…16](phases/04f-fleet/README.md) · T86–101.** [PR #7](https://github.com/HodeTech/HodeConnect/pull/7) 54 commit ve 282 dosyayla [`ca590d1`](https://github.com/HodeTech/HodeConnect/commit/ca590d1bd5b85bb3225db1ea682255959bd359ed) olarak birleşti. Son kaynak `99c036a` ile birleşmiş sürümün dosya ağaçları eşleşti. Önceki [yönetim yayını](#pr-6-merge-and-manual-management) değişmedi.
+
+| Doğrulama | Sonuç |
+| --- | --- |
+| GitHub Actions · Ubuntu 24.04 · sentetik veri | [development](https://github.com/HodeTech/HodeConnect/actions/runs/52105744756), [PR #7](https://github.com/HodeTech/HodeConnect/actions/runs/52105749895) ve [main](https://github.com/HodeTech/HodeConnect/actions/runs/52109071064) geçti. [Üç nftables şablonu ve HAProxy](../../checks/host.sh), geri yükleme, sentetik yük, gözlemlenebilirlik ve temiz yayın paketi doğrulandı. Sunucu kuralları değişmedi. |
+| SonarCloud · M2-09, M4e-17 | [PR](https://github.com/HodeTech/HodeConnect/runs/161117592140) ve [main](https://github.com/HodeTech/HodeConnect/runs/161128050244) kalite kapıları geçti. [Ana dalda](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main) 71 açık bakım bulgusu ve 0 güvenlik inceleme noktası görüldü. 43 SQL tekrarını, 13 bilişsel karmaşıklık bulgusunu ve 15 diğer bulguyu bakım kapsamında izleyin. Dal ve PR sayıları toplanmaz. |
+| Yerel doğrulama · M4f-04, 15, 16 | macOS arm64, Node 22.23.1, Docker PostgreSQL. `pnpm verify` ile 298 servis ve 10 araç testi geçti. [Linux imajı ve iki ürünün geçici kopyaları](phases/04f-fleet/review-7.md#birleşmiş-sürüm) doğrulandı. 7 portal testi ve 30 Türkçe ve İngilizce örnek geçti. Gerçek gönderim yapılmadı. |
+
+**Kabul kararı.** 33 görevin geliştirmesi teslim edildi. [M4e için 14](phases/04e-messaging/qualification.md#yerel-sonuçlar) ve [M4f için 6](#m4f) görev yerel kabulünü tamamladı. Diğer 13 görev [saha kanıtı](phases/04f-fleet/README.md#üretime-geçmeden-önce) bekliyor. Ürün kurulumuna veya gönderime onay verilmedi. Sorunda [geri dönüş ve uzlaştırma](../runbooks/product-release.md) tamamlanana kadar gönderimi kapalı tutun.
+
+## Ortak taşıma kabulü
+
+**27 Aralık 2026 · Plan incelemesi · Codex · M5-01…03, M6-01…04, M6-06, M6-08, M7-01…03, M8-01…03.** [PR #7](#pr-7-merge) sonrasında [karar 0021](../decisions/0021-transport-boundary.md) ile T03, T05, T20, T21, T30 ve T31’de ürün ve platform kanıtları ayrıldı. Geçmiş ürün örnekleri kendi tarihlerindeki sonuçları korur. Aşağıdakiler planlanan deneylerdir. Henüz kabul verilmedi.
+
+| Kimlik | Deney | Beklenen ve kanıt sahibi |
+| --- | --- | --- |
+| T102 | İki adaptörde aynı hazır içerik ve yayımlanmış şablon. Birinde gereken özellik eksik | Platform zarfı ve görünürlüğü korur. Uygunsuz rotada sağlayıcı çağrısı yoktur. İstemciye sağlayıcı alanı eklenmez. |
+| T103 | Aynı makbuzda erken, geç, tekrar, yabancı ve toplu bildirim. Anahtar devri sırasında kesinti | Platform doğrulanmış her olayı doğru kapsama bir kez uygular. Yetersiz kanıt karantinaya gider. Yeniden iletim ikinci etki üretmez. |
+| T104 | A’dan B’ye geçiş, belirsiz eski iş, geç şikâyet ve geri dönüş | Operasyon yalnız yeni niyetlerin rotasını değiştirir. Eski makbuz, kısıt ve ücret korunur. Diğer kapsam etkilenmez. |
+| T105 | İki farklı amaçta aynı kısa süreyi kullan. Kuyrukta ve tekrar öncesinde süre dolsun | Platform içerikten süre veya öncelik çıkarmaz. Son denetimde süresi dolmuş işi aktarmaz. Ürün kendi kod veya bağlantısının geçerliliğini ayrıca sınar. |
+| T106 | Yeni ad, dil, para birimi ve alanlar. Bir kapsam şablonsuz, diğeri kendi şemasıyla çalışsın | Platform dağıtımı olmadan iki yol da çalışır. Geçerli biçimdeki iş değeri yorumlanmaz. Yanlış tür ve yabancı yayın reddedilir. Ürün yanlış iş değerini kendi testinde yakalar. |
+| T107 | Tekil istekle aynı anahtarlı toplu öğe yarışsın. Bir öğe hatalı, biri önceden kabul edilmiş olsun. Yanıt kaybolsun | Platform her öğeyi ayrı uzlaştırır. Başarılı öğe tekrar ücretlenmez. Mevcut çok alıcılı tek istek kısmi kabule dönüşmez. |
+| T108 | Ürün hedefi yavaşlasın, anahtar yenilensin, bildirim tekrar gelsin ve çekme konumu kaybolsun | Platformun sınırlı bildirim tekrarları diğer akışları durdurmaz. Ürün çekerek kurtarır. Aynı dış etki bir kez gerçekleşir. |
+| T109 | Zamanlanmış iki bağımsız işte ürün kararını değiştir. İptal kabulden önce veya aktarım sırasında ulaşsın | Platform önceki anahtarın sonucunu korur. Ürün belirsiz işi uzlaştırır ve gerekiyorsa yeni niyet açar. Önceki gönderim geri çekilmiş varsayılmaz. |
+| T110 | SMS ihtiyacı yokken ve yeni ihtiyaç geldiğinde kanal kararı ver. E-posta teslimi başarısız olsun | Ürün ve platform gerekçeli karar kaydeder. SMS sağlayıcısı çağrılmaz ve kanal kendiliğinden değişmez. |
+| T111 | Ticari yetki kapalıyken işlem profiline abonelik alanı, etiket veya farklı bir şablon adı ekle | Platform ticari yetki üretmez. Yetkili ve yetkisiz profiller keşifte ayırt edilir. İçeriğin doğru amaçla gönderildiğini ürün doğrular. |
+| T112 | Ürün çıkış bağlantısında GET ve tekrarlı POST uygulasın. Tercih kaynağı kesilsin. Aktarım sonucu geç gelsin | Ürün POST ile tek tercih değişikliği yapar ve ilgili işleri durdurur. GET tercih değiştirmez. Platform iki başlığın aynı geçerli DKIM imzasında olduğunu ve gerçek iptal sonucunu kanıtlar. Teknik engel korunur. |
+| T113 | Ticari kuyruk yoğunken öncelikli başka uygulamayı ölç. Ticari yolu durdur | Operasyon gecikme ve maliyeti onaylı hedefle karşılaştırır. Yeni ticari aktarım durur. Bağımsız işlemsel akış ve geri bildirim sürer. |
+| T114 | İki uygulamada aynı konu ve görünen adres, süresi geçmiş veya geri çekilmiş yanıt eşlemesi | Platform yalnız geçerli kapsamı seçer. Başka uygulamaya aktarım veya posta kutusunun MX kaydında değişiklik olmaz. |
+| T115 | Eşzamanlı gelen ileti tekrarı, ek taraması kesintisi, kayıp alındı, erişim iptali ve silme | Platform tek kalıcı olay kimliğini korur. Karantinadaki veya silinmiş içerik okunamaz. Yeniden teslimde ikinci destek işi açılmadığını ürün kanıtlar. |
+| T116 | Sadece SMTP destekleyen bir istemcide yetki, zarf veya tekrar bilgisi eksik olsun | Platform eksikliği ve alternatifleri kaydeder. Ayrı karar ve uygulama olmadan geçit açılmaz. CC ve BCC mevcut v2 yolunda çalışır. |
+
+Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözlenen sonucu, eksik kanıtı ve [geri dönüşü](../engineering/change-template.md) kaydedin. Ürün içi doğrulamaların sonucunu ürün deposundaki kanıta bağlayın. Platform testlerine gerçek ürün verisi veya ürüne özel kabul kuralları eklemeyin.
+
+**Plan denetimi · 27 Aralık 2026 · Codex.** `development` üzerinde `4348417` tabanı ve bu belge değişiklikleri. Yerel macOS arm64, Node 22.23.1 ve geçici Docker PostgreSQL ile `pnpm verify` çalıştırıldı. Mevcut 298 servis ve 10 araç testi geçti. `pnpm docs:change --base origin/main` ile görev, senaryo, sözleşme ve bağlantı denetimi yapıldı. Bu sonuçlar M5–M8 özelliklerini gerçekleştirmez. Yeni sağlayıcı, ürün CI’ları, saha, ücret ve gerçek kullanıcı kabulü bu incelemenin dışında. Plan geri alınırsa görev kimliklerini, bağımlılıkları, [kararı](../decisions/0021-transport-boundary.md) ve bu senaryoları birlikte güncelleyin. Şema veya çalışan kurulum değişmedi.
+
+## M5 yerel kanıtı
+
+27 Aralık 2026 · Codex · M5-01 ve M5-02 · T102 ve T103 için [taşıma ve imza testleri](phases/05-portability/implementation.md) yerelde geçti. Gerçek sağlayıcı onayı verilmedi. [İlk inceleme](phases/05-portability/implementation.md) sonrasında ortak engel, ücret sınırı ve iki farklı göndericide makbuz çakışması sınandı.
+
+27 Aralık 2026 · Codex · M5-01…03 · T06–T08, T10, T15, T18–T19, T84, T92, T102–T104. [İki kapsamlı PostgreSQL provasında](../../test/portability.test.ts) aynı v2 içerik iki adaptörden geçirildi. Kalıcı makbuz, geç şikâyet, engel, mükerrer bildirim, eksik geri bildirimde durma, ücreti bir kez kaydetme ve eski rota ile dönüş doğrulandı. [Tarayıcı](../../scripts/portal-check.mjs) seçili profili ileri ve geri taşıdı. [Kapsam ve sınırlar](phases/05-portability/implementation.md) gerçek hesap, imza, fatura, ağ geçidi, yük ve bağımsız işletim onayını açık bırakır.
+
+27 Aralık 2026 · Codex · M5-01, M5-02 ve M5-03 · T102–T104. `0ce7d5e` tabanındaki [ikinci tur düzeltmelerinde](phases/05-portability/implementation.md#adım-2--ikinci-inceleme) ağsız örnek, imzalı kanıt, eski tarife, bekleyen iş, duraklatma ve kayıp işlem yanıtı sınandı. Canlı geçiş ve ücret onayı bekleniyor.
+
+27 Aralık 2026 · Codex · M5-01 · T102 · `8ec0d3e` sonrasında [Avrupa ve ABD hedefleri](phases/05-portability/implementation.md#m5-01--bölge-doğrulaması) ağsız sınandı. İki alan adının DNS doğrulaması tamamlandı. Müşteri doğrulama başvurusu iletildi. Sağlayıcı onayı, gönderim, imzalı olay ve canlı yayın onayı bekleniyor.
+
+27 Aralık 2026 · Codex · M5-01…03 · T06–08, T10, T15, T18–19, T84, T92, T102–104. `584f0e2` sonrasında [uygulama bağlantıları](phases/05-portability/implementation.md#m5-0103--yönetici-bağlantıları) için yerel kapsam genişledi. Adres ve profil önceliği, sabit test alıcısı, ürün rotasını değiştirmeyen alternatif test, farklı tarife, gecikmiş kanıt, geri dönüş ve yeniden oynatma sınandı. Dış sağlayıcı ve üretim kabulü bekleniyor.
+
+28 Aralık 2026 · Codex · M5-03 · T28 ve T104. `c444b56` sonrası [panel ve raporlama](phases/05-portability/implementation.md#yönetim-paneli) için sentetik kapsam karşılaştırması, adres ve mesaj kimliği araması, şablon önizleme, finans ve yetki sınırları yerel provaya eklendi. Canlı geçiş kanıtı ve üretim onayı bekleniyor.
+
+28 Aralık 2026 · Codex · M5-01, M5-02 ve M5-03 · T06–08, T10, T15, T18–19, T28, T84, T92 ve T102–104. [PR 8 yerel incelemesi](phases/05-portability/implementation.md#pr-8) `3bb378f` üzerindeki adres bekletme, sabit test zarfı, işlem kurtarma, arama, sertifika ve veritabanı geçişini kapsar. `a4995e3` ardından arama sınırı ve denetim kaydı da sınanır. Aynı adresi kullanan 129 profil için iki eşleşme beklenir. Yerel denemeler gerçek Zoho yeterliliğini veya üretim onayını değiştirmez.

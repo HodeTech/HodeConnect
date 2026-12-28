@@ -64,7 +64,9 @@ async function commandBody(
     throw new Denied();
   if (
     bytes > 40000 &&
-    !["designRead", "designWrite"].includes(command?.action ?? "")
+    !["designRead", "designWrite", "providerSave"].includes(
+      command?.action ?? "",
+    )
   )
     throw new Denied(413);
   if (command?.action === "applicationSave" && command.spec?.apiVersion !== 2)

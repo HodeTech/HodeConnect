@@ -166,6 +166,33 @@ export async function usage(ui, user) {
     field(t("Sözleşme sürümü", "Contract version"), contract),
     field(t("İçerik sürümü", "Content version"), edition),
   );
+  const extra = el("details", undefined, "usage-detail");
+  const extraGrid = box("hc-fields", ...Array.from(filters.children).slice(4));
+  const toggle = el("summary");
+  extra.append(toggle, extraGrid);
+  const detailFields = [...extraGrid.querySelectorAll("input,select")];
+  function describeFilters() {
+    const count = detailFields.filter(
+      (x) => !x.disabled && x.value !== x.options?.[0].value && x.value,
+    ).length;
+    toggle.textContent =
+      t(
+        "İçerik, profil ve teslimat filtreleri",
+        "Content, profile and delivery filters",
+      ) + (count ? " · " + count + " " + t("etkin", "active") : "");
+    return count;
+  }
+  extra.open = !!describeFilters();
+  for (const x of detailFields)
+    x.addEventListener("reveal", () => {
+      extra.open = true;
+    });
+  extra.oninput = () => {
+    markPending();
+    describeFilters();
+  };
+  extra.onchange = describeFilters;
+  const filtersPanel = box("card stack filter-panel");
   const controls = box(
     "tools",
     ...[1, 7, 30].map((n) =>
@@ -176,6 +203,7 @@ export async function usage(ui, user) {
     ),
     button(t("Uygula", "Apply"), () => load(), "primary"),
     button(t("Filtreleri temizle", "Clear filters"), () => {
+      unit.selectedIndex = basis.selectedIndex = zone.selectedIndex = 0;
       delivery.value = "";
       mode.value = editor ? "template" : "";
       syncMode();
@@ -213,16 +241,28 @@ export async function usage(ui, user) {
     "stack",
     el("h1", t("Kullanım", "Usage")),
     el("p", user.scope, "mono"),
+    filtersPanel,
+    body,
     overview,
+  );
+  const jump = box("tools section-links");
+  filtersPanel.append(
     box(
-      "card stack",
+      "overview-head",
       el("h2", t("Rapor filtreleri", "Report filters")),
       controls,
-      filters,
-      changed,
     ),
-    body,
+    filters,
+    extra,
+    changed,
+    jump,
   );
+  filtersPanel.onkeydown = (e) => {
+    if (e.key === "Enter" && e.target.matches("input") && !e.isComposing) {
+      e.preventDefault();
+      ui.run(load);
+    }
+  };
   const names = {
     admitted: t("Kabul", "Admitted"),
     sent: t("Gönderilen", "Sent"),
@@ -235,7 +275,7 @@ export async function usage(ui, user) {
     stopped: t("Durdu", "Stopped"),
     suppressed: t("Engelli", "Suppressed"),
     uncertain: t("Belirsiz", "Uncertain"),
-    intents: t("v2 niyet", "v2 intents"),
+    intents: t("Gönderim isteği", "Submissions"),
     debit: t("Tutar · µUSD", "Debit · µUSD"),
     held: t("Ayrılan · µUSD", "Held · µUSD"),
   };
@@ -301,7 +341,7 @@ export async function usage(ui, user) {
 
   const direct = t("Şablonsuz", "Direct");
   function validFilters() {
-    for (const field of filters.querySelectorAll('[aria-invalid="true"]'))
+    for (const field of filtersPanel.querySelectorAll('[aria-invalid="true"]'))
       field.dispatchEvent(new Event("input"));
     if (
       (variant.value.trim() && !category.value.trim()) ||
@@ -375,6 +415,7 @@ export async function usage(ui, user) {
     };
   }
   async function load() {
+    describeFilters();
     markPending();
     const l = +new Date(start.value + "Z"),
       r = +new Date(end.value + "Z");
@@ -425,12 +466,25 @@ export async function usage(ui, user) {
       target.tabIndex = -1;
       target.focus();
     }
+    jump.replaceChildren();
+    function shortcut(title, target) {
+      target.tabIndex = -1;
+      jump.append(
+        button(title, () => {
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "start" });
+        }),
+      );
+    }
+    if (data.health)
+      shortcut(t("Sağlık ve bağlantılar", "Health and activity"), overview);
     if (user.role === "admin" && user.messaging) {
       // A committed quota change always refreshes the last applied report.
       // Unapplied filters may be incomplete and must not hide the new revision.
       body.append(
         quotaForm(ui, data, () => refresh(q, !changed.hidden), q.zone),
       );
+      shortcut(t("Kota kuralları", "Quota rules"), body.lastElementChild);
     }
   }
   function healthCard(h, date, asOf) {
@@ -560,7 +614,7 @@ export async function usage(ui, user) {
     );
     body.replaceChildren(
       actions,
-      el("p", q.start + " → " + q.end, "mono"),
+      el("p", date(q.start) + " → " + date(q.end) + " · " + q.zone, "caption"),
       cards,
       breakdown,
       el(
@@ -661,6 +715,7 @@ export async function usage(ui, user) {
                 sender.value = x.sender ?? "";
                 contract.value = x.contract ?? "";
                 edition.value = x.content ?? "";
+                extra.open = true;
                 return load();
               }),
         ...row(x),

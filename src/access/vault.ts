@@ -71,6 +71,16 @@ export class Vault {
       .update(canonicalize(data))
       .digest("base64url");
   }
+  // Bind one scope and one purpose. Never give staff a payload key or lookup root.
+  static recipientLookup(scope: string, material: string) {
+    const key = Buffer.from(material, "base64url");
+    if (key.length !== 32 || key.toString("base64url") !== material)
+      throw new Error("Invalid search key");
+    const vault = new Vault(null);
+    vault.intake.set(scope + "/recipient", key);
+    return (address: string, legacy = false) =>
+      vault.recipient(scope, legacy ? address : address.toLowerCase());
+  }
   recipient(scope: string, address: string) {
     const split = address.lastIndexOf("@");
     return this.tag(
