@@ -205,6 +205,7 @@ function manifest(files) {
     "dist/src/staff/main.js",
     "dist/src/staff/usage.js",
     "dist/src/messaging/submission.js",
+    "dist/src/notifications/main.js",
     "dist/src/platform/plan.js",
     ...panelAssets,
     ...metadata,

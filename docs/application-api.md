@@ -13,7 +13,7 @@ Uygulama sunucuları için tek sözleşme **REST v2**. [OpenAPI 3.1](../contract
 | `POST /v2/template-library` | `templates.manage`. Yönetilen şablonlar açıksa [taslak, önizleme ve yayın](integrations/template-library.md#v2-şablon-yönetimi) işlemleri |
 | `POST /v2/assets` | `messages.write` ve `assets: true`. Yerel dosyayı karantinaya alır |
 | `GET /v2/assets/{assetId}` | Aynı kapsam, `messages.write` ve `assets: true` gerekir. Yalnız durum, kimlik ve son tarih döner |
-| `GET /v2/extensions` | Geçerli v2 kimliği ve beklenen kapsam. İsteğe bağlı yetenekleri tekil keşif yanıtını değiştirmeden gösterir |
+| `GET /v2/extensions` | Geçerli v2 kimliği ve beklenen kapsam. [Toplu kabul](integrations/batch.md) ve [olay bildirimi](integrations/notifications.md) izinlerini gösterir |
 | `POST /v2/submissions/batch` | `messages.write` ve [toplu gönderim izni](integrations/batch.md). 200 yanıtında her öğeyi ayrı doğrulayın |
 | `POST /v2/messages/validate` | `messages.write`. Aynı gövdeyle `Idempotency-Key` kullanmadan teknik denetim. Kota ve alıcı engellerini sorgulamaz. Rezervasyon veya kabul garantisi sağlamaz |
 | `POST /v2/messages` | `messages.write`. 202 kalıcı kabulü gösterir. Üstteki `id` niyetin `sub_` kimliğidir. Her `recipients` satırında `role`, sıfır tabanlı `index` ve `messageId` saklayın. Durumu `msg_` kimliğiyle okuyun |

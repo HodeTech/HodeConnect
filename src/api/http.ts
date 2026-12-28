@@ -177,6 +177,7 @@ async function readRoute(
     const caps = await store.describeV2(caller);
     return {
       scope: caps.scope,
+      notifications: caller.key.notifications ?? null,
       batch:
         batchEnabled(caller) && caps.senders.length > 0
           ? { maxItems, maxBytes: 32768 }

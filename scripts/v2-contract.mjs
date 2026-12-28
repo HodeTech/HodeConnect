@@ -1,6 +1,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { parse } from "yaml";
+import {
+  notice,
+  path as callbackPath,
+} from "../dist/src/notifications/protocol.js";
 import { request } from "../dist/src/messaging/submission.js";
 import { origins } from "../dist/src/delivery/unsubscribe.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
@@ -575,6 +579,11 @@ data.components.schemas.BatchResponse = object({
   },
 });
 data.components.schemas.Extensions = object({
+  notifications: {
+    oneOf: [{ type: "null" }, { type: "string", pattern: "^[a-f0-9]{64}$" }],
+    description:
+      "Approved notification plan digest for a dedicated events.read credential. Null unless configured.",
+  },
   scope: shared.schemas.Scope,
   batch: {
     oneOf: [
@@ -688,6 +697,34 @@ function strengthen(node) {
   if (node.pattern?.endsWith?.("$")) node.pattern += String.raw`(?![\s\S])`;
   for (const child of Object.values(node)) strengthen(child);
 }
+data.components.schemas.Notification = schema(notice);
+data.webhooks = {
+  deliveryEvent: {
+    post: {
+      operationId: "receiveNotification",
+      summary: "Optional signed event notification",
+      description:
+        "POST " +
+        callbackPath +
+        " on the approved product endpoint only. Verify Ed25519 over the documented context and original bytes, then deduplicate and persist before acknowledging. Pull is authoritative.",
+      security: [{ clientCertificate: [] }],
+      parameters: [
+        {
+          name: "X-HodeConnect-Signature",
+          in: "header",
+          required: true,
+          schema: { type: "string", pattern: "^[A-Za-z0-9_-]{86}$" },
+        },
+      ],
+      requestBody: { required: true, ...json(ref("Notification")) },
+      responses: {
+        204: { description: "Persisted or already processed" },
+        429: { description: "Temporary refusal" },
+        default: { description: "Delivery not acknowledged" },
+      },
+    },
+  },
+};
 strengthen(data.components.schemas);
 strengthen(data.paths);
 const file = "contracts/v2.openapi.json";

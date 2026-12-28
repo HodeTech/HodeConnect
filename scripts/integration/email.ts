@@ -653,12 +653,16 @@ function v2Client(
       extensions() {
         return call<{
           scope: string;
+          notifications: string | null;
           batch: { maxItems: number; maxBytes: number } | null;
         }>(
           "extensions",
           (x) =>
             x.scope === scope &&
-            Object.keys(x).length === 2 &&
+            Object.keys(x).length === 3 &&
+            (x.notifications === null ||
+              (typeof x.notifications === "string" &&
+                /^[a-f0-9]{64}$/.test(x.notifications))) &&
             (x.batch === null ||
               (Object.keys(x.batch).length === 2 &&
                 x.batch.maxItems === 8 &&

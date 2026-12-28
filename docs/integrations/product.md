@@ -1,5 +1,7 @@
 # HodeConnect uygulama entegrasyon standardı
 
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
 ## 1. Başlangıç
 
 [Bağlantı ve yetkileri](network.md) kur, [e-posta örneğini](email.md) sentetik ortamda çalıştır. [HTTP sözleşmesinde](v2.md) yer alan `/v2` yollarını kullan. Ürün sunucusu gönderim, durum, iptal ve olay süreçlerini kendi sorumluluklarıyla eşler. Tarayıcı HodeConnect kimliği taşımaz.

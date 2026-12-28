@@ -1,5 +1,7 @@
 # Bağımsız olay tüketicisi
 
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
 Olaylar için `GET /v2/events`, güncel durum için `GET /v2/messages/{id}` kullan. [Kabul makbuzunu](v2.md) ve her alıcının mesaj kimliğini sakla.
 
 **Sözleşme** · [GET /v2/events](../../contracts/v2.openapi.json), `events.read`. Her olay o revizyondaki mesajı içerir. Bu anahtar tek başına güncel durumu sorgulayamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Kapsamın kalıcı imlecini tek bir mantıksal okuyucu yönetir. Aynı kapsamdaki profillere ait işleri teslim alan abonelerin ilerlemesini ayrı izle. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.

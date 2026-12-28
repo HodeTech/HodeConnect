@@ -1,5 +1,7 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
 Ürün arka ucu yalnız [REST v2](v2.md) kullanır. Önce ağ yolunu, ardından istemci sertifikasını, API anahtarını ve ilgili işlem yetkisini doğrula.
 
 [Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
@@ -40,6 +42,7 @@
 | Tünel içi | Ürün `10.238.20.2/32` → API `10.238.20.1/32` | Yalnız TCP 443 ve bu bağlantının yanıtları. Diğer özel ağlara geçiş yok |
 | Makine içi | HodeConnect HAProxy → kendi `127.0.0.1:3100` dinleyicisi | TCP geçişi. TLS, API sürecinde sonlanır. Ürün istemcisi doğrudan 3100’e bağlanmaz |
 | Ürün yardımcı hizmetleri | Ürün işçisi → kendi onaylı DNS, zaman ve kimlik teslim hizmetleri | Yerel altyapı politikasındaki hedeflerle sınırla. Bunlar HodeConnect personel ve yönetim yollarını gerektirmez |
+| İsteğe bağlı bildirim | Ayrı işçi → onaylı ürün dinleyicisi | [mTLS, özel IP ve imza](notifications.md). Ürün isteği hedef belirlemez |
 | Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v2/events` ile çekilir. Üründe webhook veya yeni bir genel giriş portu gerekmez |
 
 **Kurulum sırası**

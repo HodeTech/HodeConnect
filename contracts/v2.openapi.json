@@ -2084,10 +2084,23 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "notifications",
           "scope",
           "batch"
         ],
         "properties": {
+          "notifications": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$(?![\\s\\S])"
+              }
+            ],
+            "description": "Approved notification plan digest for a dedicated events.read credential. Null unless configured."
+          },
           "scope": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
@@ -2116,6 +2129,119 @@
             ]
           }
         }
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$(?![\\s\\S])"
+          },
+          "subscription": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$(?![\\s\\S])"
+          },
+          "generation": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$(?![\\s\\S])"
+          },
+          "version": {
+            "type": "number",
+            "const": 1
+          },
+          "keyId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$(?![\\s\\S])"
+          },
+          "issuedAt": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "event": {
+            "type": "object",
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "pattern": "^evt_[\\w-]{16,64}$(?![\\s\\S])"
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "admission",
+                  "dispatch",
+                  "feedback",
+                  "cancellation",
+                  "expiry",
+                  "policy",
+                  "reconciliation"
+                ]
+              },
+              "message": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^msg_[\\w-]{16,64}$(?![\\s\\S])"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "scheduled",
+                      "queued",
+                      "dispatching",
+                      "retry_wait",
+                      "unknown",
+                      "submitted",
+                      "delayed",
+                      "delivered",
+                      "bounced",
+                      "complained",
+                      "suppressed",
+                      "failed",
+                      "expired",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "revision",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "eventId",
+              "recordedAt",
+              "kind",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope",
+          "subscription",
+          "generation",
+          "version",
+          "keyId",
+          "issuedAt",
+          "event"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -4721,5 +4847,51 @@
       "İstekten önce body.reference gibi var olan bir alanı {{uuid}} ile değiştirin.",
       "Yanıtta expect ile durum kontrolü yapın. save ile saklanan değerler sekme kapandığında silinir."
     ]
+  },
+  "webhooks": {
+    "deliveryEvent": {
+      "post": {
+        "operationId": "receiveNotification",
+        "summary": "Optional signed event notification",
+        "description": "POST /hodeconnect/events on the approved product endpoint only. Verify Ed25519 over the documented context and original bytes, then deduplicate and persist before acknowledging. Pull is authoritative.",
+        "security": [
+          {
+            "clientCertificate": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{86}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notification"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Persisted or already processed"
+          },
+          "429": {
+            "description": "Temporary refusal"
+          },
+          "default": {
+            "description": "Delivery not acknowledged"
+          }
+        }
+      }
+    }
   }
 }

@@ -149,7 +149,9 @@ for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.
             continue
         if block.info == "json":
             value = json.loads(block.content)
-            if path.stem == "batch":
+            if path.stem == "notifications":
+                check_v2_example("Notification", value)
+            elif path.stem == "batch":
                 check_v2_example("Batch", value)
             elif path.stem == "observability":
                 samples["log"] = value

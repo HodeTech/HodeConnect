@@ -139,6 +139,7 @@ const application = z.strictObject({
       z.strictObject({
         apiVersion: z.literal(2).optional(),
         batch: z.literal(true).optional(),
+        notifications: pin.optional(),
         profiles: z.array(profileName).nonempty().optional(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
         scopes: z.array(z.enum(rights)).min(1),
@@ -236,6 +237,13 @@ function validateDelivery(a: App, unique: (value: string) => void) {
 }
 
 function validateCredential(a: App, c: App["credentials"][number]) {
+  if (
+    c.notifications &&
+    (c.apiVersion !== 2 ||
+      c.scopes.length !== 1 ||
+      c.scopes[0] !== "events.read")
+  )
+    throw new Error("Notifications require an isolated v2 reader");
   if (
     c.batch &&
     (c.apiVersion !== 2 ||

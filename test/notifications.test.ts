@@ -1,0 +1,452 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { generateKeyPairSync, randomUUID, X509Certificate } from "node:crypto";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { createServer } from "node:https";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { Pool } from "pg";
+import { registry, digest, randomToken } from "../src/access/registry.js";
+import { Vault } from "../src/access/vault.js";
+import { Store } from "../src/storage/store.js";
+import { server } from "../src/api/http.js";
+import { certificates } from "./tls-fixture.js";
+import { tlsConfig } from "../src/access/tls.js";
+import {
+  manifest,
+  bindingDigest,
+  keyId,
+  signed,
+  verifyNotice,
+  path,
+  type Plan,
+} from "../src/notifications/protocol.js";
+import {
+  Relay,
+  Gap,
+  Denied,
+  type Transport,
+} from "../src/notifications/relay.js";
+import { connect } from "../src/notifications/transport.js";
+
+function folder(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "hc-notices-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+const event = {
+  eventId: "evt_" + "A".repeat(24),
+  kind: "admission",
+  recordedAt: "2027-01-01T00:00:00Z",
+  message: {
+    id: "msg_" + "B".repeat(24),
+    revision: 1,
+    state: "queued",
+    reference: "private-marker",
+  },
+} as const;
+const nextCursor = "a".repeat(32);
+const signing = () => generateKeyPairSync("ed25519");
+const first = signing(),
+  second = signing();
+const endpoint = {
+  name: "fixture.internal",
+  address: "127.0.0.1",
+  serverKeys: ["1".repeat(64)],
+};
+const plan = manifest.parse({
+  scope: "lab/mail/publisher/development",
+  generation: randomUUID(),
+  subscription: "delivery",
+  api: { ...endpoint, port: 24500 },
+  target: { ...endpoint, port: 24600 },
+  signers: [keyId(first.publicKey), keyId(second.publicKey)],
+  validUntil: "2080-01-01T00:00:00Z",
+});
+function stub(override: Partial<Transport> = {}): Transport {
+  return {
+    read: async (after) => ({ items: after ? [] : [event], nextCursor }),
+    approval: async () => ({
+      scope: plan.scope,
+      notifications: bindingDigest(plan),
+    }),
+    post: async () => "ack",
+    ...override,
+  };
+}
+
+test("M6-04 | verify exact bytes, generation, scope and signer rotation before deduplication", () => {
+  const now = Date.now(),
+    keys = [first.publicKey, second.publicKey];
+  const packet = signed(plan, event, first.privateKey, now);
+  assert.ok(!packet.body.toString().includes("private-marker"));
+  for (const key of [first, second]) {
+    const { body, signature } = signed(plan, event, key.privateKey, now);
+    assert.equal(
+      verifyNotice(body, signature, plan, keys, now)?.event.eventId,
+      event.eventId,
+    );
+    assert.equal(
+      verifyNotice(
+        Buffer.concat([body, Buffer.from(" ")]),
+        signature,
+        plan,
+        keys,
+        now,
+      ),
+      undefined,
+    );
+    assert.equal(
+      verifyNotice(body, signature, plan, keys, now + 301000),
+      undefined,
+    );
+    for (const change of [
+      { scope: "lab/mail/other/development" },
+      { subscription: "other" },
+      { generation: randomUUID() },
+    ])
+      assert.equal(
+        verifyNotice(body, signature, { ...plan, ...change }, keys, now),
+        undefined,
+      );
+  }
+  assert.equal(
+    verifyNotice(packet.body, packet.signature, plan, [second.publicKey], now),
+    undefined,
+  );
+  assert.throws(() => signed(plan, event, signing().privateKey, now));
+  assert.throws(() =>
+    manifest.parse({ ...plan, scope: "lab/mail/publisher/production" }),
+  );
+  for (const address of [
+    "169.254.169.254",
+    "8.8.8.8",
+    "127.0.0.2",
+    "::1",
+    "example.org",
+  ])
+    assert.throws(() =>
+      manifest.parse({ ...plan, target: { ...plan.target, address } }),
+    );
+});
+
+test("M6-04 | retries are bounded across restarts and preserve a separate reader position", async (t) => {
+  const file = join(folder(t), "state");
+  let now = Date.now(),
+    calls = 0;
+  const clock = () => now;
+  const io = stub({
+    post: async () => {
+      calls++;
+      throw new Error("lost acknowledgment");
+    },
+  });
+  const open = (create = false) => new Relay(file, plan, io, clock, create);
+  const init = open(true);
+  init.close();
+  assert.throws(() => open(true));
+  for (const ms of [1000, 5000, 30000]) {
+    const worker = open();
+    assert.deepEqual(await worker.tick(), { status: "retry", delay: ms });
+    assert.equal((await worker.tick()).status, "waiting");
+    worker.close();
+    now += ms;
+  }
+  for (let i = 0; i < 2; i++) {
+    const restarted = open();
+    assert.equal((await restarted.tick()).status, "exhausted");
+    restarted.close();
+  }
+  assert.equal(calls, 4);
+  assert.throws(
+    () => new Relay(file, { ...plan, generation: randomUUID() }, io),
+  );
+  assert.deepEqual(await io.read(undefined), { items: [event], nextCursor });
+});
+
+test("M6-04 | no egress after approval changes or event loss, slow target isolated from unrelated work", async (t) => {
+  let sent = 0;
+  for (const [reason, opts] of [
+    [
+      "gap",
+      {
+        read: async () => {
+          throw new Gap();
+        },
+      },
+    ],
+    [
+      "disabled",
+      {
+        approval: async () => ({
+          scope: plan.scope,
+          notifications: "2".repeat(64),
+        }),
+      },
+    ],
+    [
+      "disabled",
+      {
+        read: async () => {
+          throw new Denied();
+        },
+      },
+    ],
+    [
+      "source_error",
+      {
+        read: async () => {
+          throw new Error();
+        },
+      },
+    ],
+  ] as const) {
+    const r = new Relay(
+      ":memory:",
+      plan,
+      stub({
+        ...opts,
+        post: async () => {
+          sent++;
+          return "ack";
+        },
+      }),
+      Date.now,
+      true,
+    );
+    assert.equal((await r.tick()).status, reason);
+    if (reason === "gap") assert.throws(() => r.resumeVerified());
+    r.close();
+  }
+  assert.equal(sent, 0);
+  const { promise, resolve } = Promise.withResolvers<"ack">();
+  const slow = new Relay(
+    join(folder(t), "slow"),
+    plan,
+    stub({ post: () => promise }),
+    Date.now,
+    true,
+  );
+  const fastPlan = { ...plan, scope: "lab/mail/other/development" };
+  const fast = new Relay(
+    ":memory:",
+    fastPlan,
+    stub({
+      approval: async () => ({
+        scope: fastPlan.scope,
+        notifications: bindingDigest(fastPlan),
+      }),
+    }),
+    Date.now,
+    true,
+  );
+  const waiting = slow.tick();
+  assert.equal((await fast.tick()).status, "delivered");
+  assert.equal((await fast.tick()).status, "idle");
+  resolve("ack");
+  assert.equal((await waiting).status, "delivered");
+  slow.close();
+  fast.close();
+});
+
+test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotation and refusal", async (t) => {
+  const dir = folder(t);
+  certificates(dir);
+  const file = (name: string) => readFileSync(join(dir, name));
+  const write = (name: string, value: string | Buffer) =>
+    writeFileSync(join(dir, name), value, { mode: 0o600 });
+  const token = randomToken();
+  write("token", token);
+  const signer = (key: ReturnType<typeof signing>) =>
+    write(
+      "signer.pem",
+      key.privateKey.export({ format: "pem", type: "pkcs8" }),
+    );
+  signer(first);
+  for (const side of ["source", "destination"]) {
+    write(side + "-ca.pem", file("ca.pem"));
+    write(side + "-cert.pem", file("client.pem"));
+    write(side + "-key.pem", file("client-key.pem"));
+  }
+  let config: Plan;
+  const seen = new Set<string>(),
+    effects = new Set<string>();
+  const packets: string[] = [];
+  let refusal = false;
+  const target = createServer(tlsConfig(dir), async (req, res) => {
+    assert.equal(req.method, "POST");
+    assert.equal(req.url, path);
+    assert.equal(req.headers.authorization, undefined);
+    const parts: Buffer[] = [];
+    for await (const part of req) parts.push(part);
+    const body = Buffer.concat(parts);
+    assert.ok(!body.toString().includes("private-marker"));
+    const n = verifyNotice(
+      body,
+      String(req.headers["x-hodeconnect-signature"]),
+      config,
+      [first.publicKey, second.publicKey],
+    );
+    assert.ok(n);
+    packets.push(n.keyId);
+    const id = n.generation + "/" + n.event.eventId;
+    if (!seen.has(id)) {
+      seen.add(id);
+      effects.add(n.event.message.id);
+    }
+    if (packets.length === 1) {
+      res.destroy();
+      return;
+    }
+    if (refusal) res.setHeader("Location", "https://invalid.example.org");
+    res.writeHead(refusal ? 307 : 204);
+    res.end();
+  });
+  const serve = async (http: ReturnType<typeof createServer>) => {
+    http.listen(0, "127.0.0.1");
+    await once(http, "listening");
+    t.after(() => {
+      http.closeAllConnections();
+      http.close();
+    });
+    const addr = http.address();
+    assert.ok(addr && typeof addr !== "string");
+    return {
+      ...endpoint,
+      port: addr.port,
+      serverKeys: [keyId(new X509Certificate(file("cert.pem")).publicKey)],
+    };
+  };
+  const targetEndpoint = await serve(target);
+  const pool = new Pool({ connectionString: process.env.HC_DB! });
+  t.after(() => pool.end());
+  const store = new Store(
+    pool,
+    new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")),
+  );
+  const credential = { apiVersion: 2, expiresAt: "2080-01-01T00:00:00Z" };
+  const address = "mail@example.org";
+  const base = {
+    organization: "lab",
+    project: "mail",
+    app: "publisher",
+    environment: "development",
+    enabled: true,
+    route: { type: "sink" },
+    from: { alerts: address },
+    workload: new X509Certificate(file("client.pem")).fingerprint256
+      .replaceAll(":", "")
+      .toLowerCase(),
+    messaging: {
+      revision: 1,
+      managed: false,
+      copies: false,
+      schedule: false,
+      validitySeconds: 300,
+      senders: [
+        {
+          profile: "service",
+          class: "notification",
+          address,
+          transport: "alerts",
+        },
+      ],
+    },
+    credentials: [
+      {
+        ...credential,
+        sha256: digest(randomToken()),
+        scopes: ["messages.write"],
+      },
+      { ...credential, sha256: digest(token), scopes: ["events.read"] },
+    ],
+  };
+  const apps = registry([base]);
+  const api = server(apps, store, undefined, dir);
+  config = manifest.parse({
+    ...plan,
+    target: targetEndpoint,
+    api: await serve(api as ReturnType<typeof createServer>),
+  });
+  const notifications = bindingDigest(config);
+  const reader = { ...base.credentials[1]!, notifications };
+  assert.throws(() =>
+    registry([
+      { ...base, credentials: [{ ...reader, scopes: ["messages.write"] }] },
+    ]),
+  );
+  const app = registry([
+    { ...base, credentials: [base.credentials[0], reader] },
+  ])[0]!;
+  apps[0] = app;
+  await store.ready(app);
+  const submit = () =>
+    store.submitV2(
+      { app, key: app.credentials[0]! },
+      {
+        to: [{ address: "reader@example.org" }],
+        content: { subject: "local", text: "example" },
+        reference: "private-marker",
+      },
+      randomToken(),
+    );
+  await submit();
+  write("plan.json", JSON.stringify(config));
+  const cli = (...args: string[]) =>
+    execFileSync(
+      process.execPath,
+      ["dist/src/notifications/main.js", ...args],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+  const stateDir = folder(t);
+  assert.equal(cli("digest", dir), notifications);
+  assert.throws(() => cli("run", dir, stateDir));
+  cli("init", dir, stateDir);
+  assert.deepEqual(JSON.parse(cli("status", dir, stateDir)), {
+    hold: null,
+    attempts: 0,
+    pending: false,
+    checkpoint: false,
+  });
+  assert.throws(() => cli("init", dir, stateDir));
+  const state = join(dir, "checkpoint");
+  let now = Date.now();
+  const open = (init = false) =>
+    new Relay(state, config, connect(config, dir), () => now, init);
+  const start = open(true);
+  assert.equal((await start.tick()).status, "retry");
+  start.close();
+  assert.equal(packets.length, 1);
+  now += 1100;
+  signer(second);
+  const next = open();
+  t.after(() => next.close());
+  assert.equal((await next.tick()).status, "delivered");
+  assert.deepEqual(packets, config.signers);
+  assert.equal(seen.size, 1);
+  assert.equal(effects.size, 1);
+  assert.equal((await next.tick()).status, "idle");
+  const pull = await store.events(
+    { app, key: app.credentials[1]! },
+    undefined,
+    50,
+  );
+  assert.equal(pull.items.length, 1);
+  const wrong = connect(
+    { ...config, target: { ...config.target, serverKeys: ["0".repeat(64)] } },
+    dir,
+  );
+  await assert.rejects(wrong.post(event));
+  assert.equal(packets.length, 2);
+  refusal = true;
+  await submit();
+  assert.equal((await next.tick()).status, "refused");
+  assert.equal((await next.tick()).status, "refused");
+  assert.equal(packets.length, 3);
+  refusal = false;
+  next.resumeVerified();
+  assert.equal((await next.tick()).status, "delivered");
+  assert.equal(effects.size, 2);
+});

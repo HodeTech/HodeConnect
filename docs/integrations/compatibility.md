@@ -4,6 +4,8 @@
 
 Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.openapi.json) değiştiğinde ve kapsamlar birleştirilmeden önce çalıştırın. Ürün sunucusu tek sürüm kullanır. [Ağ ve izin kontrolleri](network.md) ayrı yapılır.
 
+OpenAPI 2.1.0 aynı REST v2 altında iki yeni işlem ve isteğe bağlı bir [ürün alıcısı](notifications.md) tanımlar. Mevcut makbuz, olay sayfası ve ana keşif yanıtı değişmemiştir. Yeni istemci üretiyorsanız `webhooks` tanımını ürün sunucusunda ele alın. Yeni kaynak ve sözleşme özetlerini birlikte doğrulayın.
+
 ## 1. İki tarafın sürümünü sabitleyin
 
 Kaynak revizyonu ve ürün sözleşmesinin SHA-256 özeti ayrı değerlerdir. Ürün hesabı için yalnız [REST v2](../../contracts/v2.openapi.json) dosyasını kullanın. Özel personel sözleşmesi panel içindir. Sürüm etiketi aynı kalsa bile alan kuralları değişebilir. HodeConnect deposunda incelenmiş adayın tam Git kimliğini `ADAY` değişkenine atayın. Dosyanın kaydedilmiş baytlarını, arşiv doğrulayan projelerde ayrıca arşivin kendisini ölçün.

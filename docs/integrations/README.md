@@ -1,5 +1,7 @@
 # HodeConnect entegrasyon standardı
 
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
 [Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.
 
 Uygulamalar e-posta işlemleri için yalnız **REST v2** kullanır. Başlangıç noktası [uygulama standardı](product.md), makinece okunabilir kaynak [OpenAPI 3.1](../../contracts/v2.openapi.json) dosyasıdır. Tüm örnekler sentetiktir.

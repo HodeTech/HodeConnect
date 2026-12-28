@@ -33,3 +33,7 @@ flowchart LR
 ## Dönüş ve yeniden inceleme
 
 Önce ilgili yeni izni kapatın. Bildirim sürecini durdurun, tekil makbuzları ve ürünün okuma konumunu koruyun. Eski pakete dönmeden önce yeni isteğe bağlı ayarları kaldırın. Yük altında tekil çağrıların bozulması, hedef sahipliği değişimi, veri kapsamının genişlemesi veya olay saklama süresinin yetmemesi kararı yeniden açar. [T105–109](../roadmap/acceptance.md#ortak-taşıma-kabulü) deneylerini platform ve iki yalıtılmış istemciyle tekrar edin.
+
+## İşletim incelemesi
+
+[İşçi](../runbooks/notifications.md) yalnız bir hedefin kalıcı ilerlemesini SQLite üzerinde tutar. Doğrudan ortak hizmet veritabanı yetkisi vermek ve her ürün için yeni bir kuyruk satın almak yerine mevcut okuma yetkisini, kapsamlı tek satırlık ilerlemeyi ve ürünün ayrı çekme işçisini kullanır. İşçi yalıtımının maliyeti hedef başına süreç, ağ ve durum dizinidir. [Alıcı](../integrations/notifications.md) yalnız imzalı kimlik ve asgari durum bilgisini görür. Bu yolu kapatmak temel gönderimi durdurmaz.

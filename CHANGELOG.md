@@ -4,6 +4,8 @@
 
 ### 28 December 2026 · M6 email
 
+- M6-04 · [Signed product notifications](docs/integrations/notifications.md) with separate approval, private mTLS, a durable relay cursor, bounded retries and independent event recovery.
+
 - M6-03 · Keep batch keys stable across console retries, reject truncated responses and distinguish rate and quota refusals.
 - M6-03 · Preserve independent receipts on root validation errors and count per-item quota refusals in the rejection alert.
 
