@@ -138,6 +138,7 @@ const application = z.strictObject({
     .array(
       z.strictObject({
         apiVersion: z.literal(2).optional(),
+        batch: z.literal(true).optional(),
         profiles: z.array(profileName).nonempty().optional(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
         scopes: z.array(z.enum(rights)).min(1),
@@ -235,6 +236,13 @@ function validateDelivery(a: App, unique: (value: string) => void) {
 }
 
 function validateCredential(a: App, c: App["credentials"][number]) {
+  if (
+    c.batch &&
+    (c.apiVersion !== 2 ||
+      !c.scopes.includes("messages.write") ||
+      a.deliveryTest?.credential === c.sha256)
+  )
+    throw new Error("Batch requires a v2 writer");
   if (
     c.profiles &&
     (c.apiVersion !== 2 ||

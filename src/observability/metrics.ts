@@ -43,13 +43,15 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 // Never pass an incoming URL, exception object, body or header to a recorder.
 function readOperation(url: string) {
   if (url === "/v2/templates") return "templates";
-  if (url === "/v2/capabilities") return "capabilities";
+  if (url === "/v2/capabilities" || url === "/v2/extensions")
+    return "capabilities";
   if (url.startsWith("/v2/assets/")) return "asset";
   if (url === "/v2/events") return "events";
   if (/^\/v2\/messages\/[^/]+(?:\/delivery)?$/.test(url)) return "status";
   return "other";
 }
 function postOperation(endpoint: string) {
+  if (endpoint === "/v2/submissions/batch") return "batch";
   if (endpoint === "/v2/submissions/lookup") return "status";
   if (endpoint === "/v2/submissions/cancel") return "cancel";
   if (endpoint === "/v2/messages/validate") return "validate";
@@ -145,6 +147,11 @@ export class Observability {
     "instrumentation_errors_total",
     "Local instrumentation exceptions",
     [],
+  );
+  private readonly batchItems = this.counter(
+    "batch_items_total",
+    "Batch item responses including replays",
+    ["status"],
   );
   private readonly http = this.counter(
     "http_requests_total",
@@ -384,6 +391,7 @@ export class Observability {
     // Include the first server error in a low-volume observation window.
     for (const operation of [
       "submit",
+      "batch",
       "asset",
       "validate",
       "status",
@@ -458,6 +466,8 @@ export class Observability {
     );
     return {
       span,
+      item: (status: number) =>
+        this.record(() => this.batchItems.inc({ status: String(status) })),
       finish: (
         status: number,
         app?: App,

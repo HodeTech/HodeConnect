@@ -1,3 +1,4 @@
+import { batch, batchEnabled, maxItems, publicField } from "./batch.js";
 import { catalogQuery } from "../messaging/library.js";
 import { createServer as secureServer } from "node:https";
 import { binding, matchPeer } from "../access/binding.js";
@@ -172,6 +173,16 @@ async function readRoute(
     return result;
   }
   if (path === "/v2/capabilities") return store.describeV2(caller);
+  if (path === "/v2/extensions") {
+    const caps = await store.describeV2(caller);
+    return {
+      scope: caps.scope,
+      batch:
+        batchEnabled(caller) && caps.senders.length > 0
+          ? { maxItems, maxBytes: 32768 }
+          : null,
+    };
+  }
   if (path === "/v2/templates") {
     return store.templatesV2(caller, templateFilters(query));
   }
@@ -201,6 +212,8 @@ export async function route(
   caller: ReturnType<typeof authenticate>,
   store: Store,
   parent?: string,
+  charge: (extra: number) => void = () => {},
+  item?: (status: number) => void,
 ) {
   if (!req.url?.startsWith("/v2/")) throw new Problem(404, "missing");
   if (req.headers["if-match"] !== undefined) bad();
@@ -218,6 +231,19 @@ export async function route(
     !(path === "/v2/templates" && req.method === "GET")
   )
     bad();
+  if (path === "/v2/submissions/batch" && req.method === "POST") {
+    if (!batchEnabled(caller)) throw new Problem(403, "forbidden");
+    if (req.headers["idempotency-key"] !== undefined) bad();
+    return batch(
+      await body(req),
+      store,
+      caller,
+      parent,
+      charge,
+      () => res.destroyed,
+      item,
+    );
+  }
   return handleMessageRequest(req, res, caller, store, need, target, parent);
 }
 export function requireEmpty(req: IncomingMessage) {
@@ -290,23 +316,6 @@ function lookupKey(raw: unknown) {
     bad();
   return raw.key;
 }
-// Object keys in record-shaped inputs belong to the caller. Return the
-// containing field, never user-provided label, variable or translation keys.
-function publicField(field: string | undefined) {
-  if (!field?.startsWith("/")) return field;
-  const parts = field.split("/");
-  const dynamic = parts.findIndex((part) =>
-    [
-      "labels",
-      "translations",
-      "fallbacks",
-      "properties",
-      "variables",
-      "forms",
-    ].includes(part),
-  );
-  return dynamic < 0 ? field : parts.slice(0, dynamic + 1).join("/");
-}
 function respondError(
   req: IncomingMessage,
   res: ServerResponse,
@@ -353,7 +362,8 @@ export function transport(dispatch: typeof route) {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "no-store");
       try {
-        releaseSource = sources.acquire(req.socket.remoteAddress ?? "unknown");
+        const source = req.socket.remoteAddress ?? "unknown";
+        releaseSource = sources.acquire(source);
         const caller: import("../access/registry.js").Caller = authenticate(
           apps,
           req.headers.authorization,
@@ -374,6 +384,11 @@ export function transport(dispatch: typeof route) {
               caller,
               store,
               encodeParent(observed?.span),
+              (extra) => {
+                sources.charge(source, extra);
+                keys.charge(caller.key.sha256, extra);
+              },
+              observed?.item,
             ),
           ),
         );

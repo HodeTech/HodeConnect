@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect email",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB)."
   },
   "security": [
@@ -1846,6 +1846,177 @@
       "Cursor": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]{16,512}$(?![\\s\\S])"
+      },
+      "Batch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "message"
+              ],
+              "properties": {
+                "key": {
+                  "$ref": "#/components/schemas/IntentKey"
+                },
+                "message": {
+                  "$ref": "#/components/schemas/Submission"
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Unique keys per list. Invalid message content fails just that item. Each submission retains its original atomic recipient set."
+          }
+        }
+      },
+      "IntentKey": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])"
+      },
+      "BatchResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "index",
+                    "status",
+                    "receipt"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 7
+                    },
+                    "status": {
+                      "const": 202
+                    },
+                    "receipt": {
+                      "$ref": "#/components/schemas/Receipt"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "index",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 7
+                    },
+                    "status": {
+                      "enum": [
+                        400,
+                        403,
+                        404,
+                        409,
+                        413,
+                        422,
+                        429
+                      ]
+                    },
+                    "code": {
+                      "enum": [
+                        "bad_request",
+                        "unauthenticated",
+                        "forbidden",
+                        "missing",
+                        "cursor_expired",
+                        "conflict",
+                        "too_late",
+                        "oversized",
+                        "unsupported_media",
+                        "invalid_message",
+                        "quota_exceeded",
+                        "quota_request_too_large",
+                        "sender_unavailable",
+                        "template_unavailable",
+                        "invalid_asset",
+                        "asset_unavailable",
+                        "locale_unavailable",
+                        "contract_changed",
+                        "cancelled",
+                        "throttled",
+                        "unavailable"
+                      ]
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        }
+      },
+      "Extensions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "batch"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+          },
+          "batch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "maxItems",
+                  "maxBytes"
+                ],
+                "properties": {
+                  "maxItems": {
+                    "const": 8
+                  },
+                  "maxBytes": {
+                    "const": 32768
+                  }
+                }
+              }
+            ]
+          }
+        }
       }
     },
     "responses": {
@@ -3016,6 +3187,247 @@
             "expect": {
               "status": 200
             }
+          }
+        }
+      }
+    },
+    "/v2/extensions": {
+      "get": {
+        "operationId": "extensions",
+        "description": "Bu anahtarın ek izinlerini kontrol edin. batch alanı null ise tekil gönderimi kullanın. Gereken yetki: Geçerli kimlik.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extensions"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ek yetenekler",
+        "x-hodeconnect-console": {
+          "hint": "Bu anahtarın ek izinlerini kontrol edin. batch alanı null ise tekil gönderimi kullanın.",
+          "permission": "Geçerli kimlik",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/submissions/batch": {
+      "post": {
+        "operationId": "batch",
+        "description": "Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Batch"
+              },
+              "examples": {
+                "pair": {
+                  "summary": "İki ayrı içerik",
+                  "value": {
+                    "items": [
+                      {
+                        "key": "demo_batch_item_00",
+                        "message": {
+                          "to": [
+                            {
+                              "address": "reader@example.org"
+                            }
+                          ],
+                          "content": {
+                            "subject": "Kayıt hazır",
+                            "text": "Kayıt hazır"
+                          }
+                        }
+                      },
+                      {
+                        "key": "demo_batch_item_01",
+                        "message": {
+                          "to": [
+                            {
+                              "address": "reader@example.org"
+                            }
+                          ],
+                          "content": {
+                            "subject": "Your report is ready",
+                            "text": "Your report is ready"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Bağımsız mesajlar gönder",
+        "x-hodeconnect-console": {
+          "hint": "Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
+          "permission": "messages.write",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          },
+          "examples": {
+            "pair": "İki ayrı içerik"
           }
         }
       }

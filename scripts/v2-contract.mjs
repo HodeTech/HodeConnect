@@ -230,7 +230,7 @@ const data = {
   openapi: "3.1.0",
   info: {
     title: "HodeConnect email",
-    version: "2.0.0",
+    version: "2.1.0",
     description:
       "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB).",
   },
@@ -355,6 +355,8 @@ function add(path, id, right, res, body, params = []) {
   if (
     [
       "submit",
+      "extensions",
+      "batch",
       "library",
       "lookup",
       "cancel",
@@ -518,6 +520,56 @@ add(
   }),
   undefined,
   [param("assetId", { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" })],
+);
+data.components.schemas.Batch = object({
+  items: {
+    ...array(object({ key: ref("IntentKey"), message: ref("Submission") })),
+    minItems: 1,
+    maxItems: 8,
+    description:
+      "Unique keys per list. Invalid message content fails just that item. Each submission retains its original atomic recipient set.",
+  },
+});
+data.components.schemas.IntentKey = {
+  ...data.components.schemas.Intent.properties.key,
+};
+const index = { type: "integer", minimum: 0, maximum: 7 };
+const itemError = object(
+  {
+    index,
+    status: { enum: [400, 403, 404, 409, 413, 422, 429] },
+    code: { enum: errors },
+  },
+  { field: str, retryAfter: number },
+);
+data.components.schemas.BatchResponse = object({
+  results: {
+    ...array({
+      oneOf: [
+        object({ index, status: { const: 202 }, receipt: ref("Receipt") }),
+        itemError,
+      ],
+    }),
+    minItems: 1,
+    maxItems: 8,
+  },
+});
+data.components.schemas.Extensions = object({
+  scope: shared.schemas.Scope,
+  batch: {
+    oneOf: [
+      { type: "null" },
+      object({ maxItems: { const: 8 }, maxBytes: { const: 32768 } }),
+    ],
+  },
+});
+add("extensions", "extensions", "Geçerli kimlik", ref("Extensions"));
+add(
+  "submissions/batch",
+  "batch",
+  "messages.write",
+  ref("BatchResponse"),
+  "Batch",
 );
 add("messages", "submit", "messages.write", ref("Receipt"), "Submission", [
   key,

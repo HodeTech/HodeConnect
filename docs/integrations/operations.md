@@ -1,5 +1,7 @@
 # Hata yönetimi, tekrar ve kesintiden dönüş
 
+[Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.
+
 İlk [gönderimin](v2.md) kapsamını, tekilleştirme anahtarını ve serileştirilmiş gövdesini birlikte koruyun. Anahtar aynı kapsamın bütün profillerinde ortaktır. Farklı bir profil veya gönderen seçerek tekrarlamayın. Belirsiz yanıtı yenilenen kimlikle sorgularken özgün kapsamı koruyun.
 
 [Entegrasyon standardı](product.md) · [HTTP ve durumlar](email.md) · [Olaylar](events.md) · [Alarm ve tanı](observability.md)

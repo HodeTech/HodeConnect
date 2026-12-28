@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 28 December 2026 · M6 email
+
+- M6-01, M6-02, M6-03, M6-06 · [Independent batch admission](docs/integrations/batch.md), optional discovery, per-item recovery, delivery deadline and cancellation tests. Existing single-message operations remain available.
+
 ### 28 December 2026 · PR #8 merged
 
 - M5-01…03 · [Merge evidence](docs/roadmap/acceptance.md#pr-8-merge) records `c628fbf`, local qualification of all three tasks and the [open provider checks](docs/roadmap/phases/05-portability/README.md#saha-kabulü). The merge did not deploy the service or authorize sending.

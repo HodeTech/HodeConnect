@@ -140,6 +140,8 @@ function example() {
   );
   if (active.id === "lookup" || active.id === "cancelSubmission")
     body.key = lastSubmittedKey || body.key;
+  if (active.id === "batch")
+    for (const item of body.items) item.key = crypto.randomUUID();
   if (body.to) body.expiresAt = stamp(Date.now() + 600000);
   return json(body);
 }
@@ -311,9 +313,12 @@ function select(id) {
   el("forCaps").hidden = id !== "capabilities";
   el("forTemplates").hidden = id !== "templates";
   el("forEvents").hidden = !events();
-  const submissionHint = sent
-    ? "Aynı istek aynı mesajı döndürür"
-    : requestHint();
+  const submissionHint =
+    active.id === "batch"
+      ? "Her öğenin anahtarı kendi gövdesindedir"
+      : sent
+        ? "Aynı istek aynı mesajı döndürür"
+        : requestHint();
   el("requestNote").textContent = hasBody() ? submissionHint : "Gövdesiz istek";
   route();
   tab("inputTabs", "params");
@@ -397,9 +402,12 @@ function messageActions(data) {
 function showError(status, data, headers) {
   let help = active.responses[status]?.description;
   if (status === 502) {
-    help = submission()
-      ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
-      : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.";
+    help =
+      active.id === "batch"
+        ? "Öğelerin durumu belirsiz. Her anahtarı ayrı sorgulayın."
+        : submission()
+          ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
+          : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.";
   }
   if (status < 400) return warn();
   let message = help ?? "İstek tamamlanamadı.";
@@ -437,6 +445,33 @@ function show(entry) {
     data.code ??
     (events() ? data.items?.length + " olay" : "Başarılı");
   el("actions").replaceChildren();
+  if (status === 200 && active.id === "batch") {
+    const accepted = data.results.filter((r) => r.status === 202).length;
+    el("status").textContent =
+      accepted + " / " + data.results.length + " kabul edildi";
+    for (const result of data.results) {
+      if (result.receipt)
+        action(
+          result.index +
+            1 +
+            ". öğe · " +
+            result.receipt.recipients.length +
+            " alıcı",
+          () => {
+            el("actions").replaceChildren();
+            messageActions(result.receipt);
+          },
+        );
+      else
+        el("actions").append(
+          node(
+            "span",
+            result.index + 1 + ". öğe · " + result.code,
+            "tag failed",
+          ),
+        );
+    }
+  }
   if (status === 200 && active.id === "templates") {
     showTemplates(data.templates);
     el("params").scrollTop = 0;
@@ -573,6 +608,7 @@ function requestOptions() {
       "Content-Type": el("media").value,
       ...(submission() && { "Idempotency-Key": el("intent").value }),
     };
+    if (active.id === "batch") sent = true;
     if (submission()) {
       lastSubmittedKey = el("intent").value;
       sent = true;

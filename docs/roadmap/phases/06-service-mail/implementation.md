@@ -1,0 +1,22 @@
+# M6-01, M6-02, M6-03, M6-04 ve M6-06 · Uygulama kaydı
+
+28 Aralık 2026 · Platform ve entegrasyon · [Kapsam](README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Değişiklikler](../../../../CHANGELOG.md)
+
+## İnceleme ve plan
+
+[Karar 0021](../../../decisions/0021-transport-boundary.md), [API](../../../integrations/v2.md), [şablon](../../../integrations/template-library.md), [süre](../../../integrations/identity.md), [olay](../../../integrations/events.md), [kurtarma](../../../integrations/operations.md) ve [ağ](../../../integrations/network.md) rehberleriyle T105–109 karşılaştırıldı. “Toplu” sözcüğü kimi eski örneklerde tek makbuzun tüm alıcılarını anlatıyor. Yeni işlemde ayrı makbuzlar var. Bildirim, mevcut çekme zorunluluğunu kaldırmıyor. [Karar 0023](../../../decisions/0023-service-mail.md) incelemesinde mevcut katı istemcilerin yanıt biçimi, bağımsız imleç, hedef sahipliği, kesinti ve geri dönüş esas alındı. Tek atomik işlem ve e-posta işçisinden eşzamanlı bildirim elendi.
+
+1. **M6-01, 02, 03, 06 · T105, 106, 107, 109.** Aynı kabul işlemini paylaşan tekil ve toplu yolu birlikte sına. Ürün kuralı ekleme. Kimlik, maliyet, sıra, iptal, süre, dosya ve alıcı ayrımını doğrula. Yeni işlem için bağımsız keşif, örnek, istemci ve ölçüm sağla.
+2. **M6-04 · T108.** İsteğe bağlı bildirim sürecini ayrı çalıştır. Hedef, imza, yeniden başlatma, süre aşımı, iptal, tekrar, durdurma ve çekerek kurtarmayı yalıtılmış ortamda dene. Her adımda iki bağımsız inceleme ve yeniden sınama yap.
+
+**Ortak sınır.** [M4 saha kabulü](../04-rollout/README.md) açık. Bu kayıt yalnız çevrimdışı doğrulamayı kapsar. Üretim erişimi, yeni sağlayıcı işlemi ve SMS kapsam dışındadır.
+
+## Adım 1 · M6-01, M6-02, M6-03, M6-06
+
+[Toplu giriş](../../../../src/api/batch.ts), [HTTP](../../../../src/api/http.ts), [yetki](../../../../src/access/registry.ts), [sayaçlar](../../../../src/observability/metrics.ts), [OpenAPI](../../../../contracts/v2.openapi.json), [istemci](../../../../scripts/integration/email.ts) ve [uygulama rehberi](../../../integrations/batch.md) birlikte değişti. Önceki tekil makbuz ve keşif biçimleri korunur. Yeni yetki varsayılan olarak kapalıdır. SQL geçişi veya yeni sağlayıcı yetkisi yok. Ürün, alan değerlerini kontrol eder. Hizmet yeni iş kurallarını bilmez.
+
+**Yerel doğrulama.** 28 Aralık 2026 · macOS arm64, Node 22.23.1, Docker PostgreSQL, sentetik taşıyıcı. [Mesaj testleri](../../../../test/messaging.test.ts) kısa sürede kuyruk ve tekrar sonlandırma, profilden öncelik, doğrudan ve Japonca şablonlu içerik, tür ve sahiplik hataları, iki ayrı kapsamda iptal ve belirsiz aktarımı doğruladı. İlk öncelik sorgusunda kapsam ayarlanmadığı için boş sonuç alındı. Kapsamı işlemde seçen test düzeltildi. 330 test geçti. [Dosya deneyleri](../../../../test/v2asset.test.ts) sentetik taşıyıcıyla sınırlıdır. [Konsol](../../../../scripts/console-check.mjs) 1440, 390 ve 320 pikselde kısmi sonuç gösterdi.
+
+**Ölçüm.** T107 için sekiz turda 31.187 baytlık sekiz öğeyi ardışık işlemlerle kabul ettik. İki çalışmada tekil HTTP tamamlanma süresi 5–7 ms, eşzamanlı tekil 8–12 ms, iki yanıtın da tamamlanması 32–51 ms. Tur sonları arasındaki en yüksek süreç RSS artışı 4.538.368 bayt. Bu örnek anlık bellek tepesini veya üretim gecikmesini ölçmez. 32 KiB sınırını artırmadan sekiz öğeyi teknik başlangıç sınırı seçtik. Daha yüksek sınırdan önce hedef yükte kuyruk ve işçi gecikmesini ölçün. Yeniden çalıştırmak için `pnpm test` çıktısında `M6 sample` satırını kullanın.
+
+**Dönüş.** Yük veya öğe hata oranı artarsa toplu yetkiyi kaldırın. Kayıp sonuçlarda her öğeyi özgün anahtarıyla sorgulayın. [Tekil gönderim ve iptal](../../../integrations/operations.md) çalışmaya devam eder. Ürünlerin yeni sözleşme özetini sabitlemesi, bağımsız CI ve üretim kabulü açık.

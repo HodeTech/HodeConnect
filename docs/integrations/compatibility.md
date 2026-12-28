@@ -1,5 +1,7 @@
 # REST v2 istemci uyumluluğu
 
+[Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.
+
 Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.openapi.json) değiştiğinde ve kapsamlar birleştirilmeden önce çalıştırın. Ürün sunucusu tek sürüm kullanır. [Ağ ve izin kontrolleri](network.md) ayrı yapılır.
 
 ## 1. İki tarafın sürümünü sabitleyin

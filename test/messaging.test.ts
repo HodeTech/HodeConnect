@@ -118,7 +118,7 @@ async function setup(
             body: JSON.stringify(data),
           }),
     });
-  return { store, app, editor, token, old, base, cred, call };
+  return { store, app, editor, token, old, base, cred, call, url };
 }
 test("only v2 is routable, including for credentials from a prior deployment", async (t) => {
   const { base, old, cred, store, token } = await setup(t);
@@ -1914,3 +1914,281 @@ test(
     assert.deepEqual(await (await post(path, msg)).json(), receipt);
   },
 );
+
+const batchPath = "/v2/submissions/batch";
+test("M6-03 | independent receipts share the single-intent lock, quota and cancel barrier", async (t) => {
+  const a = await setup(t),
+    b = await setup(t, "other");
+  const client = createMailClient({
+    origin: a.url,
+    token: a.token,
+    scope: scope(a.app),
+  }).v2;
+  const item = () => ({ key: randomToken(), message: msg });
+  const first = item(),
+    second = item(),
+    third = item(),
+    cancelled = item();
+  assert.equal((await client.extensions()).batch, null);
+  assert.equal((await a.call(batchPath, { items: [first] })).status, 403);
+  a.app.credentials[0]!.batch = true;
+  assert.deepEqual((await client.extensions()).batch, {
+    maxItems: 8,
+    maxBytes: 32768,
+  });
+  assert.equal(
+    (await a.call(batchPath, { items: [first] }, randomToken())).status,
+    400,
+  );
+  assert.equal(
+    (await a.call(batchPath, { items: [first] }, undefined, a.editor)).status,
+    403,
+  );
+  for (const items of [
+    [],
+    [first, first],
+    [first, { key: "short", message: msg }],
+    [first, { key: randomToken() }],
+    Array.from({ length: 9 }, item),
+  ])
+    assert.equal((await a.call(batchPath, { items })).status, 400);
+  assert.equal(
+    (await a.call("/v2/submissions/lookup", { key: first.key })).status,
+    404,
+  );
+  await enforce(scope(a.app), 2);
+  const existing = await client.submit(second.key, JSON.stringify(msg));
+  await client.cancel(cancelled.key);
+  const invalid = {
+    key: randomToken(),
+    message: { ...msg, to: [...msg.to, ...msg.to] },
+  };
+  const raw = JSON.stringify({
+    items: [invalid, first, second, cancelled, third],
+  });
+  const [result, one] = await Promise.all([
+    client.batch(raw),
+    client.submit(first.key, JSON.stringify(msg)),
+  ]);
+  assert.deepEqual(
+    result.results.map((r) => r.status),
+    [422, 202, 202, 409, 429],
+  );
+  assert.deepEqual(result.results[1], { index: 1, status: 202, receipt: one });
+  assert.deepEqual(result.results[2], {
+    index: 2,
+    status: 202,
+    receipt: existing,
+  });
+  assert.ok(!JSON.stringify(result).includes(first.key));
+  assert.deepEqual(
+    (await client.batch(raw)).results.slice(0, 4),
+    result.results.slice(0, 4),
+  );
+  assert.deepEqual(await client.lookup(first.key, JSON.stringify(msg)), one);
+  assert.equal(
+    (await a.call("/v2/submissions/lookup", { key: invalid.key })).status,
+    404,
+  );
+  assert.equal(
+    (await b.call("/v2/submissions/lookup", { key: first.key })).status,
+    404,
+  );
+  assert.equal((await (await a.call("/v2/events")).json()).items.length, 2);
+  const changed = await client.batch(
+    JSON.stringify({
+      items: [{ ...first, message: { ...msg, reference: "new" } }],
+    }),
+  );
+  assert.equal(changed.results[0]?.status, 409);
+});
+
+test("M6-01/02 | independent direct and published designs expire in queue and before retry", async (t) => {
+  const directApp = await setup(t, "paper"),
+    managed = await setup(t, "lab");
+  const ref = { key: "sample-ready", contractVersion: 1 };
+  const edit = (data: unknown) =>
+    managed.call("/v2/template-library", data, undefined, managed.editor);
+  const definition = {
+    ...fixture,
+    ...ref,
+    defaultLocale: "ja",
+    fallbacks: {},
+    variables: {
+      type: "object",
+      additionalProperties: false,
+      required: ["amount"],
+      properties: { amount: { type: "string" } },
+    },
+    translations: { ja: { subject: "検査", text: "{{amount}}" } },
+  };
+  assert.equal(
+    (await edit({ action: "draft", revision: 0, definition })).status,
+    200,
+  );
+  assert.equal(
+    (await edit({ action: "publish", revision: 1, ...ref })).status,
+    200,
+  );
+  const template = {
+    ...ref,
+    locale: "ja",
+    variables: { amount: "-45.63 NZD" },
+  };
+  const managedMessage = { to: msg.to, template };
+  assert.equal(
+    (await directApp.call(path, managedMessage, randomToken())).status,
+    422,
+  );
+  assert.equal(
+    (
+      await managed.call(
+        path,
+        {
+          ...managedMessage,
+          template: { ...template, variables: { amount: 123 } },
+        },
+        randomToken(),
+      )
+    ).status,
+    422,
+  );
+  for (const [a, body] of [
+    [
+      directApp,
+      { ...msg, content: { subject: "Arşiv talebi", text: "12.000 NOK" } },
+    ],
+    [managed, managedMessage],
+  ] as const) {
+    let now = Date.parse("2027-02-10T16:00:00Z");
+    const store = new Store(pool, vault, () => now),
+      caller = { app: a.app, key: a.app.credentials[0]! };
+    const short = { ...body, expiresAt: "2027-02-10T16:00:15Z" };
+    const first = await store.submitV2(caller, short, randomToken());
+    const job = await store.claim(a.app);
+    assert.ok(job);
+    await store.settle(a.app, job, {
+      outcome: "not_accepted",
+      reason: "throttled",
+    });
+    assert.equal(
+      (await store.get(caller, first.recipients[0].messageId)).state,
+      "retry_wait",
+    );
+    const second = await store.submitV2(caller, short, randomToken());
+    const db = await pool.connect();
+    try {
+      await db.query("begin");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [
+        scope(a.app),
+      ]);
+      const priorities = await db.query(
+        "select priority from hm_message where scope=$1",
+        [scope(a.app)],
+      );
+      assert.deepEqual(
+        priorities.rows.map((x) => x.priority),
+        [2, 2],
+      );
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
+    now += 15000;
+    assert.equal(await dispatch(store, a.app, new Sink()), false);
+    await store.sweep(a.app);
+    for (const receipt of [first, second])
+      assert.equal(
+        (await store.get(caller, receipt.recipients[0].messageId)).state,
+        "expired",
+      );
+  }
+});
+
+test("M6-06 | two domains reconcile cancellation before admission and during a scheduled handoff", async (t) => {
+  for (const domain of ["archive", "travel"]) {
+    const a = await setup(t, domain),
+      caller = { app: a.app, key: a.app.credentials[0]! };
+    let now = Date.parse("2027-02-10T16:00:00Z");
+    const store = new Store(pool, vault, () => now);
+    const body = { ...msg, reference: domain, sendAt: "2027-02-10T16:00:05Z" },
+      before = randomToken(),
+      during = randomToken();
+    await store.lookupV2(caller, before, true);
+    await assert.rejects(store.submitV2(caller, body, before), {
+      code: "cancelled",
+    });
+    await store.submitV2(caller, body, during);
+    const receipt = await store.lookupV2(caller, during, false);
+    assert.equal(await store.claim(a.app), undefined);
+    now += 5000;
+    const job = await store.claim(a.app);
+    assert.ok(job);
+    assert.equal(
+      (await store.lookupV2(caller, during, true)).results[0].state,
+      "dispatching",
+    );
+    await store.settle(a.app, job, { outcome: "unknown", reason: "timeout" });
+    assert.equal(
+      (await store.get(caller, receipt.recipients[0].messageId)).state,
+      "unknown",
+    );
+    assert.deepEqual(await store.submitV2(caller, body, during), receipt);
+    assert.equal(await store.claim(a.app), undefined);
+    const next = await store.submitV2(
+      caller,
+      { ...msg, reference: domain + "_changed" },
+      randomToken(),
+    );
+    assert.notEqual(next.id, receipt.id);
+  }
+});
+
+test("M6-03 | bounded independent admissions preserve single request progress", async (t) => {
+  const a = await setup(t);
+  a.app.credentials[0]!.batch = true;
+  const single = async () => {
+    const start = performance.now();
+    assert.equal((await a.call(path, msg, randomToken())).status, 202);
+    return Math.round(performance.now() - start);
+  };
+  const sample = {
+    baseline: [] as number[],
+    concurrent: [] as number[],
+    batch: [] as number[],
+    bytes: 0,
+  };
+  const memory = process.memoryUsage().rss;
+  let peak = memory;
+  for (let i = 0; i < 8; i++) {
+    sample.baseline.push(await single());
+    const payload = {
+      items: Array.from({ length: 8 }, () => ({
+        key: randomToken(),
+        message: {
+          ...msg,
+          content: { subject: "sample", text: "x".repeat(3750) },
+        },
+      })),
+    };
+    sample.bytes = Buffer.byteLength(JSON.stringify(payload));
+    const start = performance.now();
+    const [res, elapsed] = await Promise.all([
+      a.call(batchPath, payload),
+      single(),
+    ]);
+    sample.batch.push(Math.round(performance.now() - start));
+    sample.concurrent.push(elapsed);
+    assert.equal(res.status, 200);
+    assert.ok(
+      (await res.json()).results.every(
+        (x: { status: number }) => x.status === 202,
+      ),
+    );
+    peak = Math.max(peak, process.memoryUsage().rss);
+  }
+  console.log(
+    "M6 sample",
+    JSON.stringify({ ...sample, rssDelta: peak - memory }),
+  );
+});

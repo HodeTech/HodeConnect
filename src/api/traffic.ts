@@ -12,6 +12,12 @@ export class Traffic {
     private readonly rate: number,
     private readonly concurrent: number,
   ) {}
+  charge(id: string, extra: number) {
+    const bucket = this.buckets.get(id);
+    if (!bucket?.active || bucket.used + extra > this.rate)
+      throw new Problem(429, "throttled", undefined, 1);
+    bucket.used += extra;
+  }
   acquire(id: string, now = performance.now()) {
     let b = this.buckets.get(id);
     if (!b) {

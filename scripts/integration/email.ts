@@ -516,6 +516,39 @@ function validOptions({ classifications, oneClickOrigins }: Discovery) {
       }))
   );
 }
+type BatchResult =
+  | { index: number; status: 202; receipt: Receipt }
+  | {
+      index: number;
+      status: 400 | 403 | 404 | 409 | 413 | 422 | 429;
+      code: string;
+      field?: string;
+      retryAfter?: number;
+    };
+function validBatch(results: BatchResult[], items: { message: Expected }[]) {
+  if (!Array.isArray(results) || results.length !== items.length) return false;
+  const receipts = new Set<string>();
+  return results.every((r, i) => {
+    if (r.index !== i) return false;
+    if (r.status === 202) {
+      if (
+        "code" in r ||
+        !isReceipt(r.receipt, items[i]!.message) ||
+        receipts.has(r.receipt.id)
+      )
+        return false;
+      receipts.add(r.receipt.id);
+      return true;
+    }
+    return (
+      !("receipt" in r) &&
+      [400, 403, 404, 409, 413, 422, 429].includes(r.status) &&
+      new MailError(r.status, r).code !== "unconfirmed" &&
+      (r.field === undefined || safeField(r.field)) &&
+      (r.retryAfter === undefined ? r.status !== 429 : positive(r.retryAfter))
+    );
+  });
+}
 function v2Client(
   call: RequestV2,
   scope: string,
@@ -574,6 +607,48 @@ function v2Client(
     );
   return {
     v2: {
+      extensions() {
+        return call<{
+          scope: string;
+          batch: { maxItems: number; maxBytes: number } | null;
+        }>(
+          "extensions",
+          (x) =>
+            x.scope === scope &&
+            (x.batch === null ||
+              (positive(x.batch.maxItems) && positive(x.batch.maxBytes))),
+          "GET",
+          undefined,
+          undefined,
+          undefined,
+        );
+      },
+      batch(body: string) {
+        if (typeof body !== "string" || Buffer.byteLength(body) > 32768)
+          throw new Error("Invalid batch size");
+        const { items } = JSON.parse(body);
+        if (
+          !Array.isArray(items) ||
+          !items.length ||
+          items.length > 8 ||
+          items.some(
+            (x) =>
+              typeof x?.key !== "string" ||
+              !/^[\w-]{16,96}$/.test(x.key) ||
+              !Object.hasOwn(x, "message"),
+          ) ||
+          new Set(items.map((x) => x.key)).size !== items.length
+        )
+          throw new Error("Invalid batch envelope");
+        return call<{ results: BatchResult[] }>(
+          "submissions/batch",
+          (r) => validBatch(r.results, items),
+          "POST",
+          body,
+          undefined,
+          undefined,
+        );
+      },
       validate(body: string) {
         if (
           typeof body !== "string" ||

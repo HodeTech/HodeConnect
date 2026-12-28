@@ -603,3 +603,7 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 | Ürünler · M4f-03, 04, 15, 16 · T88–89, T100–101 | [Yalıtılmış kopyalarda](phases/04f-fleet/step6.md#pr-8-uyumluluğu) 7 portal testi ve 30 Türkçe ve İngilizce örnek geçti. Ürün depolarında kalıcı güncelleme ve ürün CI’ları açık. |
 
 **Kabul kararı.** M5 için `local` kaydı geliştirmeyi ve sentetik doğrulamayı kapsar. [M4 ve M4f çıkış koşulları, sağlayıcı onayı, gerçek olay ve geçiş kanıtları](phases/05-portability/README.md#saha-kabulü) açık. [Son kayıtlı yönetim yayını](#pr-6-merge-and-manual-management) bu birleşmeyle değişmedi. Ürün erişimi veya gönderim açılmadı.
+
+## M6 yerel doğrulama
+
+28 Aralık 2026 · Codex · M6-01, M6-02, M6-03, M6-06 · T105–107 ve T109. [Adım 1](phases/06-service-mail/implementation.md) iki bağımsız kapsam, ürün verisinden bağımsız içerik, kısa ömür, çakışma, kota, iptal ve kayıp makbuzu sınar. [API konsolu](../integrations/batch.md) yerel prova içindir. M4 üretim kabulü açık.

@@ -76,6 +76,26 @@ try {
     assert(descriptions.some((text) => text.includes("Retry-After")));
     await page.keyboard.press("Escape");
     await page.waitForSelector("#guide", { state: "hidden" });
+    await page.click('[data-op="extensions"]');
+    await page.click("#run");
+    await page.waitForSelector("#metrics .success");
+    assert.equal(
+      JSON.parse(await page.textContent("#result")).batch.maxItems,
+      8,
+    );
+    await page.click('[data-op="batch"]');
+    const batch = JSON.parse(await page.inputValue("#json"));
+    batch.items[1].message.to = [];
+    await page.fill("#json", JSON.stringify(batch));
+    await page.click("#run");
+    await page.waitForSelector("#actions .failed");
+    assert.equal(await page.textContent("#status"), "1 / 2 kabul edildi");
+    assert.deepEqual(
+      JSON.parse(await page.textContent("#result")).results.map(
+        (x) => x.status,
+      ),
+      [202, 422],
+    );
     await page.click('[data-op="validate"]');
     await page.click("#run");
     await page.waitForSelector("#metrics .success");

@@ -80,3 +80,7 @@ Son 15 dakikada güncellenmiş `failed` durumundaki bir zarf kapsama özel göst
 ## BindingExpiring
 
 Etkin SES üretim bağını izleyen API veya işçinin bellekte tuttuğu kaydın süresi 30 saniyeden az kaldığında `HodeConnectBindingExpiring` oluşur. Bu son uyarıdır. [Yenilemeyi](product-release.md#etkin-kaydı-yenileme) daha erken başlat. Kısa TTL için gözlem aralığını ve bildirim gecikmesini ayrıca sına. Süre dolunca o süreç hazır sayılmaz. API izleyicisi başarısız olduğunda başarılı bir denetime kadar API de hazır sayılmaz. Eksik hedefleri ve güncel örnekleri denetle. Kapsam başına iki rolün her kopyasındaki `hodeconnect_binding_generation` ve `hodeconnect_binding_expiry_timestamp_seconds` değerlerini yeni karar ile karşılaştır. Eksik seriyi veya veritabanındaki nesli tek başına başarı sayma. Uyuşmazlıkta yeni işleri durdur ve dış defterle uzlaştır.
+
+## M6-03 · Bağımsız öğeler
+
+[Toplu istek](../integrations/batch.md) yanıtında 200 tüm işlerin kabul edildiğini göstermez. `sum by (status) (increase(hodeconnect_batch_items_total[5m]))` ile öğe sonuçlarını karşılaştırın. Tekrarlar bu sayıya dahildir. HTTP hatalarını ve `operation="batch"` gecikmesini ayrıca izleyin. 429 artarsa kaynak ve anahtar hız sınırlarını, kullanım kurallarını ve ürünün bekleme davranışını denetleyin. 5xx veya bağlantı kaybında ürün her anahtarı ayrı uzlaştırır. Önce toplu gönderim yapan istemcilerin yeni isteklerini durdurun. Kapsamı duraklatmadan önce ilgisiz uygulama akışlarını değerlendirin.
