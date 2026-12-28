@@ -23,6 +23,8 @@ HodeConnect deposunda [yerel kurulumdan](../engineering/delivery.md) sonra `pnpm
 
 Yerel ürün testi HodeConnect veritabanını kendisi başlatıyorsa sabit geçiş sayısını, tablo kopyalarını ve elle verilmiş kullanıcı haklarını yeni sürümle karşılaştırın. [Yalıtılmış kurulum](../../scripts/local.mjs) güncel örnektir. Bu sürümde hizmet şeması 015’tir. Laboratuvarda eksik [013](../../db/013.sql), [014](../../db/014.sql) ve [015](../../db/015.sql) geçişleri sırasıyla birer kez uygulanmalı ve [rol yetkileri](../../db/roles.sql) yenilenmelidir. Kısıtlı API ve işçi rollerinin `hm_route_health` görünümünü ve rota seçiminde gereken `hm_route` sütunlarını okuyabildiğini doğrulayın. Kısıtlı API hesabının `hm_delivery` görünümünü okuyabildiğini, `hm_message.cancel_requested` alanını okuyup güncelleyebildiğini ve `hm_stream` tablosundaki `last_api_at`, `last_feed_at` alanlarını güncelleyebildiğini doğrulayın. Laboratuvarda da şema geçişini uygulayan hesap ve kısıtlı çalışma hesabı ayrı olmalı. Ürün çalışma zamanı hiçbir HodeConnect veritabanı rolü kullanmaz.
 
+Sanal saatle saklama deneyi yapan tek süreçli geliştirme laboratuvarında [temizlik yolu](../../src/storage/retention.ts) `hm_webhook` tablosundan doğrudan siler. Ayrı bir test düzeneği kuruyorsanız yalnız o tek kullanımlık birleşik rolün okuma ve silme yetkilerini [yerel başlatıcıyla](../../scripts/local.mjs) karşılaştırın. Süre aşımını, olay imlecinin geçersizleşmesini ve makbuzun saklama sonunda silinmesini sınayın. Üretim işçisi [sınırlı temizleme işlevini](../../db/015.sql) kullanır. Ürün, API ve olay girişi rollerine bu tablo için silme yetkisi vermeyin.
+
 ## 2. Keşif ve yanıt ayrıştırma
 
 | Denetim | Beklenti |

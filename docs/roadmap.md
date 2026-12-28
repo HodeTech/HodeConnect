@@ -4,9 +4,9 @@
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
-[Decision 0022](decisions/0022-provider-portability.md) defines the M5 provider boundary and [qualification checks](runbooks/zoho.md).
+[PR #8](roadmap/acceptance.md#pr-8-merge) delivered the three M5 tasks for local use. [Decision 0022](decisions/0022-provider-portability.md) defines the provider boundary. [Live qualification](runbooks/zoho.md) remains open.
 
-[Decision 0021](decisions/0021-transport-boundary.md) applies the PR #7 boundary to M5–M8. Product teams own business decisions and tests. [T102–116](roadmap/acceptance.md#ortak-taşıma-kabulü) specify the planned transport checks.
+[Decision 0021](decisions/0021-transport-boundary.md) applies the PR #7 boundary to M5–M8. Product teams own business decisions and tests. [T102–116](roadmap/acceptance.md#ortak-taşıma-kabulü) specify the transport checks for those phases.
 
 [Decision 0020](decisions/0020-product-fleet.md) defines [M4f](roadmap/phases/04f-fleet/README.md) for multiple products, workload identities, provider renewals and signed installation. [PR #7](roadmap/acceptance.md#pr-7-merge) merged M4e and M4f. [Product installation](runbooks/product-release.md) and permission to send require separate decisions.
 

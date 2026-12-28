@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 28 December 2026 · PR #8 merged
+
+- M5-01…03 · [Merge evidence](docs/roadmap/acceptance.md#pr-8-merge) records `c628fbf`, local qualification of all three tasks and the [open provider checks](docs/roadmap/phases/05-portability/README.md#saha-kabulü). The merge did not deploy the service or authorize sending.
+- M4f-15, M4f-16 · [Paired offline checks](docs/roadmap/phases/04f-fleet/step6.md#pr-8-uyumluluğu) confirmed the unchanged product REST v2 contract. Update source pins, any full source archive digest and disposable database fixtures for schema 015 before repeating product CI.
+
 ### 28 December 2026 · Staff portal
 
 - M5-01…03 · [PR 8 follow-up](docs/roadmap/phases/05-portability/implementation.md#pr-8) fixes sender holds, provider probe recovery, synthetic settlement, staff search and stale UI decisions. Capacity validation reads each numeric limit once per pool. Exact sender search includes every registered profile sharing the address. Refresh the unreleased 015 and grant bundle together in an isolated installation. No product API changes or live qualification.

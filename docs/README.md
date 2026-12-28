@@ -1,10 +1,10 @@
 # HodeConnect dokümantasyonu
 
-**M5 · Yerel prova.** [Sağlayıcı yönetimi](runbooks/zoho.md) ve [personel paneli](runbooks/staff.md) için servis şeması 015 ve personel sözleşmesi 1.4.0 kullanılır. Ürünler REST v2 ile devam eder. Gerçek Zoho gönderimi ve üretim geçişi onay bekliyor.
+**28 Aralık 2026 · [PR #8 ile M5 birleşti](roadmap/acceptance.md#pr-8-merge).** [Sağlayıcı yönetimi](runbooks/zoho.md) ve [yönetim paneli](runbooks/staff.md) yerel doğrulamayı tamamladı. Hizmet şeması 015, personel API’si 1.4.0. Ürünlerin REST v2 sözleşmesi değişmedi. [Sıradaki adım](roadmap/README.md#sıradaki-işler) ürünlerin sürüm sabitlemelerini doğrulamak ve gönderim kapalıyken kurulumu hazırlamak. Canlı Zoho geçişi ayrı onay bekliyor.
 
 **[Uygulama entegrasyon standardı](integrations/README.md)** · [Şablon oluşturma](integrations/template-library.md) · [Hata yönetimi](integrations/operations.md) · [Gözlemlenebilirlik](integrations/observability.md) · [Özel ağ ve mTLS](integrations/network.md) · [Ürün teslim formu](integrations/template.md) · [Olaylar ve kurtarma](integrations/events.md)
 
-**[PR #7 birleşme kaydı](roadmap/acceptance.md#pr-7-merge)** · [M4f çoklu uygulama ve profil yönetimi](roadmap/phases/04f-fleet/README.md) · [İstemci uyumluluğu](integrations/compatibility.md) · [Kapalı ürün kurulumu](runbooks/product-release.md) · [Saha kabulü](roadmap/phases/04f-fleet/README.md#üretime-geçmeden-önce)
+[PR #7 birleşme kaydı](roadmap/acceptance.md#pr-7-merge) · [M4f çoklu uygulama ve profil yönetimi](roadmap/phases/04f-fleet/README.md) · [İstemci uyumluluğu](integrations/compatibility.md) · [Kapalı ürün kurulumu](runbooks/product-release.md) · [Saha kabulü](roadmap/phases/04f-fleet/README.md#üretime-geçmeden-önce)
 
 **[M4e ortak e-posta altyapısı](roadmap/phases/04e-messaging/README.md)** · [Kullanım raporları ve yönetilebilir kotalar](roadmap/phases/04e-messaging/usage.md) · [İçerik ve diller](roadmap/phases/04e-messaging/content.md) · [V2 entegrasyon rehberi](integrations/v2.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4e-plan)
 

@@ -30,11 +30,11 @@
 
 ## Üretime geçmeden önce
 
-27 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. Birleşme sonrasında gereken kanıtlar aşağıdadır.
+28 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. Birleşme sonrasında gereken kanıtlar aşağıdadır.
 
 | Sıra | Sorumlu ve görev | Gereken kanıt |
 | --- | --- | --- |
-| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki tüketicinin kendi depolarında [`ca590d1` sabitlemesini](review-7.md#birleşmiş-sürüm) kaydedip kendi CI’larında [uyumluluğu doğrulaması](step6.md). |
+| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki tüketicinin kendi depolarında [`c628fbf` sabitlemesini](../05-portability/implementation.md#birleşmiş-sürüm) ve [laboratuvar değişikliklerini](step6.md#pr-8-uyumluluğu) kaydedip kendi CI’larında doğrulaması. |
 | 2 | Yayın sahibi · 04, 14 | Birleşmiş commit için doğrulanmış imaj, [imzalı ürün kararı](../../../runbooks/product-release.md), çalışan kurulumun yedeği ve güvenli geri dönüş. Kayıp penceresini ölç, otomatik dış yedek kapalıyken garanti verme. |
 | 3 | Operasyon · 05, 06, 13 | Hedefte özel ağ ayrımı, yetki iptali, kasa ve sertifika devri, bağımsız alarm teslimi. Yönetim erişimi ve diğer ürünler kesintisiz kalmalı. |
 | 4 | Operasyon ve ürün · 02, 07, 10, 15 | Hedefte 24 saat ölçüm, gerçek hesap, kimlik, DKIM ve geri bildirim hattı, iki yenileme, ayrı gönderim onayı ve kontrollü teslimat. Abonelik başlıklarını imzalı çıktıda doğrulamadan bu seçeneği açma. |

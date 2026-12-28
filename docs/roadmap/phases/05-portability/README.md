@@ -1,16 +1,18 @@
 # M5 · İkinci e-posta sağlayıcısı ve rota geçişi
 
-**27 Aralık 2026 · PR #7 sonrası plan incelemesi · Platform ve operasyon.** [Karar 0021](../../../decisions/0021-transport-boundary.md) uyarınca bir ürünün e-posta sağlayıcısını değiştirmek, ürünün iş kodunu veya [REST v2](../../../integrations/v2.md) isteklerini değiştirmemeli. İkinci aday Zoho CPaaS. Sağlayıcıyı ve teknik yetenekleri HodeConnect doğrular. Uygulama, alıcının uygunluğunu ve ileti içeriğini yönetmeye devam eder.
+**28 Aralık 2026 · [PR #8](https://github.com/HodeTech/HodeConnect/pull/8) birleşti.** [`c628fbf`](https://github.com/HodeTech/HodeConnect/commit/c628fbf8f6398e2333836811a6086f427d29affa) ile üç görevin geliştirmesi ve [yerel doğrulaması](implementation.md#birleşmiş-sürüm) tamamlandı. [Kabul kaydı](../../acceptance.md#pr-8-merge) bu sürümün testlerini gösterir. Canlı geçiş için [saha kabulü](#saha-kabulü) açık.
 
-**Başlangıç.** [M4d’nin sentetik rota geçişini](../04d-application-access/providers.md) ve [M4f’nin imzalı yetki yenilemesini](../04f-fleet/renewal.md) temel alın. M2 sonrasında çevrimdışı adaptör ve karşılaştırma çalışması yapılabilir. Gerçek geçiş için M4 kabulü, ilgili M4f ağ ve kimlik kanıtları, yeni veri işleyene ilişkin karar, gönderici sahipliği, fiyat ve harcama onayı gerekir. Mevcut SES yetkisi ikinci sağlayıcıya geçmez.
+**Kapsam.** [Karar 0021](../../../decisions/0021-transport-boundary.md) uyarınca bir ürünün e-posta sağlayıcısını değiştirmek, ürünün iş kodunu veya [REST v2](../../../integrations/v2.md) isteklerini değiştirmemeli. İkinci aday Zoho CPaaS. Sağlayıcıyı ve teknik yetenekleri HodeConnect doğrular. Uygulama, alıcının uygunluğunu ve ileti içeriğini yönetmeye devam eder.
+
+**Dayanak.** [M4d’nin sentetik rota geçişini](../04d-application-access/providers.md) ve [M4f’nin imzalı yetki yenilemesini](../04f-fleet/renewal.md) temel alın. M2 sonrasında çevrimdışı adaptör ve karşılaştırma çalışması yapılabilir. Gerçek geçiş için M4 kabulü, ilgili M4f ağ ve kimlik kanıtları, yeni veri işleyene ilişkin karar, gönderici sahipliği, fiyat ve harcama onayı gerekir. Mevcut SES yetkisi ikinci sağlayıcıya geçmez.
 
 | Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M5-01 | blocked | Zoho CPaaS adaptörünü ortak taşıma arayüzüne bağla. Her rota sürümü için kimlik, bölge, gönderen, saklama, izleme, kapasite, maliyet ve yetenekleri kaydet. Aynı doğrudan ve yönetilen içeriklerle karşılaştır. | T06, T07, T19, T84, T102 | [Adaptör ve bölge doğrulaması](implementation.md) |
-| M5-02 | blocked | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [İmzalı olaylar](implementation.md) |
-| M5-03 | blocked | [Genel görünüm ve görev ekranlarında](implementation.md#yönetim-paneli) yetkili uygulamaları, gönderici ve alıcı aramasını ve dönem raporlarını doğrula. Panelde sağlayıcı ekleme, bağlantı ve teslimat denemesi, uygulama varsayılanı, profil ve adres istisnaları, maliyet ve teslim oranlarını yönet. Yeni niyetlerin kontrollü geçişini, eski rota kanıtlarını, maliyet uzlaştırmasını ve ters yönde geçişi doğrula. | T06, T18, T19, T28, T92, T104 | [Rota, geçiş ve PR 8](implementation.md) |
+| M5-01 | local | Zoho CPaaS adaptörü, bölge ve gönderen denetimi, yetenekler ve tahmini maliyet. Uygun olmayan zarf sağlayıcıya iletilmez. | T06, T07, T19, T84, T102 | [Adaptör ve bölge](implementation.md) |
+| M5-02 | local | İmzalı olay girişi, deneme ve alıcı eşleştirmesi, tekrar ve çelişki yönetimi, kalıcı sonuç ve karantina. | T08, T10, T15, T103 | [İmzalı olaylar ve kalıcı kayıt](implementation.md) |
+| M5-03 | local | Yönetim paneli ve arama, uygulama, profil ve adres bazında rota seçimi, bağlantı ve teslimat testi, maliyet takibi ve yeni işler için geri dönüş. | T06, T18, T19, T28, T92, T104 | [Panel ve rota provası](implementation.md) |
 
-**Yerel kapsam tamamlandı.** Üç görev için dış kabul bekleniyor. [Uygulama ve kanıtlar](implementation.md) · [Yönetici adımları](../../../runbooks/staff.md#profil-rotasını-karşılaştırma) · [İşletim](../../../runbooks/zoho.md)
+[Yönetici adımları](../../../runbooks/staff.md#profil-rotasını-karşılaştırma) · [İşletim ve kurtarma](../../../runbooks/zoho.md)
 
 ## Tasarım ve inceleme sonucu
 
@@ -21,6 +23,14 @@
 **İşletim görünümü.** Yöneticiye seçili kapsamı, etkin ve önerilen rotayı, etkilenen profilleri, eksik yetenekleri, maliyet farkını ve eski rotadaki bekleyen işleri birlikte gösterin. Eksik veya uyuşmazlık içeren kayıtları mutabakat bekliyor olarak gösterin. Kayıt ayarları eskimişse yeni kararı engelleyin. Başarılı işlemin ardından görüntü yenilenemezse önce kayıtlı sürümü kontrol edin. [Sağlayıcılar](../../../runbooks/staff.md#profil-rotasını-karşılaştırma) uygulama varsayılanını, profil ve adres istisnalarını birlikte kaydeder. Önce izinli bağlantıyı kurun. Ürün trafiğini değiştirmeden ayrı test kimliğiyle diğer sağlayıcıyı deneyin. Yeni rota ve geri dönüş ayrı onay gerektirir. [Yerel kanıt](implementation.md#m5-0103--yönetici-bağlantıları) gerçek sağlayıcı yetkisinden ayrıdır.
 
 **28 Aralık 2026 · M5-01…03.** [PR 8 ikinci doğrulaması](implementation.md#pr-8) kapasite denetimi, personel arama sınırı ve denetim kaydında veri minimizasyonunu kapsar. Gönderici araması aynı adrese bağlı 129 profille de sınandı.
+
+## Saha kabulü
+
+Önce [M4](../04-rollout/README.md) ve [M4f](../04f-fleet/README.md#üretime-geçmeden-önce) çıkış kanıtlarını aynı kurulum için doğrulayın. Ürün ekibi aynı REST v2 istemcisini kullanır.
+
+- [ ] **M5-01 · T102 · Platform ve operasyon.** Hesap ve veri işleyen onayını, bölgeyi, güncel DNS kayıtlarını, göndericiyi, içeriğin saklanma ve izleme ayarlarını, tarifeyi ve harcama kararını belgeleyin. Gerçek hesapla izinli özellikleri sınayın.
+- [ ] **M5-02 · T103 · Operasyon.** Dış HTTPS girişinde gerçek imzalı olayları denemeyle eşleştirin. Anahtar yenileme, gecikme, kesinti, alarm teslimi ve operatörün durdurma adımlarını kaydedin.
+- [ ] **M5-03 · T104 · Platform, operasyon ve finans.** Ayrı onaylı kontrollü gönderimde uygulama ve adres ayrımını, eski işlerin takibini, teslimatı, faturayı ve geri dönüşü doğrulayın. Kanıtsız devirleri yeniden göndermeyin.
 
 **Çıkış.** [İki kapsamlı yerel provayı](../../../../test/portability.test.ts) gerçek kanıtlarla her iki yönde tekrarlayın. Bir kapsam eski rotada kalırken diğerinde yeni niyetleri taşıyın. Gönderim sayısı, belirsiz sonuç, geç olay, engel, gecikme ve ücreti uzlaştırın. Bildirim kaybında alarm ve durdurmayı kanıtlayın. Sentetik sonuçla canlı uygunluk vermeyin.
 
