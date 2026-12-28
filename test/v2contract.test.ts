@@ -469,3 +469,28 @@ test("M6-03 | a batch cannot alias receipts or recipients across items", async (
     await assert.rejects(v2.batch(body), { code: "unconfirmed" });
   }
 });
+
+test("M6-03 | closed envelopes reject unknown fields without reproducing private input", async (t) => {
+  let response: unknown;
+  const v2 = await listen(
+    t,
+    createServer((req, res) => {
+      req.resume();
+      res.end(JSON.stringify(response));
+    }),
+  );
+  for (const raw of ["null", '{"items":[{"key": private_demo_text}]}'])
+    assert.throws(() => v2.batch(raw), { message: "Invalid batch envelope" });
+  for (const extra of [
+    { scope, batch: null, extra: true },
+    { scope, batch: { maxItems: 8, maxBytes: 32768, extra: true } },
+  ]) {
+    response = extra;
+    await assert.rejects(v2.extensions(), { code: "unconfirmed" });
+  }
+  response = { results: [{ index: 0, status: 202, receipt }], extra: true };
+  await assert.rejects(
+    v2.batch(JSON.stringify({ items: [{ key, message: input }] })),
+    { code: "unconfirmed" },
+  );
+});

@@ -543,6 +543,24 @@ const itemCodes: Record<number, readonly string[]> = {
   ],
   429: ["quota_exceeded", "throttled"],
 };
+function batchItems(body: string) {
+  try {
+    const raw = JSON.parse(body);
+    if (
+      raw &&
+      Object.keys(raw).length === 1 &&
+      Array.isArray(raw.items) &&
+      raw.items.every(
+        (x: unknown) =>
+          !!x && typeof x === "object" && Object.keys(x).length === 2,
+      )
+    )
+      return raw.items as { key: string; message: Expected }[];
+  } catch {
+    // JSON parser errors may include parts of the original message.
+  }
+  throw new Error("Invalid batch envelope");
+}
 function validBatch(results: BatchResult[], items: { message: Expected }[]) {
   if (!Array.isArray(results) || results.length !== items.length) return false;
   const receipts = new Set<string>();
@@ -640,8 +658,11 @@ function v2Client(
           "extensions",
           (x) =>
             x.scope === scope &&
+            Object.keys(x).length === 2 &&
             (x.batch === null ||
-              (x.batch.maxItems === 8 && x.batch.maxBytes === 32768)),
+              (Object.keys(x.batch).length === 2 &&
+                x.batch.maxItems === 8 &&
+                x.batch.maxBytes === 32768)),
           "GET",
           undefined,
           undefined,
@@ -651,7 +672,7 @@ function v2Client(
       batch(body: string) {
         if (typeof body !== "string" || Buffer.byteLength(body) > 32768)
           throw new Error("Invalid batch size");
-        const { items } = JSON.parse(body);
+        const items = batchItems(body);
         if (
           !Array.isArray(items) ||
           !items.length ||
@@ -667,7 +688,7 @@ function v2Client(
           throw new Error("Invalid batch envelope");
         return call<{ results: BatchResult[] }>(
           "submissions/batch",
-          (r) => validBatch(r.results, items),
+          (r) => Object.keys(r).length === 1 && validBatch(r.results, items),
           "POST",
           body,
           undefined,

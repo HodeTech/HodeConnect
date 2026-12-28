@@ -445,7 +445,7 @@ tests:
   - name: batch item quota refusals under HTTP success
     interval: 5s
     input_series:
-      - series: 'hodeconnect_batch_items_total{status="429"}'
+      - series: 'hodeconnect_batch_items_total{status="429",reason="quota"}'
         values: '0+1x80'
       - series: 'hodeconnect_http_requests_total{status="200",reason="normal",operation="batch"}'
         values: '0+0x80'
@@ -454,6 +454,20 @@ tests:
         alertname: HodeConnectRequestRejections
         exp_alerts:
           - exp_labels: {reason: quota, severity: warning, owner: backend}
+            exp_annotations: {summary: "Check admission limits and caller retry behavior."}
+
+  - name: batch item throttled refusals under HTTP success
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_batch_items_total{status="429",reason="throttled"}'
+        values: '0+1x80'
+      - series: 'hodeconnect_http_requests_total{status="200",reason="normal",operation="batch"}'
+        values: '0+0x80'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HodeConnectRequestRejections
+        exp_alerts:
+          - exp_labels: {reason: throttled, severity: warning, owner: backend}
             exp_annotations: {summary: "Check admission limits and caller retry behavior."}
 
   - name: external host evidence absent

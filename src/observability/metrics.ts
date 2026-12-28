@@ -151,7 +151,7 @@ export class Observability {
   private readonly batchItems = this.counter(
     "batch_items_total",
     "Batch item responses including replays",
-    ["status"],
+    ["status", "reason"],
   );
   private readonly http = this.counter(
     "http_requests_total",
@@ -384,6 +384,9 @@ export class Observability {
         prefix: "hodeconnect_",
       });
     this.registerHttp(unidentified);
+    if (role === "api" || role === "all")
+      for (const reason of ["quota", "throttled"])
+        this.batchItems.inc({ status: "429", reason }, 0);
     this.db.set(0);
     this.available.set(0);
   }
@@ -466,8 +469,18 @@ export class Observability {
     );
     return {
       span,
-      item: (status: number) =>
-        this.record(() => this.batchItems.inc({ status: String(status) })),
+      item: (status: number, code?: string) =>
+        this.record(() =>
+          this.batchItems.inc({
+            status: String(status),
+            reason:
+              status === 429
+                ? code === "throttled"
+                  ? "throttled"
+                  : "quota"
+                : "normal",
+          }),
+        ),
       finish: (
         status: number,
         app?: App,

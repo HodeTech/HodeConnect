@@ -32,7 +32,7 @@ export async function batch(
   parent: string | undefined,
   charge: (extra: number) => void,
   closed: () => boolean,
-  observe?: (status: number) => void,
+  observe?: (status: number, code?: string) => void,
 ) {
   const parsed = envelope.safeParse(raw);
   if (!parsed.success) throw new Problem(400, "bad_request");
@@ -69,7 +69,8 @@ export async function batch(
         retryAfter: retryAfter ?? (status === 429 ? 1 : undefined),
       });
     }
-    observe?.(results.at(-1)!.status);
+    const result = results.at(-1)!;
+    observe?.(result.status, result.code);
   }
   return { results };
 }

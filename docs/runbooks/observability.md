@@ -86,3 +86,5 @@ Etkin SES üretim bağını izleyen API veya işçinin bellekte tuttuğu kaydın
 [Toplu istek](../integrations/batch.md) yanıtında 200 tüm işlerin kabul edildiğini göstermez. `sum by (status) (increase(hodeconnect_batch_items_total[5m]))` ile öğe sonuçlarını karşılaştırın. Tekrarlar bu sayıya dahildir. HTTP hatalarını ve `operation="batch"` gecikmesini ayrıca izleyin. 429 artarsa kaynak ve anahtar hız sınırlarını, kullanım kurallarını ve ürünün bekleme davranışını denetleyin. 5xx veya bağlantı kaybında ürün her anahtarı ayrı uzlaştırır. Önce toplu gönderim yapan istemcilerin yeni isteklerini durdurun. Kapsamı duraklatmadan önce ilgisiz uygulama akışlarını değerlendirin.
 
 `HodeConnectRequestRejections` kuralı HTTP 429 yanında HTTP 200 içinde dönen öğe bazlı kota retlerini de sayar. Alarmı işlemin tamamını tekrarlama gerekçesi olarak kullanmayın.
+
+İlk ölçümde `reason="quota"` ve `reason="throttled"` için ayrı 429 serileri sıfırdan başlar. İkinci seri mevcut hız penceresini gösterir. Önce istemcinin tekrar ve bekleme davranışını kontrol edin.

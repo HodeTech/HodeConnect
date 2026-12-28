@@ -4,6 +4,7 @@
 
 ### 28 December 2026 · M6 email
 
+- M6-03 · Keep batch keys stable across console retries, reject truncated responses and distinguish rate and quota refusals.
 - M6-03 · Preserve independent receipts on root validation errors and count per-item quota refusals in the rejection alert.
 
 - M6-01, M6-02, M6-03, M6-06 · [Independent batch admission](docs/integrations/batch.md), optional discovery, per-item recovery, delivery deadline and cancellation tests. Existing single-message operations remain available.

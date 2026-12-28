@@ -422,6 +422,48 @@ function showError(status, data, headers) {
     message += " " + headers["retry-after"] + " saniye bekle.";
   warn(message);
 }
+function completeBatch(data, body) {
+  const { items } = JSON.parse(body);
+  const seen = new Set();
+  const mark = (value, pattern) => {
+    if (typeof value !== "string" || !pattern.test(value) || seen.has(value))
+      return false;
+    seen.add(value);
+    return true;
+  };
+  return (
+    Array.isArray(data?.results) &&
+    data.results.length === items.length &&
+    data.results.every((result, i) => {
+      if (result.index !== i) return false;
+      if (result.status !== 202)
+        return (
+          [400, 403, 404, 409, 413, 422, 429].includes(result.status) &&
+          typeof result.code === "string" &&
+          !result.receipt
+        );
+      const { receipt } = result;
+      if (
+        !mark(receipt?.id, /^sub_[\w-]{16,64}$/) ||
+        !Array.isArray(receipt.recipients) ||
+        !receipt.recipients.length
+      )
+        return false;
+      const expected = ["to", "cc", "bcc"].flatMap((role) =>
+        (items[i].message[role] ?? []).map((_, index) => ({ role, index })),
+      );
+      return (
+        expected.length === receipt.recipients.length &&
+        receipt.recipients.every(
+          (r, n) =>
+            r.role === expected[n].role &&
+            r.index === expected[n].index &&
+            mark(r.messageId, /^msg_[\w-]{16,64}$/),
+        )
+      );
+    })
+  );
+}
 function show(entry) {
   last = entry;
   const { status, ms, size, data, headers } = entry;
@@ -675,6 +717,12 @@ async function sendRequest(followup) {
     const raw = await response.text();
     const ms = Math.round(performance.now() - start);
     const data = JSON.parse(raw);
+    if (
+      active.id === "batch" &&
+      response.ok &&
+      (response.status !== 200 || !completeBatch(data, options.body))
+    )
+      throw new Error(uncertainBatch);
     const headers = Object.fromEntries(
       [...response.headers].filter(([name]) =>
         ["location", "retry-after", "x-request-id", "content-type"].includes(

@@ -764,3 +764,23 @@ test("M4e-15 | the first upload and validation failure increment existing series
     assert.deepEqual(await samples(), [baseline[0]!.slice(0, -1) + "1"]);
   }
 });
+
+test("M6-03 | first batch rejections are measurable and retain the refusal reason", async () => {
+  const obs = new Observability("api", undefined, false);
+  for (const reason of ["quota", "throttled"]) {
+    const metric = new RegExp(
+      'hodeconnect_batch_items_total\\{[^}]*reason="' + reason + '"[^}]*\\} ',
+    );
+    assert.match(
+      await obs.registry.metrics(),
+      new RegExp(metric.source + "0\\n"),
+    );
+    const observed = obs.request("POST", "/v2/submissions/batch", "sample");
+    observed.item(429, reason === "quota" ? "quota_exceeded" : "throttled");
+    observed.finish(200);
+    assert.match(
+      await obs.registry.metrics(),
+      new RegExp(metric.source + "1\\n"),
+    );
+  }
+});

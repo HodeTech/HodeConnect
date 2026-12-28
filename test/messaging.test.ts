@@ -2364,3 +2364,34 @@ test("M6-03 | maximum fanout does not lock out a competing single admission and 
     }),
   );
 });
+
+test("M6-03 | writer expiry between items stops new admissions without rolling back the first", async (t) => {
+  const a = await setup(t);
+  const writer = a.app.credentials[0]!;
+  writer.batch = true;
+  const items = [
+    { key: randomToken(), message: msg },
+    { key: randomToken(), message: msg },
+  ];
+  const submit = a.store.submitV2.bind(a.store);
+  const expiry = writer.expiresAt;
+  t.mock.method(
+    a.store,
+    "submitV2",
+    async (...args: Parameters<Store["submitV2"]>) => {
+      const result = await submit(...args);
+      writer.expiresAt = "2020-01-01T00:00:00Z";
+      return result;
+    },
+  );
+  assert.equal((await a.call(batchPath, { items })).status, 401);
+  writer.expiresAt = expiry;
+  const states = await Promise.all(
+    items.map(
+      async ({ key }) =>
+        (await a.call("/v2/submissions/lookup", { key })).status,
+    ),
+  );
+  assert.deepEqual(states, [200, 404]);
+  assert.equal((await (await a.call("/v2/events")).json()).items.length, 1);
+});

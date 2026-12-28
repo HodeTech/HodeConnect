@@ -87,6 +87,17 @@ try {
     const batch = JSON.parse(await page.inputValue("#json"));
     batch.items[1].message.to = [];
     await page.fill("#json", JSON.stringify(batch));
+    await page.click("#scriptsTab");
+    await page.fill("#before", '{"body.items.0.key":"{{uuid}}"}');
+    await page.click("#run");
+    assert.match(
+      await page.textContent("#alert"),
+      /anahtarlarını değiştiremez/,
+    );
+    await page.fill(
+      "#before",
+      '{"body.items.0.message.content.text":"{{uuid}}"}',
+    );
     await page.click("#run");
     await page.waitForSelector("#actions .failed");
     assert.equal(await page.textContent("#status"), "1 / 2 kabul edildi");
@@ -96,6 +107,31 @@ try {
       ),
       [202, 422],
     );
+    const pinned = await page.inputValue("#json");
+    const firstResult = await page.textContent("#result");
+    await Promise.all([
+      page.waitForResponse((r) => r.url() === origin + "/v2/submissions/batch"),
+      page.click("#run"),
+    ]);
+    await page.waitForSelector("#actions .failed");
+    assert.equal(await page.inputValue("#json"), pinned);
+    assert.deepEqual(
+      JSON.parse(await page.textContent("#result")),
+      JSON.parse(firstResult),
+    );
+    await page.route(
+      origin + "/v2/submissions/batch",
+      (route) =>
+        route.fulfill({
+          json: { results: JSON.parse(firstResult).results.slice(0, 1) },
+        }),
+      { times: 1 },
+    );
+    await page.click("#run");
+    await page.waitForFunction(() =>
+      document.getElementById("alert").textContent.includes("Sonuç belirsiz"),
+    );
+    assert.equal(await page.locator("#actions button").count(), 0);
     await page.click('[data-op="validate"]');
     await page.click("#run");
     await page.waitForSelector("#metrics .success");

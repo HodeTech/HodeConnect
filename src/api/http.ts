@@ -213,7 +213,7 @@ export async function route(
   store: Store,
   parent?: string,
   charge: (extra: number) => void = () => {},
-  item?: (status: number) => void,
+  item?: (status: number, code?: string) => void,
 ) {
   if (!req.url?.startsWith("/v2/")) throw new Problem(404, "missing");
   if (req.headers["if-match"] !== undefined) bad();

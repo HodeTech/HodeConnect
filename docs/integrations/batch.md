@@ -28,3 +28,5 @@ Etkin örnekte `batch` değeri `{"maxItems":8,"maxBytes":32768}`. Operasyon, ona
 [TypeScript istemcisinde](../../scripts/integration/email.ts) `v2.extensions()` ve `v2.batch(JSON.stringify({items}))` kullanılır. [Konsolda](../integration.md) “Ek yetenekler” ve “Bağımsız mesajlar gönder” işlemlerini açın. İkinci öğede `to` dizisini boşaltıp kısmi sonucu sınayın. Yeni örnek yeni anahtarlar üretir. İsteği yinelemek için mevcut gövdeyi koruyun.
 
 **İzleme.** `hodeconnect_batch_items_total` sayacının durum kodu dağılımını ve `operation="batch"` HTTP sürelerini izleyin. Tekrarlar da sayılır. Faturalama için [kullanım kayıtları](v2.md#panelde-kullanım-takibi-ve-kota) geçerlidir. Hata takibinde istek kimliği ve sıra numarası yeterlidir. İçerik, adres veya ham anahtar kaydetmeyin.
+
+Konsolun istek öncesi betikleri öğe anahtarlarını değiştiremez. Öğe gövdesi için üretilen değerler aynı sıralı anahtar listesiyle yinelendiğinde oturumdaki sınırlı önbellekten okunur. Sekmeyi yenilemeden önce gövdeyi koruyun. Gerçek uygulamanın kalıcı çıkış kaydı bu önbelleğe bağlı olmamalıdır.

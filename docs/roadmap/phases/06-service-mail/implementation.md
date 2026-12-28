@@ -26,3 +26,9 @@
 İki bağımsız inceleme sonrası istemci kök alan hatasında başarılı sonuçları korur ve öğeler arası yinelenen mesaj kimliğini reddeder. Konsol kayıp yanıtta anahtarları korumayı önerir ve bütün öğelere dönüş sağlar. İzin değişikliğinde imzalı eşleme yenilenir. İkinci yazımdan hemen sonra kesilen üç öğeli istekte ilk iki anahtar bulundu, üçüncüsü yoktu. Aynı anahtarlarla tekrar sonrası [kullanım](../../../../test/messaging.test.ts) üç ayrı niyet, üç deneme ve üç gönderim gösterdi. T109 artık belirsiz sonucu teslimatla uzlaştırdıktan sonra ayrı içerik açar. Dosyalı işin iptali ve dosyanın geçerlilik penceresi ayrıca sınandı.
 
 Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 ms, ardından hedefli sentetik işçi çağrısı 215 ms, tüm deney 534 ms, RSS farkı 4.669.440 bayt. Hedefli çağrı kuyrukta sıradan tarama süresini ölçmez. 334 test ve [kota alarmı](../../../../observability/prometheus/rules.test.yml) geçti.
+
+### Adım 1 ikinci inceleme
+
+İki yeni inceleyici `4d14daa` üzerinde betikle anahtar değişimini, eksik yanıtta yanlış başarı riskini, ayrıştırıcı hatasına girdi sızmasını ve ilk 429 dalgasını doğruladı. [Konsol](../../../../scripts/explorer/forms.js) her toplu taslak için anahtarları korur. [Tarayıcı deneyi](../../../../scripts/console-check.mjs) betik tekrarında JSON alan sırasından bağımsız aynı sonucu ve eksik yanıtta eylemlerin kapanmasını üç genişlikte doğruladı. [İstemci](../../../../scripts/integration/email.ts) beklenmedik zarf alanlarını reddeder. [İzleme](../../../../test/observability.test.ts) başlangıçtan itibaren kota ile hız reddini ayırır. İki öğe arasındaki yetki kaybı ayrıca sınanır.
+
+İkinci tur sonunda 337/337 hizmet testi, üç tarayıcı genişliği, Prometheus kuralları ve gözlem laboratuvarı geçti. Bir koşuda eski mTLS düzeneği yabancı kapsamda beklenen 403 yerine 401 verdi. Her ikisi de isteği reddetti. Değişiklik yapmadan tam tekrarda beklenen 403 döndü. Geçici farkın nedeni doğrulanamadı.
