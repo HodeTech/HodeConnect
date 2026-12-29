@@ -210,6 +210,11 @@ try {
     await page.click("#run");
     await page.waitForSelector("#metrics .success");
     assert.doesNotMatch(await page.textContent("#alert"), /Sonuç belirsiz/);
+    await checkLostBatch(
+      page,
+      pinned,
+      batch.items.map((item) => item.key),
+    );
     const full = Array.from({ length: 8 }, (_, i) => ({
       ...batch.items[0],
       key: "k".repeat(95) + i,
@@ -377,4 +382,32 @@ try {
   session.kill("SIGTERM");
   await browser?.close();
   await exit;
+}
+
+async function checkLostBatch(page, pinned, keys) {
+  const url = origin + "/v2/submissions/batch";
+  const requests = [];
+  const count = (req) => {
+    if (req.url() === url) requests.push(req.method());
+  };
+  page.on("request", count);
+  await page.route(url, (route) => route.abort(), { times: 1 });
+  await page.click("#run");
+  await page.waitForFunction(
+    () => document.getElementById("status").textContent === "Bağlantı hatası",
+  );
+  await page.locator("#actions .batch-key").first().click();
+  await page.click('[data-op="batch"]');
+  assert.equal(await page.inputValue("#json"), pinned);
+  assert.match(await page.textContent("#alert"), /Sonuç belirsiz/);
+  assert.deepEqual(
+    await page
+      .locator("#actions .batch-key")
+      .evaluateAll((buttons) => buttons.map((b) => b.title)),
+    keys,
+  );
+  page.off("request", count);
+  assert.deepEqual(requests, ["POST"]);
+  await page.click("#run");
+  await page.waitForSelector("#metrics .success");
 }

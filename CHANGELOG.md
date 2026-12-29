@@ -8,7 +8,7 @@ Local synthetic qualification only. No production or provider approval.
 
 - M6-03/04 · Separate batch error mapping, client probe checks, console failure handling and worker heartbeat scheduling.
 
-- M6-03 · Refresh both traffic windows, align batch schemas and expose original-key lookup after an incomplete response. Retest consumer pins against the revised 2.1.0 candidate.
+- M6-03 · Refresh both traffic windows, align batch schemas and expose original-key lookup after an incomplete response. The console also restores all lookups when returning to a batch after a network failure without resubmitting it. Retest consumer pins against the revised 2.1.0 candidate.
 - M6-04 · Require a [HEAD response](docs/integrations/notifications.md) confirming the destination accepted the client certificate. Package the signature vector. Stop on a failed hold checkpoint and distinguish oversized source responses from TLS failures. Add [external monitoring rules](observability/prometheus/notifications.rules.yml).
 
 - M6-03 · Coordinate batch traffic limits and access checks. Preserve unresolved submissions in the console and clarify item and request metrics.

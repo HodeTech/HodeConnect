@@ -345,8 +345,9 @@ function select(id) {
   tab("inputTabs", "params");
   schema();
   resetResponse();
-  if (id === "batch" && batchResponse) show(batchResponse);
-  else warn();
+  if (id === "batch" && batchResponse) return show(batchResponse);
+  if (id === "batch") recoveryActions();
+  warn();
 }
 function action(label, work) {
   const button = node("button", label, "text");
@@ -472,12 +473,15 @@ function lookupAction(key, index) {
   lookup.setAttribute("aria-label", index + 1 + ". öğeyi sorgula " + key);
   lookup.classList.add("batch-key");
 }
-function recoveryActions(keys) {
-  if (pendingBatch) keys.forEach(lookupAction);
+function recoveryActions() {
+  if (pendingBatch)
+    batchItems(pendingBatch).forEach((item, index) =>
+      lookupAction(item.key, index),
+    );
 }
 function showBatch(entry) {
   const { status, data } = entry;
-  if (status !== 200) return recoveryActions(entry.keys);
+  if (status !== 200) return recoveryActions();
 
   const accepted = data.results.filter((r) => r.status === 202).length;
   el("status").textContent =
@@ -544,7 +548,7 @@ function show(entry) {
     (events() ? data.items?.length + " olay" : "Başarılı");
   el("actions").replaceChildren();
   if (entry.invalidBatch) {
-    recoveryActions(entry.keys);
+    recoveryActions();
     el("status").textContent = "Yanıt doğrulanamadı";
     el("metrics").firstChild.className = "tag failed";
     warn(
@@ -791,13 +795,13 @@ function recordResponse(response, raw, ms, options, applied, previous) {
   history.length = Math.min(history.length, 6);
   displayHistory();
 }
-function showNetworkFailure(isBatch, options) {
+function showNetworkFailure(isBatch) {
   signalConnection(false);
   el("emptyTitle").textContent = "Yanıt alınamadı";
   el("emptyHint").textContent = "Yerel konsol bağlantısını kontrol et.";
   el("status").textContent = "Bağlantı hatası";
   if (isBatch) {
-    recoveryActions(batchItems(options.body).map((item) => item.key));
+    recoveryActions();
     warn(uncertainBatch);
   } else
     warn(
@@ -836,7 +840,7 @@ async function sendRequest(followup) {
         .closest(".panel")
         .scrollIntoView({ block: "start" });
   } catch {
-    showNetworkFailure(isBatch, options);
+    showNetworkFailure(isBatch);
   } finally {
     busy = false;
     enabled.forEach((c) => (c.disabled = false));

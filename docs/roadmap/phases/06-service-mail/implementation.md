@@ -101,6 +101,8 @@ Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 
 
 **29 Aralık 2026 · M6-03/04 · SonarCloud.** `139c7f8` üzerinde PR #9 güvenlik notu A ve kalite kapısı geçti. Beş karmaşıklık bulgusu için [konsoldaki](../../../../scripts/explorer/app.js) hazırlık ve bağlantı hatası, [istemci](../../../../scripts/integration/email.ts) deneme kimliği, [öğe hatası](../../../../src/api/batch.ts) ve [işçi](../../../../src/notifications/main.ts) yaşam sinyali ayrıştırıldı. Aynı yerel kontroller ve PR analizi geçerlidir. Sözleşme özeti değişmez.
 
+**29 Aralık 2026 · M6-03/06 · T107, T109 · Codex.** `5fde571` üzerinde SonarCloud açık bulgu sayısı sıfıra indi. Aynı sürümde [tarayıcı testi](../../../../scripts/console-check.mjs) yanıt gelmeden bağlantıyı kesip ilk öğenin sorgusunu açtı. Listeye dönüşte iki düğme de kayboldu. [Konsol](../../../../scripts/explorer/app.js) sorguları yalnız bellekteki özgün istekten yeniden oluşturur. Test üç genişlikte iki anahtarı, gövdeyi ve geçiş sırasında ek gönderim olmadığını denetler. Aynı yerel ortam ve saha koşulları geçerlidir. Sorun halinde [tekil sorgu](../../../integrations/batch.md) için ürünün kalıcı kaydını kullanın. Konsol değişikliği veri geçişi olmadan geri alınabilir.
+
 **Korunan kararlar**
 
 - API anahtarı ve imzalı eşleme aynı anda sona erebilir. İkisi de bitiş anını dışlar. İmzalı kurulum zaten her çiftte tek hak zorlar. Geliştirmedeki sentetik konsol tek anahtarla çok işlem yapar.
