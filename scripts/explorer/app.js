@@ -598,22 +598,21 @@ async function request(path, options = {}) {
     signal: AbortSignal.timeout(10000),
   });
 }
-function applyRules(followup) {
-  if (submission()) {
-    if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
-      tab("inputTabs", "headers");
-      el("intent").focus();
-      return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
-    }
-
-    if (new Blob([el("json").value]).size > bodyLimit() * 1024)
-      return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
-    if (
-      !sent &&
-      forms.canRefresh(el("intent").value, el("json").value, initial)
-    )
-      el("json").value = initial = example();
+function prepareSubmission() {
+  if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
+    tab("inputTabs", "headers");
+    el("intent").focus();
+    return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
   }
+
+  if (new Blob([el("json").value]).size > bodyLimit() * 1024)
+    return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
+  if (!sent && forms.canRefresh(el("intent").value, el("json").value, initial))
+    el("json").value = initial = example();
+  return true;
+}
+function applyRules(followup) {
+  if (submission() && !prepareSubmission()) return;
   let applied;
   try {
     let pin;
@@ -792,6 +791,21 @@ function recordResponse(response, raw, ms, options, applied, previous) {
   history.length = Math.min(history.length, 6);
   displayHistory();
 }
+function showNetworkFailure(isBatch, options) {
+  signalConnection(false);
+  el("emptyTitle").textContent = "Yanıt alınamadı";
+  el("emptyHint").textContent = "Yerel konsol bağlantısını kontrol et.";
+  el("status").textContent = "Bağlantı hatası";
+  if (isBatch) {
+    recoveryActions(batchItems(options.body).map((item) => item.key));
+    warn(uncertainBatch);
+  } else
+    warn(
+      submission()
+        ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için konsol bağlantısını kontrol et."
+        : "İstek sonucu bilinmiyor. Konsol bağlantısını kontrol edip sayfayı yenile.",
+    );
+}
 async function sendRequest(followup) {
   if (!connected || busy || !active) return;
   warn();
@@ -822,19 +836,7 @@ async function sendRequest(followup) {
         .closest(".panel")
         .scrollIntoView({ block: "start" });
   } catch {
-    signalConnection(false);
-    el("emptyTitle").textContent = "Yanıt alınamadı";
-    el("emptyHint").textContent = "Yerel konsol bağlantısını kontrol et.";
-    el("status").textContent = "Bağlantı hatası";
-    if (isBatch) {
-      recoveryActions(batchItems(options.body).map((item) => item.key));
-      warn(uncertainBatch);
-    } else
-      warn(
-        submission()
-          ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için konsol bağlantısını kontrol et."
-          : "İstek sonucu bilinmiyor. Konsol bağlantısını kontrol edip sayfayı yenile.",
-      );
+    showNetworkFailure(isBatch, options);
   } finally {
     busy = false;
     enabled.forEach((c) => (c.disabled = false));

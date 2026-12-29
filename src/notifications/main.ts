@@ -121,18 +121,27 @@ async function run(plan: Plan, relay: Relay, io: ReturnType<typeof connect>) {
         return;
       }
     }
-    let remaining = delay;
-    do {
-      if (performance.now() - last >= 30000 || !last) {
-        console.log(JSON.stringify(log(status)));
-        last = performance.now();
-      }
-      if (!remaining) break;
-      const slice = Math.min(remaining, 30000);
-      await wait(slice, null, { signal: abort.signal }).catch(() => {});
-      remaining -= slice;
-    } while (remaining > 0 && !abort.signal.aborted);
+    last = await heartbeat(delay, last, abort.signal, () => log(status));
   }
+}
+async function heartbeat(
+  delay: number,
+  last: number,
+  signal: AbortSignal,
+  sample: () => unknown,
+) {
+  let remaining = delay;
+  do {
+    if (performance.now() - last >= 30000 || !last) {
+      console.log(JSON.stringify(sample()));
+      last = performance.now();
+    }
+    if (!remaining) break;
+    const slice = Math.min(remaining, 30000);
+    await wait(slice, null, { signal }).catch(() => {});
+    remaining -= slice;
+  } while (remaining > 0 && !signal.aborted);
+  return last;
 }
 function failure(error: unknown) {
   if (error instanceof Denied) return "authorization_or_tls";

@@ -75,6 +75,18 @@ const isMessage = (m: Message) =>
   isState(m.state) &&
   [m.acceptedAt, m.updatedAt, m.expiresAt].every(utc);
 
+function acceptProbe(receipt: { ticket: string }, id: unknown) {
+  if (
+    typeof id !== "string" ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+      id,
+    ) ||
+    (receipt.ticket !== "pending" && id !== receipt.ticket)
+  )
+    return false;
+  receipt.ticket = id;
+  return true;
+}
 export class MailError extends Error {
   receipt?: string;
   status: number;
@@ -199,18 +211,14 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
                 )
                   fail();
                 else {
-                  if (receipt) {
-                    const id = response.headers["x-hodeconnect-probe"];
-                    if (
-                      typeof id !== "string" ||
-                      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
-                        id,
-                      ) ||
-                      (receipt.ticket !== "pending" && id !== receipt.ticket)
+                  if (
+                    receipt &&
+                    !acceptProbe(
+                      receipt,
+                      response.headers["x-hodeconnect-probe"],
                     )
-                      return fail();
-                    receipt.ticket = id;
-                  }
+                  )
+                    return fail();
                   resolve(value);
                 }
               } catch {

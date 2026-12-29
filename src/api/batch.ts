@@ -62,27 +62,30 @@ export async function batch(
       );
       results.push({ index, status: 202, receipt });
     } catch (error) {
-      // A failed transaction/commit may have an unknown outcome. The caller
-      // must reconcile the original keys, never infer rollback of the list.
-      if (
-        !(error instanceof Problem) ||
-        (error.status === 403 && !(error instanceof ItemForbidden)) ||
-        !itemCodes[error.status]?.includes(error.code)
-      )
-        throw error;
-      const { status, code, field, retryAfter } = error;
-      results.push({
-        index,
-        status,
-        code,
-        field: field?.startsWith("/") ? publicField(field) : undefined,
-        retryAfter: retryAfter ?? (status === 429 ? 1 : undefined),
-      });
+      results.push(itemFailure(index, error));
     }
     const result = results.at(-1)!;
-    observe?.(result.status, result.code);
+    observe?.(result.status, "code" in result ? result.code : undefined);
   }
   return { results };
+}
+function itemFailure(index: number, error: unknown) {
+  // A failed transaction/commit may have an unknown outcome. The caller
+  // must reconcile the original keys, never infer rollback of the list.
+  if (
+    !(error instanceof Problem) ||
+    (error.status === 403 && !(error instanceof ItemForbidden)) ||
+    !itemCodes[error.status]?.includes(error.code)
+  )
+    throw error;
+  const { status, code, field, retryAfter } = error;
+  return {
+    index,
+    status,
+    code,
+    field: field?.startsWith("/") ? publicField(field) : undefined,
+    retryAfter: status === 429 ? (retryAfter ?? 1) : undefined,
+  };
 }
 // Object keys in record-shaped inputs belong to the caller. Return the
 // containing field, never user-provided label, variable or translation keys.
