@@ -1097,7 +1097,8 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
       .filter(
         (line) =>
           line.startsWith("hodeconnect_http_requests_total{") &&
-          line.includes('operation="submit"') &&
+          (line.includes('operation="submit"') ||
+            line.includes('operation="validate"')) &&
           line.includes('status="503"') &&
           line.includes('reason="commercial"') &&
           !line.includes('service_id="unknown"'),
@@ -1114,7 +1115,7 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
     }
     await obs.close();
   });
-  assert.deepEqual(await scrape(true), [0]);
+  assert.deepEqual(await scrape(true), [0, 0]);
   const client = createMailClient({
     origin: "http://127.0.0.1:" + (api.address() as { port: number }).port,
     scope: scope(app),
@@ -1140,7 +1141,7 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
   const caps = await client.capabilities();
   assert.deepEqual(caps.senders, []);
   assert.equal(caps.oneClickOrigins, undefined);
-  assert.deepEqual(await scrape(false), [0]);
+  assert.deepEqual(await scrape(false), [0, 0]);
   await assert.rejects(client.batch(raw), { status: 503 });
   const onlyAccepted = JSON.stringify({
     items: JSON.parse(raw).items.slice(1),
@@ -1158,28 +1159,28 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
       credentialId(caller(app, "events.read").key.sha256),
     ],
   );
-  const response = await fetch(
-    "http://127.0.0.1:" +
-      (api.address() as { port: number }).port +
-      "/v2/messages",
-    {
-      method: "POST",
-      headers: {
-        "x-hodeconnect-expected-scope": scope(app),
-        Authorization: "Bearer " + token,
-        "content-type": "application/json",
-        "idempotency-key": randomToken(),
+  for (const path of ["/v2/messages/validate", "/v2/messages"]) {
+    const response = await fetch(
+      "http://127.0.0.1:" + (api.address() as { port: number }).port + path,
+      {
+        method: "POST",
+        headers: {
+          "x-hodeconnect-expected-scope": scope(app),
+          Authorization: "Bearer " + token,
+          "content-type": "application/json",
+          ...(path === "/v2/messages" && { "idempotency-key": randomToken() }),
+        },
+        body: JSON.stringify(mail),
       },
-      body: JSON.stringify(mail),
-    },
-  );
-  assert.equal(response.status, 503);
-  assert.equal(response.headers.get("retry-after"), "30");
-  assert.deepEqual(await response.json(), {
-    code: "unavailable",
-    requestId: response.headers.get("x-request-id"),
-  });
-  assert.deepEqual(await scrape(false), [1]);
+    );
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("retry-after"), "30");
+    assert.deepEqual(await response.json(), {
+      code: "unavailable",
+      requestId: response.headers.get("x-request-id"),
+    });
+  }
+  assert.deepEqual(await scrape(false), [1, 1]);
 });
 
 test("M7-01 | a drained scope cannot change traffic family or inherit its history", async (t) => {
@@ -1249,11 +1250,11 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     if (before === undefined) delete process.env.HC_ACCESS_WITNESS;
     else process.env.HC_ACCESS_WITNESS = before;
   });
-  function lab(role: string) {
+  function lab(role: string, max = 1) {
     const url = new URL(process.env[role ? "HC_" + role + "_DB" : "HC_DB"]!);
     assert.equal(url.hostname, "127.0.0.1");
     url.pathname = "/commercial_lab";
-    const db = new Pool({ connectionString: url.toString(), max: 1 });
+    const db = new Pool({ connectionString: url.toString(), max });
     t.after(() => db.end());
     return db;
   }
@@ -1500,6 +1501,46 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   const inFlight = start("worker");
   await inFlight.ready(app);
   let calls = 0;
+  // Observe a different primary on a second connection while the first
+  // is reading the control history. Exercise the transaction gate alone.
+  const connections = lab("WORKER", 2);
+  class SettlementProbe extends Store {
+    finish() {
+      return this.run(app, async (tx) => tx.now, "finishAttempt");
+    }
+  }
+  const race = new SettlementProbe(
+    connections,
+    privateVault,
+    Date.now,
+    undefined,
+    {
+      role: "worker",
+      epoch: 1,
+    },
+  );
+  let swapped = false;
+  connections.on("connect", (client) => {
+    const other = swapped;
+    client.query = new Proxy(client.query, {
+      apply(query, receiver, args) {
+        const sql = String(args[0]);
+        if (other && sql.includes("pg_postmaster_start_time()"))
+          return Promise.resolve({ rows: [{ server: "second-primary" }] });
+        if (
+          !swapped &&
+          sql.startsWith("select revision::text,action from hm_control")
+        ) {
+          swapped = true;
+          return assert
+            .rejects(race.claim(app), /Primary or access/)
+            .then(() => Reflect.apply(query, receiver, args));
+        }
+        return Reflect.apply(query, receiver, args);
+      },
+    });
+  });
+  await race.ready(app);
   const delayed = new SesTransport(app.route, async () => {
     calls++;
     await control(controls, [app], ["pause", name, "0", "LAB-732"]);
@@ -1508,6 +1549,9 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   assert.ok(await dispatch(inFlight, app, delayed));
   const paused = await control(controls, [app], ["status", name]);
   assert.ok(paused.paused);
+  await assert.rejects(race.finish(), /Primary or access/);
+  assert.ok(swapped);
+  await assert.rejects(race.finish(), /Primary or access/);
   await assertLocked("active");
   assert.equal((await snapshot(worker, app)).commercialReady, false);
   await assert.rejects(dispatch(inFlight, app, delayed), /reconcile/i);

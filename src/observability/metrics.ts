@@ -415,7 +415,7 @@ export class Observability {
     this.db.set(0);
     this.available.set(0);
   }
-  private registerHttp(tags: typeof unidentified) {
+  private registerHttp(tags: typeof unidentified, isCommercial = false) {
     // Include the first server error in a low-volume observation window.
     for (const operation of [
       "submit",
@@ -430,16 +430,15 @@ export class Observability {
       "cancel",
       "events",
     ]) {
-      this.http.inc(
-        {
-          ...tags,
-          operation,
-          status: "503",
-          status_family: "5xx",
-          reason: "normal",
-        },
-        0,
-      );
+      const failure = {
+        ...tags,
+        operation,
+        status: "503",
+        status_family: "5xx",
+      };
+      this.http.inc({ ...failure, reason: "normal" }, 0);
+      // A changed commercial witness may reject any scoped operation.
+      if (isCommercial) this.http.inc({ ...failure, reason: "commercial" }, 0);
       this.http.inc(
         {
           ...tags,
@@ -451,7 +450,7 @@ export class Observability {
         0,
       );
     }
-    for (const reason of ["paused", "budget", "commercial"] as const)
+    for (const reason of ["paused", "budget"] as const)
       this.http.inc(
         {
           ...tags,
@@ -548,7 +547,8 @@ export class Observability {
       this.renewing.add(app);
     const tags = labels(app);
     this.inventory.set(tags, 1);
-    if (this.role === "api" || this.role === "all") this.registerHttp(tags);
+    if (this.role === "api" || this.role === "all")
+      this.registerHttp(tags, commercial(app.route));
     for (const outcome of ["accepted", "unknown", "not_accepted"])
       this.results.inc({ ...tags, outcome }, 0);
     // The first increase after a scrape must include a one-shot transition.

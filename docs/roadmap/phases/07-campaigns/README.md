@@ -36,3 +36,5 @@
 30 Aralık 2026 · M7-01…03 · [İkinci PR incelemesi ve 14 senaryonun izleri](implementation.md#pr-10-ikinci-inceleme). Erişim, deneme sahipliği, panel, ölçüm ve kurtarma yerelde incelendi. Ürün ve saha onayları açık.
 
 30 Aralık 2026 · M7-01…03 · [SonarCloud takibi](implementation.md#sonarcloud-takibi). Dört bakım bulgusu için doğrulama adımları ayrıldı. Sözleşme özetleri korunuyor.
+
+30 Aralık 2026 · M7-02, M7-03 · [Eşzamanlı birincil değişimi ve ilk 503](implementation.md#birincil-değişimi-ve-ilk-503) senaryoları eklendi.

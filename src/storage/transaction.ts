@@ -256,6 +256,14 @@ export class Transactions {
     throw new Error("Primary or access changed, reconcile before restart");
   }
   private readonly verified = new WeakSet<PoolClient>();
+  private checkPrimary(
+    app: App,
+    server: string | undefined,
+  ): asserts server is string {
+    if (!server || (this.primary && this.primary !== server))
+      this.changed = "primary";
+    if (this.changed === "primary") this.reconcile(app);
+  }
   private async confirmConnection(
     db: PoolClient,
     app: App,
@@ -280,31 +288,30 @@ export class Transactions {
     } = await db.query(
       "select json_build_array(pg_postmaster_start_time(),oid)::text as server from pg_database where datname=current_database()",
     );
+    const server: string | undefined = row?.server;
+    this.checkPrimary(app, server);
     const witness = await accessWitness(db, s);
     const expected = expectedWitness(app);
-    if (
+    const previous =
       finishOnly &&
-      row?.server &&
-      this.primary === row.server &&
+      this.primary === server &&
       expected &&
       witness !== expected &&
-      (await canFinishAttempt(db, s, expected))
-    ) {
+      (await canFinishAttempt(db, s, expected));
+    if (!previous)
+      await this.checkRenewal(db, app, s, server, witness, expected);
+    // A concurrent connection can observe a new primary while we await
+    // the control history or a renewal. Never downgrade that stop.
+    this.checkPrimary(app, server);
+    if (previous) {
       this.changed = "access";
       return;
     }
-    await this.checkRenewal(db, app, s, row?.server, witness, expected);
-    if (
-      !row ||
-      (this.primary && this.primary !== row.server) ||
-      witness !== expectedWitness(app) ||
-      this.changed
-    ) {
-      this.changed =
-        row?.server && row.server === this.primary ? "access" : "primary";
+    if (witness !== expectedWitness(app) || this.changed) {
+      this.changed = this.primary ? "access" : "primary";
       this.reconcile(app);
     }
-    this.primary = row.server;
+    this.primary = server;
     this.verified.add(db);
   }
   private async checkRenewal(
@@ -421,6 +428,8 @@ export class Transactions {
         floor: catalog.floor,
       };
       const result = await action(tx);
+      if (mode === "finishAttempt" && this.changed === "primary")
+        this.reconcile(app);
       await db.query("commit");
       this.observeCommit(start, app, tx);
       if (tx.activity && !(await this.sampleActivity(tx))) discard = true;
