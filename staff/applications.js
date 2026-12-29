@@ -328,13 +328,12 @@ export async function applications(ui, user, controls, navigate, appView) {
   function renderDetails() {
     const credentialLabel = (id) => {
       const key = status.keys.find((k) => k.id === id);
-      const use = key?.notificationRelay
-        ? t("Bildirim işçisi", "Notification relay")
-        : key?.batch
-          ? t("Toplu gönderim", "Batch submission")
-          : key?.scopes.includes("events.read")
-            ? t("Ürün okuyucusu", "Product reader")
-            : "";
+      let use = "";
+      if (key?.notificationRelay)
+        use = t("Bildirim işçisi", "Notification relay");
+      else if (key?.batch) use = t("Toplu gönderim", "Batch submission");
+      else if (key?.scopes.includes("events.read"))
+        use = t("Ürün okuyucusu", "Product reader");
       return [id.slice(0, 12), use].filter(Boolean).join(" · ");
     };
     if (!panel || !status) return renderList();

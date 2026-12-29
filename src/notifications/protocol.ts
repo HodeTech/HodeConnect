@@ -29,7 +29,7 @@ const endpoint = z.strictObject({
     .refine(
       (x) =>
         isIPv4(x) &&
-        /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|127\.0\.0\.1$)/.test(x),
+        /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.0\.0\.1$)/.test(x),
     ),
   port: z.int().min(1).max(65535),
   serverKeys: pins,
@@ -128,7 +128,9 @@ export function signed(
 ) {
   const id = keyId(privateKey);
   if (
+    privateKey.type !== "private" ||
     privateKey.asymmetricKeyType !== "ed25519" ||
+    !Number.isFinite(now) ||
     !plan.signers.includes(id) ||
     Date.parse(plan.validUntil) <= now
   )
@@ -171,7 +173,8 @@ export function verifyNotice(
     if (
       body.length > maxNoticeBytes ||
       keys.length > 2 ||
-      !(now < Date.parse(expected.validUntil)) ||
+      !Number.isFinite(Date.parse(expected.validUntil)) ||
+      now >= Date.parse(expected.validUntil) ||
       !/^[A-Za-z0-9_-]{86}$/.test(signature) ||
       !Number.isFinite(now)
     )

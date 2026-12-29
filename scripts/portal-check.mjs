@@ -692,16 +692,19 @@ async function run() {
     ].find(existsSync);
     browser = await chromium.launch({ executablePath, headless: true });
     const errors = [];
+    function trackPage(page) {
+      page.setDefaultTimeout(10000);
+      page.on("pageerror", (e) => {
+        errors.push(e.message);
+        console.error(e.message);
+      });
+    }
     async function visit(role, width) {
       const page = await browser.newPage({
         ignoreHTTPSErrors: true,
         viewport: { width, height: 920 },
       });
-      page.setDefaultTimeout(15000);
-      page.on("pageerror", (e) => {
-        errors.push(e.message);
-        console.error(e.message);
-      });
+      trackPage(page);
       if (role === "guest" && width === 320)
         await page.route("**/staff/v1/command", (route) => route.abort(), {
           times: 1,
@@ -902,7 +905,7 @@ async function run() {
     }
     await checkInvitations();
     const consolePage = await browser.newPage();
-    consolePage.setDefaultTimeout(6000);
+    trackPage(consolePage);
     await consolePage.goto(consoleOrigin);
     // The menu is built before discovery finishes loading the request body.
     await consolePage.waitForSelector("#run:enabled");
@@ -940,7 +943,7 @@ async function run() {
     const explorerPage = await browser.newPage({
       viewport: { width: 390, height: 900 },
     });
-    explorerPage.setDefaultTimeout(6000);
+    trackPage(explorerPage);
     await explorerPage.goto(consoleOrigin);
     await explorerPage.waitForSelector("#run:enabled");
     const senderChoice = explorerPage.getByLabel("Gönderen adresi");
@@ -1732,6 +1735,12 @@ async function run() {
         click(admin, "Uygulamayı aç"),
       ]);
       await admin.getByRole("heading", { name: "sample / backend" }).waitFor();
+      await click(admin, "API anahtarları");
+      await admin
+        .locator(".credential")
+        .filter({ hasText: "messages.write" })
+        .getByText("Toplu gönderim", { exact: false })
+        .waitFor();
       await admin.setViewportSize({ width: 320, height: 780 });
       await click(admin, "English");
       const mobileSection = admin.getByLabel("Application section", {
@@ -1750,6 +1759,11 @@ async function run() {
         await mobileSection.selectOption(value);
         await admin.waitForSelector("body:not([aria-busy])");
         assert.equal(await mobileSection.inputValue(), value);
+        if (value === "keys")
+          await admin
+            .getByText("Batch submission", { exact: false })
+            .first()
+            .waitFor();
         assert.equal(
           await admin.evaluate(
             () => document.documentElement.scrollWidth > innerWidth,

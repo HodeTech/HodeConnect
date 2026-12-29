@@ -174,6 +174,7 @@ const metadata = [
   "db/operator.sql",
   "contracts/openapi.yaml",
   "contracts/v2.openapi.json",
+  "contracts/notification-vector.json",
   "contracts/staff.openapi.json",
   "db/staff/001.sql",
   "db/staff/002.sql",
@@ -379,7 +380,14 @@ function validate(bytes, proof, expected, now, reference) {
         .version === "1.5.0" &&
       paths["/v2/extensions"]?.get?.operationId === "extensions" &&
       paths["/v2/submissions/batch"]?.post?.operationId === "batch" &&
-      webhooks?.deliveryEvent?.post?.operationId === "receiveNotification",
+      webhooks?.deliveryEvent?.post?.operationId === "receiveNotification" &&
+      webhooks.deliveryEvent.head?.operationId === "preflightNotification" &&
+      JSON.stringify(
+        webhooks.deliveryEvent.post["x-hodeconnect-signature"].vector,
+      ) ===
+        JSON.stringify(
+          JSON.parse(artifact.files["contracts/notification-vector.json"]),
+        ),
   );
   check(
     paths["/v2/messages"]?.post &&
@@ -479,6 +487,7 @@ function rehearse(allowDirty) {
     "dist/src/staff/main.js",
     "contracts/staff.openapi.json",
     "contracts/v2.openapi.json",
+    "contracts/notification-vector.json",
     "dist/src/messaging/submission.js",
     "dist/src/staff/usage.js",
     "db/010.sql",

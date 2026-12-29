@@ -1,11 +1,7 @@
 import { createPrivateKey, X509Certificate } from "node:crypto";
 import { request } from "node:https";
 import { join } from "node:path";
-import {
-  connect as handshake,
-  createSecureContext,
-  type PeerCertificate,
-} from "node:tls";
+import { createSecureContext, type PeerCertificate } from "node:tls";
 import { protectedFile } from "../access/tls.js";
 import { scopeHeader } from "../shared/protocol.js";
 import { decode } from "../shared/json.js";
@@ -70,72 +66,87 @@ function tlsError(error: unknown) {
     )
   );
 }
+function retryDelay(value: string | undefined) {
+  return value && /^\d+$/.test(value) ? Number(value) * 1000 : 0;
+}
+class Oversized extends Error {}
 function exchange(
   endpoint: Endpoint,
   tls: ReturnType<typeof credentials>,
   resource: string,
   headers: Record<string, string>,
-  body?: Buffer,
+  body?: Buffer | "HEAD",
 ) {
-  return new Promise<{ status: number; body: Buffer; retryAfter?: number }>(
-    (resolve, reject) => {
-      const { name, port } = endpoint;
-      // Connect to the approved address only. Authenticate DNS identity,
-      // issuer and pinned SPKI on every connection, with no redirect/proxy.
-      const req = request(
-        {
-          ...peer(endpoint, tls),
-          path: resource,
-          method: body ? "POST" : "GET",
-          agent: false,
-          headers: {
-            Host: name + (port === 443 ? "" : ":" + port),
-            ...headers,
-          },
-          maxHeaderSize: 8192,
-          signal: AbortSignal.timeout(4000),
+  return new Promise<{
+    status: number;
+    body: Buffer;
+    retryAfter?: number;
+    peer?: string | undefined;
+  }>((resolve, reject) => {
+    const { name, port } = endpoint;
+    // Connect to the approved address only. Authenticate DNS identity,
+    // issuer and pinned SPKI on every connection, with no redirect/proxy.
+    const method = body === "HEAD" ? "HEAD" : "POST";
+    const req = request(
+      {
+        ...peer(endpoint, tls),
+        path: resource,
+        method: body ? method : "GET",
+        agent: false,
+        headers: {
+          Host: name + (port === 443 ? "" : ":" + port),
+          ...headers,
         },
-        (res) => {
-          if (body) {
-            // The receiver acknowledges with the status alone. An error page
-            // must not turn a definitive refusal into a retry.
-            res.on("error", () => {});
-            resolve({ status: res.statusCode ?? 0, body: Buffer.alloc(0) });
+        maxHeaderSize: 8192,
+        signal: AbortSignal.timeout(4000),
+      },
+      (res) => {
+        if (body || res.statusCode !== 200) {
+          // The receiver acknowledges with the status alone. An error page
+          // must not turn a definitive refusal into a retry.
+          res.on("error", () => {});
+          resolve({
+            status: res.statusCode ?? 0,
+            body: Buffer.alloc(0),
+            peer: res.headersDistinct["x-hodeconnect-client-sha256"]?.join(","),
+            retryAfter: retryDelay(res.headers["retry-after"]),
+          });
+          res.destroy();
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let length = 0;
+        res.on("error", reject);
+        res.on("data", (part: Buffer) => {
+          length += part.length;
+          if (length > 16384) {
+            reject(new Oversized());
             res.destroy();
             return;
           }
-          const chunks: Buffer[] = [];
-          let length = 0;
-          res.on("error", reject);
-          res.on("data", (part: Buffer) => {
-            length += part.length;
-            if (length > 16384) {
-              res.destroy(new Denied());
-              return;
-            }
-            chunks.push(part);
-          });
-          res.on("end", () =>
-            res.complete
-              ? resolve({
-                  status: res.statusCode ?? 0,
-                  body: Buffer.concat(chunks),
-                  retryAfter: /^\d+$/.test(res.headers["retry-after"] ?? "")
-                    ? Number(res.headers["retry-after"]) * 1000
-                    : 0,
-                })
-              : reject(new Error("Incomplete response")),
-          );
-        },
-      );
-      req.on("error", reject);
-      req.end(body);
-    },
-  );
+          chunks.push(part);
+        });
+        res.on("end", () =>
+          res.complete
+            ? resolve({
+                status: res.statusCode ?? 0,
+                body: Buffer.concat(chunks),
+              })
+            : reject(new Error("Incomplete response")),
+        );
+      },
+    );
+    req.on("error", reject);
+    req.end(body === "HEAD" ? undefined : body);
+  });
 }
 
 export function connect(plan: Plan, dir: string) {
-  if (!(Date.now() < Date.parse(plan.validUntil))) throw new Denied();
+  if (
+    !Number.isFinite(Date.parse(plan.validUntil)) ||
+    Date.now() >= Date.parse(plan.validUntil)
+  )
+    throw new Denied();
   const source = credentials(dir, "source"),
     destination = credentials(dir, "destination");
   const token = protectedFile(join(dir, "token"), 256).toString("utf8").trim();
@@ -155,6 +166,10 @@ export function connect(plan: Plan, dir: string) {
         [scopeHeader]: plan.scope,
       });
     } catch (error) {
+      if (error instanceof Oversized) {
+        reason = "source_size";
+        throw new Denied();
+      }
       if (tlsError(error)) {
         reason = "source_tls";
         throw new Denied();
@@ -166,7 +181,7 @@ export function connect(plan: Plan, dir: string) {
       throw error;
     }
     reason = "source_http_" + result.status;
-    if (result.status === 410 || (hasCursor && result.status === 400))
+    if (hasCursor && (result.status === 410 || result.status === 400))
       throw new Gap();
     if (result.status === 408 || result.status === 429 || result.status >= 500)
       throw new Temporary(result.retryAfter);
@@ -181,6 +196,9 @@ export function connect(plan: Plan, dir: string) {
     }
   }
   const io: Transport = {
+    resetReason: () => {
+      reason = undefined;
+    },
     read: (after) =>
       read(
         "/v2/events?limit=1" + (after ? "&after=" + cursor.parse(after) : ""),
@@ -216,6 +234,12 @@ export function connect(plan: Plan, dir: string) {
   };
   return {
     ...io,
+    expiresAt: Math.min(
+      Date.parse(plan.validUntil),
+      ...[source.cert, source.ca, destination.cert, destination.ca].map((pem) =>
+        Date.parse(new X509Certificate(pem).validTo),
+      ),
+    ),
     reason: () => reason,
     async preflight() {
       page.parse(await io.read(undefined));
@@ -224,19 +248,18 @@ export function connect(plan: Plan, dir: string) {
         Date.parse(plan.validUntil) <= Date.now()
       )
         throw new Denied();
-      await new Promise<void>((resolve, reject) => {
-        const socket = handshake(peer(plan.target, destination), () => {
-          socket.destroy();
-          resolve();
-        });
-        const timeout = setTimeout(
-          () => socket.destroy(new Error("Timeout")),
-          4000,
-        );
-        socket.once("close", () => clearTimeout(timeout));
-        socket.once("error", reject);
-        socket.once("close", () => reject(new Denied()));
-      });
+      // TLS 1.3 secureConnect can precede rejection of our client certificate.
+      // Require an authenticated receipt derived from the peer seen by the target.
+      const ack = await exchange(plan.target, destination, path, {}, "HEAD");
+      const expected = new X509Certificate(destination.cert).fingerprint256
+        .replaceAll(":", "")
+        .toLowerCase();
+      if (
+        ack.status !== 204 ||
+        ack.peer !== expected ||
+        Date.now() >= Date.parse(plan.validUntil)
+      )
+        throw new Denied();
     },
   };
 }

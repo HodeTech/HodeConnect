@@ -86,6 +86,11 @@ try {
     });
     await page.click('[data-op="batch"]');
     const batch = JSON.parse(await page.inputValue("#json"));
+    assert.ok(batch.items.every((x) => x.message.expiresAt));
+    await page.fill("#json", '{"items":[]}');
+    await page.click("#run");
+    assert.ok(await page.isVisible("#json"));
+    assert.match(await page.textContent("#alert"), /öğe ekleyin/);
     batch.items[1].message.to = [];
     await page.fill("#json", JSON.stringify(batch));
     await page.click("#scriptsTab");
@@ -160,11 +165,39 @@ try {
         }),
       { times: 1 },
     );
-    await page.click("#run");
-    await page.waitForFunction(() =>
-      document.getElementById("alert").textContent.includes("Sonuç belirsiz"),
+    await Promise.all([
+      page.waitForResponse(origin + "/v2/submissions/batch"),
+      page.click("#run"),
+    ]);
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#run:enabled") &&
+        JSON.parse(document.getElementById("result").textContent).results
+          .length === 1,
     );
-    assert.equal(await page.locator("#actions button").count(), 0);
+    assert.match(await page.textContent("#alert"), /Sonuç belirsiz/);
+    assert.equal(await page.inputValue("#json"), pinned);
+    assert.equal(await page.locator("#actions .batch-key").count(), 2);
+    assert.equal(
+      await page.locator("#actions .batch-key").last().getAttribute("title"),
+      batch.items[1].key,
+    );
+    assert.equal(
+      await page
+        .locator("#history .history-item")
+        .first()
+        .locator(".failed")
+        .count(),
+      1,
+    );
+    assert.ok(
+      await page.evaluate(
+        () =>
+          !window.dispatchEvent(
+            new Event("beforeunload", { cancelable: true }),
+          ),
+      ),
+    );
     await page.click('[data-op="extensions"]');
     await page.click('[data-op="batch"]');
     assert.match(await page.textContent("#alert"), /Sonuç belirsiz/);
@@ -182,6 +215,10 @@ try {
       key: "k".repeat(95) + i,
     }));
     await page.fill("#json", JSON.stringify({ items: full }));
+    await page.click('[data-op="extensions"]');
+    await page.click('[data-op="batch"]');
+    assert.equal(await page.locator("#actions button").count(), 0);
+    assert.equal(await page.isVisible("#result"), false);
     await page.route(
       origin + "/v2/submissions/batch",
       (route) =>
@@ -207,6 +244,8 @@ try {
       ),
       "Batch overflow at " + width,
     );
+    await page.locator("#actions .batch-key").last().click();
+    assert.equal(JSON.parse(await page.inputValue("#json")).key, full[7].key);
     await page.click('[data-op="validate"]');
     await page.click("#run");
     await page.waitForSelector("#metrics .success");
@@ -321,9 +360,10 @@ try {
     );
     assert.match(
       await page.textContent("#alert"),
-      /Oturum sona erdi.*yeniden başlat/,
+      /Oturum sona erdi.*pnpm demo:ui.*pnpm demo:portal.*yeniden başlat/,
     );
     assert.doesNotMatch(await page.textContent("#alert"), /Sonuç belirsiz/);
+    assert.ok(await page.isDisabled("#run"));
     assert.deepEqual(errors, []);
     await page.close();
     console.log(

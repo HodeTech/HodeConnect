@@ -330,6 +330,23 @@ function validateProviders(a: App, unique: (value: string) => void) {
       throw new Error("Missing delivery test credential");
   }
 }
+function validateReadersAndLimits(a: App) {
+  if (
+    a.credentials.some((c) => !c.apiVersion) &&
+    (!a.limitPerMinute || !a.recipientLimitPerHour)
+  )
+    throw new Error("v1 needs explicit limits");
+  if (
+    a.credentials.some((k) => k.notifications) &&
+    !a.credentials.some(
+      (k) =>
+        k.apiVersion === 2 &&
+        !k.notifications &&
+        k.scopes.includes("events.read"),
+    )
+  )
+    throw new Error("Notification relay needs an independent product reader");
+}
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   if (apps.length !== 1 && apps.some((a) => a.environment === "production"))
@@ -344,21 +361,7 @@ export function registry(input: unknown): App[] {
     unique(scope(a));
     assertSettings(a);
     validateProviders(a, unique);
-    if (
-      a.credentials.some((c) => !c.apiVersion) &&
-      (!a.limitPerMinute || !a.recipientLimitPerHour)
-    )
-      throw new Error("v1 needs explicit limits");
-    if (
-      a.credentials.some((k) => k.notifications) &&
-      !a.credentials.some(
-        (k) =>
-          k.apiVersion === 2 &&
-          !k.notifications &&
-          k.scopes.includes("events.read"),
-      )
-    )
-      throw new Error("Notification relay needs an independent product reader");
+    validateReadersAndLimits(a);
     if (a.workload) unique(a.workload);
     if (a.nextWorkload) {
       if (a.route.type !== "ses-production" || !a.workload)

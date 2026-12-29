@@ -1,6 +1,7 @@
 """Offline checks for the pilot contract, fixtures and documentation links."""
 import json
 import re
+import subprocess
 import unicodedata
 from copy import deepcopy
 from datetime import datetime
@@ -72,6 +73,9 @@ SCHEMA_REF = "#/components/schemas/"
 def check_v2_example(schema, value):
     v2_validator({"components": v2["components"], "$ref": SCHEMA_REF + schema},
                  format_checker=FormatChecker()).validate(value)
+    if schema == "Batch":
+        for item in value["items"]:
+            check_v2_example("Submission", item["message"])
 
 for value in v2["components"]["schemas"]["Submission"]["examples"]:
     check_v2_example("Submission", value)
@@ -94,7 +98,12 @@ for path, endpoint in v2["paths"].items():
 webhook = v2["webhooks"]["deliveryEvent"]["post"]
 media = webhook["requestBody"]["content"][JSON_MEDIA]
 check_v2_example("Notification", media["example"])
-signature = webhook["x-hodeconnect-signature"]["vector"]["signature"]
+vector = json.loads((root / "contracts/notification-vector.json").read_text())
+settings = webhook["x-hodeconnect-signature"]
+if settings["vector"] != vector or json.loads(vector["rawBody"]) != media["example"]:
+    raise ValueError("Notification vector or webhook example differs")
+subprocess.run(["node", "checks/notification-vector.mjs"], cwd=root, check=True)
+signature = vector["signature"]
 if not re.fullmatch(webhook["parameters"][0]["schema"]["pattern"], signature):
     raise ValueError("Invalid notification signature example")
 
@@ -229,6 +238,8 @@ def staff_pattern(validator, pattern, value, schema):
 
 
 staff = json.loads((root / "contracts/staff.openapi.json").read_text())
+if v2["info"]["version"] != "2.1.0" or staff["info"]["version"] != "1.5.0":
+    raise ValueError("Unexpected M6 product or staff contract revision")
 validate(staff)
 command = staff["paths"]["/staff/v1/command"]["post"]
 if not any(x["name"] == "Origin" and x["required"] for x in command["parameters"]):

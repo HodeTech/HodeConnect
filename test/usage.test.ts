@@ -122,6 +122,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
         {
           apiVersion: 2,
           sha256: digest(trialToken),
+          batch: true,
           scopes: ["messages.write"],
           expiresAt: "2090-01-01T00:00:00Z",
         },
@@ -551,6 +552,12 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   assert.equal((await run({ ...q, delivery: "synthetic" })).total.failed, 2);
   assert.equal((await run({ ...q, delivery: "provider" })).total.admitted, 0);
   const before = await run({ action: "controls" });
+  assert.equal(
+    before.keys.find(
+      (k: { id: string }) => k.id === credentialId(app.credentials[0]!.sha256),
+    ).batch,
+    true,
+  );
   const productReader = credentialId(
     app.credentials.find(
       (k) => k.scopes.includes("events.read") && !k.notifications,
@@ -578,6 +585,12 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     reason: "TEST-90",
     revision: before.revision,
   });
+  assert.equal(
+    live.keys.find((k: { id: string }) => k.id === productReader).revoked,
+    true,
+  );
+  await assert.rejects(write.events(feed, undefined, 1), { status: 401 });
+  await write.events({ app, key: app.credentials[3]! }, undefined, 1);
   assert.equal(
     live.keys.find((k: { id: string }) => k.id === relay).revoked,
     false,

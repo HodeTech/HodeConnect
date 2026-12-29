@@ -22,6 +22,9 @@ export type Transition = {
   parent: string | null;
   due?: number;
 };
+function itemReason(code?: string) {
+  return code === "throttled" ? "throttled" : "quota";
+}
 export function service(app: App) {
   return digest(scope(app)).slice(0, 16);
 }
@@ -481,12 +484,7 @@ export class Observability {
         this.record(() =>
           this.batchItems.inc({
             status: String(status),
-            reason:
-              status === 429
-                ? code === "throttled"
-                  ? "throttled"
-                  : "quota"
-                : "normal",
+            reason: status === 429 ? itemReason(code) : "normal",
           }),
         ),
       finish: (

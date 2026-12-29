@@ -1,0 +1,16 @@
+# Optional external observer, enabled only for enrolled notification workers.
+# Keep an independent inventory. The worker must not report its own presence.
+groups:
+  - name: hodeconnect.notifications
+    rules:
+      - alert: HodeConnectNotificationWorker
+        expr: |
+          absent(hc_notify_expected)
+          or (hc_notify_expected == 1 unless on (relay)
+            ((time() - hc_notify_heartbeat_seconds <= 90)
+              and (hc_notify_heartbeat_seconds <= time() + 5)
+              and (hc_notify_fault == 0)
+              and (hc_notify_lag_seconds < 86400)
+              and (hc_notify_expiry_seconds - time() >= 7200)))
+        labels: {owner: platform, severity: critical}
+        annotations: {summary: "Check relay health, lag, credentials and independent product polling."}

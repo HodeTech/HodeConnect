@@ -1,4 +1,5 @@
-import { batchItems } from "/scripts/integration/results.js";
+import { batchItems } from "./scripts/integration/results.js";
+import { maxItems } from "./src/shared/batch.js";
 import {
   prepare,
   plan,
@@ -92,23 +93,24 @@ export function setupForms(el, json, reset) {
   }
   function apply(submitting, pin) {
     const program = plan(el("afterScript").value, variables);
-    const keys = (text) => {
+    const keys = (text, bodyError = false) => {
       try {
         return (
           "batch:" + JSON.stringify(batchItems(text).map((item) => item.key))
         );
       } catch {
-        throw new Error(
-          "1–8 öğe ekleyin. Her öğede yalnızca benzersiz bir anahtar (16–96 karakter) ve message gövdesi olmalı.",
+        throw Object.assign(
+          new Error(
+            "1–" +
+              maxItems +
+              " öğe ekleyin. Her öğede yalnızca benzersiz bir anahtar (16–96 karakter) ve message gövdesi olmalı.",
+          ),
+          { bodyError },
         );
       }
     };
-    const key =
-      active === "batch"
-        ? keys(el("json").value)
-        : submitting
-          ? el("intent").value
-          : null;
+    let key = submitting ? el("intent").value : null;
+    if (active === "batch") key = keys(el("json").value, true);
     const { snapshot, commit } = cache.prepare(
       key,
       el("before").value,

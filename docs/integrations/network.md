@@ -42,7 +42,8 @@
 | Tünel içi | Ürün `10.238.20.2/32` → API `10.238.20.1/32` | Yalnız TCP 443 ve bu bağlantının yanıtları. Diğer özel ağlara geçiş yok |
 | Makine içi | HodeConnect HAProxy → kendi `127.0.0.1:3100` dinleyicisi | TCP geçişi. TLS, API sürecinde sonlanır. Ürün istemcisi doğrudan 3100’e bağlanmaz |
 | Ürün yardımcı hizmetleri | Ürün işçisi → kendi onaylı DNS, zaman ve kimlik teslim hizmetleri | Yerel altyapı politikasındaki hedeflerle sınırla. Bunlar HodeConnect personel ve yönetim yollarını gerektirmez |
-| İsteğe bağlı bildirim | Ayrı işçi → onaylı ürün dinleyicisi | [mTLS, özel IP ve imza](notifications.md). Ürün isteği hedef belirlemez |
+| Bildirim kaynağı | Ayrı işçi → atanmış özel API | Onaylı ürün eşi üzerinden TLS 1.3 ve ayrı `events.read` anahtarıyla `GET /v2/events` ve `GET /v2/extensions`. Ürün okuyucusu ayrı çalışır. |
+| İsteğe bağlı bildirim | Ayrı işçi → onaylı ürün dinleyicisi | Yalnız `HEAD` ve `POST /hodeconnect/events`. [mTLS, özel IP ve imza](notifications.md). Ürün isteği hedef belirlemez |
 | Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v2/events` ile çekilir. Çekme için üründe dinleyici gerekmez. İsteğe bağlı bildirim yalnız özel IPv4 ve `.internal` hedefi kullanır. Genel giriş açmayın |
 
 **Kurulum sırası**

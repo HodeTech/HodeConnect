@@ -130,13 +130,16 @@ function language(x: string | undefined) {
     return undefined;
   }
 }
+function selectionSize(s: Selection) {
+  if (s.mode === "template") return 8;
+  return s.resolvedLocale === undefined ? 3 : 4;
+}
 export function selected(s: Selection, expected: Expected) {
   if (
     !s ||
     typeof s !== "object" ||
     !expected ||
-    Object.keys(s).length !==
-      (s.mode === "template" ? 8 : s.resolvedLocale === undefined ? 3 : 4) ||
+    Object.keys(s).length !== selectionSize(s) ||
     !slug(s.senderProfile) ||
     !positive(s.policyRevision) ||
     (expected.sender?.profile && s.senderProfile !== expected.sender.profile)
@@ -261,7 +264,7 @@ export function validBatch(
   const receipts = new Set<string>();
   const messages = new Set<string>();
   return results.every((r, i) => {
-    if (!r || r.index !== i) return false;
+    if (r?.index !== i) return false;
     if (r.status === 202) {
       if (
         Object.keys(r).length !== 3 ||
@@ -282,7 +285,10 @@ export function validBatch(
       ) &&
       typeof r.status === "number" &&
       !!itemCodes[r.status]?.includes(r.code) &&
-      (r.field === undefined || safeField(r.field)) &&
+      (r.field === undefined ||
+        (safeField(r.field) &&
+          r.field.startsWith("/") &&
+          !/^\/items(?:\/|$)/.test(r.field))) &&
       (r.status === 429 ? positive(r.retryAfter!) : r.retryAfter === undefined)
     );
   });

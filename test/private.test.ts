@@ -409,6 +409,13 @@ test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted v
   });
   const address = listener.address();
   assert(address && typeof address !== "string");
+  let tlsState = {};
+  listener.on("secureConnection", (socket) => {
+    tlsState = {
+      authorized: socket.authorized,
+      reused: socket.isSessionReused(),
+    };
+  });
   const request = (a: App, proof: boolean, oldTls = false) =>
     new Promise<number | undefined>((resolve, reject) => {
       get(
@@ -438,11 +445,23 @@ test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted v
     expires: client.validTo,
     duration: Date.parse(client.validTo) - Date.parse(client.validFrom),
   };
+  for (const name of ["client.pem", "cert.pem", "ca.pem"]) {
+    const cert = new X509Certificate(file(name));
+    const now = Date.now();
+    assert.ok(
+      Date.parse(cert.validFrom) <= now && now < Date.parse(cert.validTo),
+      JSON.stringify({ name, from: cert.validFrom, to: cert.validTo, now }),
+    );
+  }
   assert.ok(validity.duration <= 86400000, JSON.stringify(validity));
   assert.equal(
     await request(other, true),
     403,
-    JSON.stringify({ ...validity, checkedAt: new Date().toISOString() }),
+    JSON.stringify({
+      ...validity,
+      ...tlsState,
+      checkedAt: new Date().toISOString(),
+    }),
   );
   assert.equal(await request(app, true), 200);
   const budget = new Traffic(1, 2, 1);
@@ -1290,7 +1309,12 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   // M6-04 reserves capacity for an independent relay without displacing
   // any of the five product rights, including the product's pull reader.
   const { batchEnabled } = await import("../src/api/batch.js");
-  const exercise = (relay: boolean, reader: boolean, secondRelay = false) => {
+  const exercise = (
+    relay: boolean,
+    reader: boolean,
+    secondRelay = false,
+    previous = false,
+  ) => {
     const keys = (
       [
         "messages.write",
@@ -1309,7 +1333,7 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
       ...(secondRelay && i === 3 ? { notifications: digest("second") } : {}),
       ...(relay && i === 5 ? { notifications: digest("target") } : {}),
     }));
-    const full = { ...app, credentials: keys };
+    const full = { ...app, credentials: previous ? [...keys, prior] : keys };
     const previousPin = policy.registry;
     policy.registry = fingerprint(full);
     const pairs = keys.map((k) => ({
@@ -1317,9 +1341,12 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
       certificate: peer,
     }));
     try {
+      const group = { ...pairs[0]!, extra: pairs.slice(1) };
       installBinding(
         full,
-        proof(1, { ...pairs[0]!, extra: pairs.slice(1) }),
+        previous
+          ? proof(2, earlier, { ...group, until: overlap.until })
+          : proof(1, group),
         publicKey(root),
         publicKey(issuer),
         1,
@@ -1333,6 +1360,12 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
       policy.registry = previousPin;
     }
   };
+  exercise(true, true, false, true);
+  assert.throws(() => exercise(false, true, false, true), /five product slots/);
+  assert.throws(
+    () => exercise(true, false, false, true),
+    /independent product reader/,
+  );
   exercise(true, true, true);
   exercise(true, true);
   assert.throws(() => exercise(false, true), /five product slots/);
@@ -2427,7 +2460,7 @@ test("M6-03 | rejected extras never spend the other traffic bucket", () => {
     const release = sources.acquire("shared", 0),
       done = keys.acquire("writer", 0);
     (keyFull ? keys : sources).acquire(keyFull ? "writer" : "shared", 0)();
-    assert.throws(() => sources.charge("shared", 2, keys, "writer"), {
+    assert.throws(() => sources.charge("shared", 2, keys, "writer", 0), {
       status: 429,
     });
     release();
@@ -2436,6 +2469,15 @@ test("M6-03 | rejected extras never spend the other traffic bucket", () => {
       key = keyFull ? "other" : "writer";
     sources.acquire(source, 0);
     keys.acquire(key, 0);
-    sources.charge(source, 2, keys, key);
+    sources.charge(source, 2, keys, key, 0);
+    for (const [b, id] of [
+      [sources, source],
+      [keys, key],
+    ] as const) {
+      assert.throws(() => b.acquire(id, 999), { status: 429 });
+    }
+    sources.charge(source, 2, keys, key, 1000);
+    sources.acquire(source, 1000)();
+    keys.acquire(key, 1000)();
   }
 });

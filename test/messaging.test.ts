@@ -16,6 +16,8 @@ import { control as operate } from "../src/access/control.js";
 import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
 import { usage, applyRules } from "../src/staff/usage.js";
+import { Traffic } from "../src/api/traffic.js";
+import { batchEnabled } from "../src/api/batch.js";
 import { server } from "../src/api/http.js";
 import { server as historicalServer } from "./retired/http.js";
 const pool = new Pool({ connectionString: process.env.HC_DB! });
@@ -100,6 +102,7 @@ async function setup(
     expected = scope(app),
   ) =>
     fetch(url + path, {
+      signal: AbortSignal.timeout(20000),
       headers: {
         "X-HodeConnect-Expected-Scope": expected,
         Authorization: "Bearer " + auth,
@@ -1937,6 +1940,126 @@ test(
 );
 
 const batchPath = "/v2/submissions/batch";
+test("M6-03 | HTTP admission charges before the first item and stops on a disconnected caller", async (t) => {
+  const a = await setup(t);
+  a.app.credentials[0]!.batch = true;
+  const limited = server(
+    [a.app],
+    a.store,
+    undefined,
+    undefined,
+    new Traffic(1, 10, 2),
+    new Traffic(1, 3, 2),
+  );
+  limited.listen(0, "127.0.0.1");
+  await once(limited, "listening");
+  t.after(() => {
+    limited.closeAllConnections();
+    limited.close();
+  });
+  const addr = limited.address();
+  assert.ok(addr && typeof addr !== "string");
+  const items = Array.from({ length: 4 }, () => ({
+    key: randomToken(),
+    message: msg,
+  }));
+  const call = () =>
+    fetch("http://127.0.0.1:" + addr.port + batchPath, {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Authorization: "Bearer " + a.token,
+        "X-HodeConnect-Expected-Scope": scope(a.app),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ items }),
+    });
+  const submit = a.store.submitV2.bind(a.store);
+  const closed = Promise.withResolvers<void>();
+  const gate = t.mock.method(
+    a.store,
+    "submitV2",
+    async (...args: Parameters<Store["submitV2"]>) => {
+      const receipt = await submit(...args);
+      limited.closeAllConnections();
+      await closed.promise;
+      return receipt;
+    },
+  );
+  const rejected = await call();
+  assert.equal(rejected.status, 429);
+  assert.equal(rejected.headers.get("retry-after"), "1");
+  assert.equal(gate.mock.callCount(), 0);
+  limited.once("request", (_req, res) =>
+    res.once("close", () => closed.resolve()),
+  );
+  items.splice(2);
+  await assert.rejects(call(), TypeError);
+  await closed.promise;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(gate.mock.callCount(), 1);
+  for (const [i, { key }] of items.entries()) {
+    assert.equal(
+      (await a.call("/v2/submissions/lookup", { key })).status,
+      i === 0 ? 200 : 404,
+    );
+  }
+});
+test("M6-03 | only development can advertise batch without a signed active binding", async (t) => {
+  const { app } = await setup(t);
+  const key = { ...app.credentials[0]!, batch: true as const };
+  for (const environment of ["development", "staging", "production"] as const) {
+    assert.equal(
+      batchEnabled({ app: { ...app, environment }, key }),
+      environment === "development",
+    );
+  }
+});
+test("M6-03 | exact UTF-8 transport bounds and envelope errors precede all item writes", async (t) => {
+  const a = await setup(t);
+  a.app.credentials[0]!.batch = true;
+  const post = async (body: string, headers: Record<string, string> = {}) =>
+    fetch(a.url + batchPath, {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Authorization: "Bearer " + a.token,
+        "X-HodeConnect-Expected-Scope": scope(a.app),
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body,
+    });
+  const item = {
+    key: randomToken(),
+    message: { ...msg, content: { subject: "Türkçe", text: "✅" } },
+  };
+  const raw = JSON.stringify({ items: [item] });
+  const full = raw + " ".repeat(32768 - Buffer.byteLength(raw));
+  assert.equal((await post(full + " ")).status, 413);
+  assert.equal((await post(raw, { "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await post(raw, { "Content-Encoding": "gzip" })).status, 415);
+  for (const body of [
+    "{",
+    JSON.stringify({ items: [item], other: 1 }),
+    JSON.stringify({ items: [{ ...item, other: 1 }] }),
+    "[".repeat(16) + "]".repeat(16),
+  ]) {
+    assert.equal((await post(body)).status, 400);
+  }
+  assert.equal(
+    (await a.call("/v2/submissions/lookup", { key: item.key })).status,
+    404,
+  );
+  const result = await post(full);
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).results[0].status, 202);
+  const invalid = await post(
+    JSON.stringify({ items: [{ key: randomToken(), message: null }] }),
+  );
+  assert.equal(invalid.status, 200);
+  assert.equal((await invalid.json()).results[0].status, 422);
+});
 test("M6-03 | independent receipts share the single-intent lock, quota and cancel barrier", async (t) => {
   const a = await setup(t),
     b = await setup(t, "other");
@@ -2193,6 +2316,53 @@ test("M6-06 | two domains reconcile cancellation before admission and during a s
   }
 });
 
+async function overlap<T>(
+  t: TestContext,
+  a: Awaited<ReturnType<typeof setup>>,
+  items: { key: string; message: unknown }[],
+  compete: (running: () => void) => Promise<T>,
+) {
+  const ready = Promise.withResolvers<void>(),
+    resume = Promise.withResolvers<void>();
+  const submit = a.store.submitV2.bind(a.store);
+  const gate = t.mock.method(
+    a.store,
+    "submitV2",
+    async (...args: Parameters<Store["submitV2"]>) => {
+      const receipt = await submit(...args);
+      if (args[2] === items[0]!.key) {
+        ready.resolve();
+        await resume.promise;
+      }
+      return receipt;
+    },
+  );
+  let settled = false;
+  const batch = a.call(batchPath, { items }).finally(() => {
+    settled = true;
+  });
+  let result: T;
+  try {
+    await Promise.race([
+      ready.promise,
+      batch.then(() => assert.fail("no committed prefix")),
+    ]);
+    result = await compete(() =>
+      assert.equal(settled, false, "batch must remain in progress"),
+    );
+  } finally {
+    gate.mock.restore();
+    resume.resolve();
+  }
+  return [await batch, result] as const;
+}
+function admittedEight(results: { status: number; index: number }[]) {
+  assert.equal(results.length, 8);
+  for (const [i, r] of results.entries()) {
+    assert.equal(r.index, i);
+    assert.equal(r.status, 202);
+  }
+}
 test("M6-03 | bounded independent admissions preserve single request progress", async (t) => {
   const a = await setup(t);
   a.app.credentials[0]!.batch = true;
@@ -2221,6 +2391,15 @@ test("M6-03 | bounded independent admissions preserve single request progress", 
       })),
     };
     sample.bytes = Buffer.byteLength(JSON.stringify(payload));
+    assert.ok(sample.bytes >= 31000 && sample.bytes <= 32768);
+    if (i === 0) {
+      const [control] = await overlap(t, a, payload.items, async (running) => {
+        await single();
+        running();
+      });
+      admittedEight((await control.json()).results);
+      for (const item of payload.items) item.key = randomToken();
+    }
     const start = performance.now();
     const [res, elapsed] = await Promise.all([
       a.call(batchPath, payload),
@@ -2229,11 +2408,7 @@ test("M6-03 | bounded independent admissions preserve single request progress", 
     sample.batch.push(Math.round(performance.now() - start));
     sample.concurrent.push(elapsed);
     assert.equal(res.status, 200);
-    assert.ok(
-      (await res.json()).results.every(
-        (x: { status: number }) => x.status === 202,
-      ),
-    );
+    admittedEight((await res.json()).results);
     peak = Math.max(peak, process.memoryUsage().rss);
   }
   console.log(
@@ -2363,24 +2538,25 @@ test("M6-03 | maximum fanout does not lock out a competing single admission and 
   const bytes = Buffer.byteLength(JSON.stringify({ items }));
   const start = performance.now(),
     rss = process.memoryUsage().rss;
-  let settled = false;
-  const batch = a.call(batchPath, { items }).finally(() => {
-    settled = true;
-  });
-  const single = await (await a.call(path, msg, randomToken())).json();
-  assert.equal(
-    settled,
-    false,
-    "single admission should finish before maximum fanout",
+  const [res, { admitted, claimed }] = await overlap(
+    t,
+    a,
+    items,
+    async (running) => {
+      const response = await a.call(path, msg, randomToken());
+      running();
+      assert.equal(response.status, 202);
+      const single = await response.json();
+      const admitted = performance.now();
+      const id = single.recipients[0].messageId;
+      assert.ok(await dispatch(a.store, a.app, new Sink(), undefined, id));
+      running();
+      return { admitted, claimed: performance.now() };
+    },
   );
-  const admitted = performance.now();
-  const id = single.recipients[0].messageId;
-  assert.ok(await dispatch(a.store, a.app, new Sink(), undefined, id));
-  const claimed = performance.now();
-  const res = await batch;
   assert.equal(res.status, 200);
   const { results } = await res.json();
-  assert.equal(results.length, 8);
+  admittedEight(results);
   for (const r of results) assert.equal(r.receipt.recipients.length, 128);
   console.log(
     "M6 fanout",
@@ -2466,6 +2642,22 @@ test("M6-03 | authority failures stop the list, message policy is local to an it
   );
   const response = await a.call(batchPath, { items });
   assert.equal(response.status, 200);
+  mock.mock.mockImplementation(async () => {
+    throw new Problem(413, "oversized", "/template/variables/private");
+  });
+  const oversized = await a.call(batchPath, {
+    items: [{ key: randomToken(), message: msg }],
+  });
+  assert.deepEqual(await oversized.json(), {
+    results: [
+      {
+        index: 0,
+        status: 413,
+        code: "oversized",
+        field: "/template/variables",
+      },
+    ],
+  });
   assert.deepEqual(
     (await response.json()).results.map(
       (item: { status: number }) => item.status,

@@ -765,9 +765,26 @@ test("M4e-15 | the first upload and validation failure increment existing series
   }
 });
 
-test("M6-03 | first batch rejections are measurable and retain the refusal reason", async () => {
+test("M6-03 | first batch rejections are measurable and retain the refusal reason", async (t) => {
   const obs = new Observability("api", undefined, false);
+  t.after(() => obs.close());
   const normal = obs.request("POST", "/v2/submissions/batch", "batch");
+  for (const status of [403, 409, 413, 422]) {
+    const count = async () =>
+      (await obs.registry.metrics())
+        .split("\n")
+        .find(
+          (line) =>
+            line.startsWith("hodeconnect_batch_items_total{") &&
+            line.includes('status="' + status + '"') &&
+            line.includes('reason="normal"'),
+        )
+        ?.split(" ")
+        .at(-1);
+    assert.equal(await count(), "0");
+    normal.item(status);
+    assert.equal(await count(), "1");
+  }
   normal.item(202);
   normal.finish(200);
   obs.request("GET", "/v2/extensions", "extensions").finish(200);

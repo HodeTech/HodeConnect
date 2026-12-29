@@ -214,7 +214,9 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
                   resolve(value);
                 }
               } catch {
-                reject(new MailError(status, undefined, wait));
+                if (status >= 400)
+                  reject(new MailError(status, undefined, wait));
+                else fail();
               }
             });
           },
@@ -405,13 +407,15 @@ function v2Client(
         }>(
           "extensions",
           (x) =>
-            x.scope === scope &&
+            x?.scope === scope &&
             Object.keys(x).length === 3 &&
             (x.notifications === null ||
               (typeof x.notifications === "string" &&
                 /^[a-f0-9]{64}$/.test(x.notifications))) &&
             (x.batch === null ||
-              (Object.keys(x.batch).length === 2 &&
+              (typeof x.batch === "object" &&
+                !Array.isArray(x.batch) &&
+                Object.keys(x.batch).length === 2 &&
                 x.batch.maxItems === maxItems &&
                 x.batch.maxBytes === maxBytes)),
           "GET",

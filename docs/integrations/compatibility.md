@@ -12,7 +12,7 @@ OpenAPI 2.1.0 aynı REST v2 altında iki yeni işlem ve isteğe bağlı bir [ür
 | --- | --- | --- |
 | Mevcut tekil akış | Aynı gönderim, iptal, durum ve olay örneklerini yeni sözleşmeyle çalıştırın | Yeni uç noktaları çağırmadan da önceki makbuz ve olay biçimleriyle çalışır |
 | [Bağımsız öğeler](batch.md) | Kapatılmış izin, geçerli ve geçersiz iki öğe, eksik yanıt ve tekrar deneyin | Yetki yoksa çağrı yapılmaz. Bilinmeyen sonuç özgün anahtarla sorgulanır. Kabul edilen öğe ikinci kez gönderilmez |
-| [İmzalı bildirimler](notifications.md) | İmza değişimi, eksik onay, yavaş hedef, aynı olay ve yeni nesille tekrar deneyin | Ürün kendi konumuyla okumayı sürdürebilir. Eski nesil reddedilir. Tamamlanmış işlem tekrarlanmaz |
+| [İmzalı bildirimler](notifications.md) | Hedefte [HEAD sertifika doğrulaması](notifications.md) için doğru, eksik ve yanlış parmak izini sınayın. İmza değişimi, eksik onay, yavaş hedef, aynı olay ve yeni nesille tekrar deneyin | Ürün kendi konumuyla okumayı sürdürebilir. Eski nesil reddedilir. Tamamlanmış işlem tekrarlanmaz |
 
 ## 1. İki tarafın sürümünü sabitleyin
 

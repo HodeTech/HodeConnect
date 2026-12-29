@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { bindingDigest, cursor, page, type Plan } from "./protocol.js";
 
 export type Transport = {
+  resetReason?: () => void;
   read: (after: string | undefined) => Promise<unknown>;
   approval: () => Promise<unknown>;
   post: (
@@ -69,19 +70,22 @@ export type Result = {
     | "contended"
     | NonNullable<State["hold"]>;
   delay: number;
+  reason?: string;
 };
 export class Relay {
   private readonly db: DatabaseSync;
   private failures = 0;
   lastReadAt: number | null = null;
+  oldestReadAt: number | null = null;
   constructor(
     file: string,
     private readonly plan: Plan,
     private readonly transport: Transport | undefined,
     private readonly clock = Date.now,
     init = false,
+    readOnly = false,
   ) {
-    this.db = new DatabaseSync(file);
+    this.db = new DatabaseSync(file, { readOnly });
     try {
       this.db.exec("PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;");
       if (init) {
@@ -154,14 +158,15 @@ export class Relay {
       : undefined;
   }
   async tick(signal?: AbortSignal): Promise<Result> {
+    this.transport?.resetReason?.();
     const { s, raw } = this.current();
     if (s.hold) return { status: s.hold, delay: 0 };
     const wait = s.next - this.clock();
-    if (wait > 30000) return this.stop(raw, s, "disabled");
+    if (wait > 60000) return this.stop(raw, s, "disabled");
     if (wait > 0) return { status: "waiting", delay: wait };
     if (s.attempts > retry.length) return this.stop(raw, s, "exhausted");
     if (Date.parse(this.plan.validUntil) <= this.clock())
-      return this.stop(raw, s, "disabled");
+      return { ...this.stop(raw, s, "disabled"), reason: "plan_expired" };
     if (signal?.aborted) return { status: "idle", delay: 0 };
     const io = this.transport;
     if (!io) throw new Error("Transport required");
@@ -169,27 +174,44 @@ export class Relay {
     try {
       response = page.parse(await io.read(s.after));
       this.lastReadAt = this.clock();
+      this.oldestReadAt = response.items[0]
+        ? Date.parse(response.items[0].recordedAt)
+        : null;
       if (signal?.aborted) return { status: "idle", delay: 0 };
       authorized = await approved(this.plan, io);
       this.failures = 0;
     } catch (error) {
-      if (error instanceof Gap) return this.stop(raw, s, "gap");
-      if (error instanceof Denied || error instanceof z.ZodError)
-        return this.stop(raw, s, "disabled");
-      const base = 1000 * 2 ** Math.min(5, this.failures++);
-      const delay = Math.min(
-        60000,
-        Math.max(
-          Math.ceil(base * (1 + Math.random() / 2)),
-          error instanceof Temporary ? error.retryAfter : 0,
-        ),
-      );
-      return { status: "source_error", delay };
+      return this.sourceFailure(error, s, raw);
     }
     // Keep local checkpoint failures fatal, even after an acknowledged POST.
     if (signal?.aborted) return { status: "idle", delay: 0 };
-    if (!authorized || Date.parse(this.plan.validUntil) <= this.clock())
+    if (!authorized)
+      return { ...this.stop(raw, s, "disabled"), reason: "approval_mismatch" };
+    if (Date.parse(this.plan.validUntil) <= this.clock())
       return this.stop(raw, s, "disabled");
+    return this.advance(s, raw, response, io);
+  }
+  private sourceFailure(error: unknown, s: State, raw: string): Result {
+    if (error instanceof Gap) return this.stop(raw, s, "gap");
+    if (error instanceof z.ZodError)
+      return { ...this.stop(raw, s, "disabled"), reason: "source_schema" };
+    if (error instanceof Denied) return this.stop(raw, s, "disabled");
+    const base = 1000 * 2 ** Math.min(5, this.failures++);
+    const delay = Math.min(
+      60000,
+      Math.max(
+        base + randomInt(base / 2 + 1),
+        error instanceof Temporary ? error.retryAfter : 0,
+      ),
+    );
+    return { status: "source_error", delay };
+  }
+  private advance(
+    s: State,
+    raw: string,
+    response: z.output<typeof page>,
+    io: Transport,
+  ): Result | Promise<Result> {
     const { items, nextCursor } = response;
     const item = items[0];
     if (!item) {
@@ -216,9 +238,9 @@ export class Relay {
     s: State,
     status: NonNullable<State["hold"]>,
   ): Result {
-    return this.save(raw, { ...s, hold: status })
-      ? { status, delay: 0 }
-      : { status: "contended", delay: 2000 };
+    if (!this.save(raw, { ...s, hold: status }))
+      throw new Error("Hold checkpoint conflict");
+    return { status, delay: 0 };
   }
   private async deliver(
     s: State,

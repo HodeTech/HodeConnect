@@ -2,7 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { keyId } from "./dist/src/notifications/protocol.js";
 import { Denied, Relay } from "./dist/src/notifications/relay.js";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createHash,
   generateKeyPairSync,
@@ -10,7 +11,16 @@ import {
   randomUUID,
 } from "node:crypto";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, lstatSync, readdirSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  lstatSync,
+  readdirSync,
+} from "node:fs";
 import { get } from "node:https";
 import { once } from "node:events";
 import { panel } from "./dist/src/staff/http.js";
@@ -45,6 +55,9 @@ for (const file of [
   "db/staff/003.sql",
   "db/staff/004.sql",
   "contracts/staff.openapi.json",
+  "contracts/notification-vector.json",
+  "dist/src/api/batch.js",
+  "dist/src/notifications/main.js",
   "dist/src/staff/main.js",
 ])
   assert.ok(readFileSync(file).length);
@@ -57,49 +70,57 @@ for (const [path, expected] of Object.entries(hashes))
     path,
   );
 // Ephemeral private tmpfs, disconnected network, disposable identities.
-const dir = mkdtempSync("/tmp/notifications-");
-const store = mkdtempSync("/tmp/state-");
-const write = (name, value) =>
-  writeFileSync(dir + "/" + name, value, { mode: 0o600 });
-const signer = generateKeyPairSync("ed25519");
-const endpoint = {
-  name: "fixture.internal",
-  address: "127.0.0.1",
-  serverKeys: ["a".repeat(64)],
-};
-const plan = {
-  scope: "lab/mail/relay/development",
-  subscription: "delivery",
-  generation: randomUUID(),
-  api: { ...endpoint, port: 9443 },
-  target: { ...endpoint, port: 9444 },
-  validUntil: "2080-01-01T00:00:00Z",
-  signers: [keyId(signer.publicKey)],
-};
-write("plan.json", JSON.stringify(plan));
-write("token", randomBytes(32).toString("base64url"));
-write("signer.pem", signer.privateKey.export({ type: "pkcs8", format: "pem" }));
-for (const prefix of ["source-", "destination-"]) {
-  write(prefix + "cert.pem", cert);
-  write(prefix + "ca.pem", cert);
-  write(prefix + "key.pem", key);
-}
-const worker = (mode) =>
-  execFileSync(
-    process.execPath,
-    ["dist/src/notifications/main.js", mode, dir, store],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+const dir = mkdtempSync(join(tmpdir(), "notifications-"));
+try {
+  const store = join(dir, "state");
+  mkdirSync(store, { mode: 0o700 });
+  const write = (name, value) =>
+    writeFileSync(dir + "/" + name, value, { mode: 0o600 });
+  const signer = generateKeyPairSync("ed25519");
+  const endpoint = {
+    name: "fixture.internal",
+    address: "127.0.0.1",
+    serverKeys: ["a".repeat(64)],
+  };
+  const plan = {
+    scope: "lab/mail/relay/development",
+    subscription: "delivery",
+    generation: randomUUID(),
+    api: { ...endpoint, port: 9443 },
+    target: { ...endpoint, port: 9444 },
+    validUntil: "2080-01-01T00:00:00Z",
+    signers: [keyId(signer.publicKey)],
+  };
+  write("plan.json", JSON.stringify(plan));
+  write("token", randomBytes(32).toString("base64url"));
+  write(
+    "signer.pem",
+    signer.privateKey.export({ type: "pkcs8", format: "pem" }),
   );
-worker("init");
-const relay = new Relay(store + "/progress.db", plan, {
-  read: async () => {
-    throw new Denied();
-  },
-});
-assert.equal((await relay.tick()).status, "disabled");
-relay.close();
-assert.throws(() => worker("run"), { status: 2 });
-assert.equal(JSON.parse(worker("status")).hold, "disabled");
+  for (const prefix of ["source-", "destination-"]) {
+    write(prefix + "cert.pem", cert);
+    write(prefix + "ca.pem", cert);
+    write(prefix + "key.pem", key);
+  }
+  const worker = (mode) =>
+    execFileSync(
+      process.execPath,
+      ["dist/src/notifications/main.js", mode, dir, store],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  worker("init");
+  const relay = new Relay(store + "/progress.db", plan, {
+    read: async () => {
+      throw new Denied();
+    },
+  });
+  assert.equal((await relay.tick()).status, "disabled");
+  relay.close();
+  assert.throws(() => worker("run"), { status: 2 });
+  assert.equal(JSON.parse(worker("status")).hold, "disabled");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
 const pages = assets();
 const server = panel({ cert, key }, "https://localhost", null, null, pages);
 server.listen(0, "127.0.0.1");

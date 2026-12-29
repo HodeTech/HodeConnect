@@ -614,3 +614,5 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 29 Aralık 2026 · Codex · [PR #9 yerel incelemesi](phases/06-service-mail/implementation.md#pr-9) · M6-03, M6-04 ve M6-06 · T107–109. Kaynak ve anahtar hızı, ara yetki kaybı, imzalı keşif, kısmi yanıt, imleç değişimi, işçi iptali ve yerel kurtarma sınanır. M2-05 ve M6-04 için platform sorumlusu geçmiş mTLS durum farkını hedef ortamda tekrar kontrol eder. M6-08 · T110 [kapsam kararı](phases/06-service-mail/README.md) ile planlı kalır. Aynı aday ve ortam için ürün CI’ları ve saha onayı beklenir.
 
 29 Aralık 2026 · Codex · M6-04 · T108. [Denetim, etkinleştirme ve iptal](phases/06-service-mail/implementation.md#t108--yerel-keşif-ve-iptal) yerel HTTPS ve ayrı sertifikalarla geçti. Üretim onayı verilmedi.
+
+29 Aralık 2026 · Codex · M6-03, M6-04, M6-06 · T107–109. [PR #9 ikinci incelemesi](phases/06-service-mail/implementation.md#pr-9-ikinci-inceleme) ve [hedef ön kontrolü](../integrations/notifications.md) için yerel kanıt eklendi. İki tüketici aynı aday revizyon ve ortamda doğrulanmalı. Saha yayını ve bağımsız onay açık kalır.

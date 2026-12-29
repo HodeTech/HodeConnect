@@ -6,6 +6,9 @@
 
 Local synthetic qualification only. No production or provider approval.
 
+- M6-03 · Refresh both traffic windows, align batch schemas and expose original-key lookup after an incomplete response. Retest consumer pins against the revised 2.1.0 candidate.
+- M6-04 · Require a [HEAD response](docs/integrations/notifications.md) confirming the destination accepted the client certificate. Package the signature vector. Stop on a failed hold checkpoint and distinguish oversized source responses from TLS failures. Add [external monitoring rules](observability/prometheus/notifications.rules.yml).
+
 - M6-03 · Coordinate batch traffic limits and access checks. Preserve unresolved submissions in the console and clarify item and request metrics.
 - M6-04 · Bind checkpoints to endpoints, check target TLS before startup and distinguish worker identities. Use the [runbook](docs/runbooks/notifications.md) to reconcile older trial checkpoints before switching generations.
 - M6-04 · Verify signed discovery, relay delivery and revocation together against an isolated PostgreSQL and mTLS fixture.

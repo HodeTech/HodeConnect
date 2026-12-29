@@ -26,9 +26,10 @@ export function batchEnabled(caller: Caller) {
     key.batch === true &&
     key.scopes.includes("messages.write") &&
     app.deliveryTest?.credential !== key.sha256 &&
-    (!signed ||
-      (signed.policy.mode === "active" &&
-        !!specFor(app)?.keys.includes("messages.write"))) &&
+    (signed
+      ? signed.policy.mode === "active" &&
+        !!specFor(app)?.keys.includes("messages.write")
+      : app.environment === "development") &&
     access(caller).senders.length > 0
   );
 }
@@ -74,7 +75,7 @@ export async function batch(
         index,
         status,
         code,
-        field: publicField(field),
+        field: field?.startsWith("/") ? publicField(field) : undefined,
         retryAfter: retryAfter ?? (status === 429 ? 1 : undefined),
       });
     }

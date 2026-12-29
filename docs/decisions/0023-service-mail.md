@@ -15,7 +15,8 @@ flowchart LR
   Queue --> Events[Olay akışı]
   Events -->|Ürünün imleci| Pull[Ürün okuyucusu]
   Events -->|Ayrı imleç| Relay[Yalıtılmış bildirim işçisi]
-  Relay -->|İmzalı olay kimliği| Pull
+  Relay -->|İmzalı POST /hodeconnect/events| Receiver[Onaylı ürün dinleyicisi]
+  Receiver -->|Kalıcı kayıt sonrası uyandırma| Pull
 ~~~
 
 ## Kabul

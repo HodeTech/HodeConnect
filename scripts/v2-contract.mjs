@@ -531,7 +531,16 @@ add(
 );
 data.components.schemas.Batch = object({
   items: {
-    ...array(object({ key: ref("IntentKey"), message: ref("Submission") })),
+    ...array(
+      object({
+        key: ref("IntentKey"),
+        message: {
+          description:
+            "Supply a Submission. A present value is checked per item, including null or malformed content (422). Omitting message rejects the whole envelope (400).",
+          "x-hodeconnect-item-schema": ref("Submission"),
+        },
+      }),
+    ),
     minItems: 1,
     maxItems,
     description:
@@ -554,7 +563,9 @@ const itemError = object(
 );
 itemError.oneOf = Object.entries(itemCodes).map(([status, codes]) => ({
   properties: { status: { const: Number(status) }, code: { enum: codes } },
-  ...(status === "429" && { required: ["retryAfter"] }),
+  ...(status === "429"
+    ? { required: ["retryAfter"] }
+    : { not: { required: ["retryAfter"] } }),
 }));
 data.components.schemas.BatchResponse = object({
   results: {
@@ -734,6 +745,29 @@ const vector = JSON.parse(
 data.components.schemas.Notification = schema(notice);
 data.webhooks = {
   deliveryEvent: {
+    head: {
+      operationId: "preflightNotification",
+      summary:
+        "Confirm acceptance of the relay certificate without delivering an event",
+      description:
+        "HEAD " +
+        callbackPath +
+        " over the same mutually authenticated TLS connection policy as POST. Return the SHA-256 digest of the authorized peer leaf certificate (DER) from the TLS stack. Do not enqueue work.",
+      security: [{ clientCertificate: [] }],
+      responses: {
+        204: {
+          description: "Client certificate accepted",
+          headers: {
+            "X-HodeConnect-Client-SHA256": {
+              required: true,
+              schema: { type: "string", pattern: "^[a-f0-9]{64}$" },
+            },
+          },
+        },
+        403: { description: "Client certificate refused" },
+        default: { description: "Preflight failed" },
+      },
+    },
     post: {
       operationId: "receiveNotification",
       "x-hodeconnect-signature": {
@@ -773,7 +807,11 @@ data.webhooks = {
       },
       responses: {
         204: { description: "Persisted or already processed" },
+        400: { description: "Malformed notification" },
+        403: { description: "Identity or signature refused" },
+        413: { description: "Notification exceeds size limit" },
         429: { description: "Temporary refusal" },
+        503: { description: "Temporary inability to persist the notification" },
         default: { description: "Delivery not acknowledged" },
       },
     },

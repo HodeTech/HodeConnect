@@ -19,6 +19,8 @@
 | M6-06 | local | Ürün kararının değişmesi halinde planlı iletinin iptalini, kayıp yanıtı ve gerekirse yeni niyeti uzlaştır. Aynı senaryoyu iki farklı iş alanında dene. | T01, T05, T30, T70, T94, T109 | [Uygulama kaydı](implementation.md) |
 | M6-08 | planned | Doğrulanmış ihtiyaç varsa SMS için ayrı kanal kararı hazırla. Teknik adresleme, gönderici, izin sınırı, segment ücreti, teslimat kanıtı, iptal ve hata koşullarını değerlendir. | T09, T11, T38, T110 | [Kanal sınırı](../../../decisions/0012-message-channels.md) |
 
+**29 Aralık 2026 · M6-03, M6-04 ve M6-06.** [PR #9 ikinci incelemesi](implementation.md#pr-9-ikinci-inceleme) toplu gönderimde kısmi kabulü, hedef sertifikası onayını ve işçi kesintisinden dönüşü kapsar. Ürünler aday sözleşmeyi yeniden sabitlemeli. Bildirim isteyen ürünlerde HEAD kabulünü ayrıca sınayın.
+
 ## Uygulama sırası
 
 1. **Ortak davranışlar · 01, 02, 06.** Önce [mevcut testleri](../../../../test/messaging.test.ts) ve [istemci uyumluluğunu](../../../integrations/compatibility.md) kullanın. Aynı anahtar ve gövde tek kabul üretir. Yeni ürün örneğini [sabit pilot listesine](../../../../src/messages/templates.ts) eklemeden sınayın. [Sözleşme testi](../../../../test/v2contract.test.ts) ve şablon deneyi ürün veritabanı olmadan çalışmalıdır. Yeni karar için eski işi sorgulayın, gerekirse iptal edin. Aktarılmış veya belirsiz işi başarısız saymayın. Yeni niyet gerekip gerekmediğini ürün belirler. HodeConnect iş verisini okumaz ve eski işlemi kendiliğinden değiştirmez.

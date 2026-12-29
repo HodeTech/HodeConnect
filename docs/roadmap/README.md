@@ -1,6 +1,6 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
-**28 Aralık 2026 · M6 e-posta görevlerinin beşi de yerelde doğrulandı.** [Uygulama ve inceleme kaydı](phases/06-service-mail/implementation.md) iki geliştirme adımını ve dört inceleme turunu kapsar. [Toplu kabul](../integrations/batch.md) ve [imzalı bildirimler](../integrations/notifications.md) ayrı izin gerektirir. SMS kapsam dışıdır. Üretim ve dış sistem kabulü açık.
+**29 Aralık 2026 · M6 e-posta görevlerinin beşi de yerelde doğrulandı.** [Uygulama ve inceleme kaydı](phases/06-service-mail/implementation.md) iki geliştirme adımını, dört otomatik Codex inceleme turunu ve PR #9 düzeltmelerini kapsar. [Toplu kabul](../integrations/batch.md) ve [imzalı bildirimler](../integrations/notifications.md) ayrı izin gerektirir. M6-08 planlıdır. Bu sürüme SMS dahil edilmedi. Üretim ve dış sistem kabulü açık.
 
 **28 Aralık 2026 · [PR #8](https://github.com/HodeTech/HodeConnect/pull/8) birleşti.** 15 commit ve 122 dosya [`c628fbf`](https://github.com/HodeTech/HodeConnect/commit/c628fbf8f6398e2333836811a6086f427d29affa) ile `main` dalına alındı. [M5’in](phases/05-portability/README.md) üç görevi yerelde tamamlandı. [Birleşme ve test kaydı](acceptance.md#pr-8-merge) üretim öncesinde hangi kanıtların kaldığını gösterir. [Son kayıtlı kurulum](acceptance.md#pr-6-merge-and-manual-management) yalnız yönetim panelini ve kapalı taslakları kapsıyor.
 
