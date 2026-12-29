@@ -194,7 +194,56 @@ const products =
           };
         })
     : [];
-const applications = [{ app, token }, ...products];
+function commercialExample() {
+  const token = randomToken();
+  const address = "updates@news.example.org";
+  const credentials = [
+    "templates.manage",
+    "messages.write",
+    "messages.read",
+    "messages.cancel",
+    "events.read",
+  ].map((right) => ({
+    apiVersion: 2,
+    scopes: [right],
+    sha256: digest(right === "templates.manage" ? token : randomToken()),
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    ...(right === "messages.write" && { profiles: ["news"] }),
+  }));
+  return {
+    token,
+    app: {
+      organization: app.organization,
+      project: "newsletter",
+      app: "updates",
+      environment: "development",
+      enabled: true,
+      sharedSafety: true,
+      from: { alerts: address },
+      route: {
+        type: "sink",
+        commercial: true,
+        oneClickOrigins: ["https://news.example.org"],
+      },
+      messaging: {
+        revision: 1,
+        managed: true,
+        schedule: false,
+        copies: false,
+        validitySeconds: 600,
+        senders: [
+          { profile: "news", class: "marketing", address, transport: "alerts" },
+        ],
+      },
+      credentials,
+    },
+  };
+}
+const applications = [
+  { app, token },
+  ...(products.length ? [commercialExample()] : []),
+  ...products,
+];
 const scopes = applications.map(({ app }) => full(app));
 const pools = [
   "HC_PANEL_DB",
@@ -1193,6 +1242,33 @@ async function run() {
       await resumed
         .getByRole("heading", { name: "Maliyet ve mutabakat" })
         .waitFor();
+      await click(admin, "Ürün değiştir");
+      await choose("newsletter");
+      await admin.locator('nav [data-name="controls"]').click();
+      await admin
+        .locator('.application-sections [data-section="senders"]')
+        .click();
+      await admin.getByRole("heading", { name: "Ticari taşıma" }).waitFor();
+      await admin
+        .getByText("https://news.example.org", { exact: true })
+        .waitFor();
+      await admin.setViewportSize({ width: 320, height: 900 });
+      assert.ok(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (process.platform === "darwin")
+        await admin
+          .locator(".app-content")
+          .screenshot({ path: ".local/portal-commercial.png" });
+      await admin.setViewportSize({ width: 1440, height: 900 });
+      await admin.locator('nav [data-name="studio"]').click();
+      await click(admin, "Yeni şablon");
+      assert.equal(
+        await admin.getByLabel("Sınıf", { exact: true }).inputValue(),
+        "marketing",
+      );
       for (const { app: product } of products) {
         await click(admin, "Ürün değiştir");
         await choose(product.project);
@@ -1401,7 +1477,7 @@ async function run() {
       await click(admin, "Uygulama listesi");
       assert.equal(
         await admin.locator("#applications .application-choice").count(),
-        3,
+        applications.length,
       );
       assert.equal(await admin.locator("[data-stop]").count(), 0);
       await click(admin, "+ Yeni uygulama");
@@ -1931,7 +2007,19 @@ async function run() {
       assert(await secondAddress.evaluate((x) => x.validity.customError));
       await owner.locator("[name=new-profile]").nth(1).fill("access");
       await owner.locator("[name=new-class]").nth(1).selectOption("identity");
+      const kind = owner.locator("[name=new-class]").first();
+      await kind.selectOption("marketing");
+      await owner.getByText(/Ticari ve işlemsel profilleri/).waitFor();
+      await owner.locator("[name=new-class]").nth(1).selectOption("marketing");
       await owner.getByLabel(/events.read/).uncheck();
+      await owner.getByText(/Eksik yetkiler/).waitFor();
+      assert.ok(
+        await owner.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await kind.selectOption("notification");
+      await owner.locator("[name=new-class]").nth(1).selectOption("identity");
       assert(
         await owner.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

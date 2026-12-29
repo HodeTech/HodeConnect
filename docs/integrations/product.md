@@ -1,5 +1,7 @@
 # HodeConnect uygulama entegrasyon standardı
 
+[Ticari iletimde](subscriptions.md) kitle, izin kaydı, tercih değişiklikleri ve dalga planı üründe kalır. Tercih kaynağına ulaşılamıyorsa durun. Başka kapsamdan göndererek engeli aşmayın.
+
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
 
 ## 1. Başlangıç

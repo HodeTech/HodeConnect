@@ -6,7 +6,12 @@ import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { scope, type App, type Caller } from "./registry.js";
 import { Problem } from "../messages/model.js";
-import { flexible, proposal, matchesProvision } from "./proposal.js";
+import {
+  flexible,
+  proposal,
+  matchesProvision,
+  commercialProposal,
+} from "./proposal.js";
 import { eligible, evidence } from "./provider.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const counter = z.int().positive().max(2147483647);
@@ -120,6 +125,7 @@ function verifyRequest(
         request.spec.route !== app.route.type) ||
       (request.spec.provision &&
         !matchesProvision(app, request.spec.provision)) ||
+      !commercialProposal(app, request.spec) ||
       (request.spec.apiVersion === 2 && !flexible(app)) ||
       (p.mode === "active" &&
         !eligible(app, request.spec, p.provider, now, end))
@@ -352,6 +358,10 @@ export function continuity(b: Binding) {
     root: b.root,
     pair: pairPin(b.leaf),
     oneClick: provider?.oneClickVerified === true,
+    ...(provider?.commercialApproved && {
+      commercialApproved: true,
+      reputationIsolated: provider.reputationIsolated === true,
+    }),
     noReply: provider?.noReplyApproved === true,
   });
 }

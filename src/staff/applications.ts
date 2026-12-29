@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import { senderAddresses } from "../messages/senders.js";
 import { ensureSettled } from "./common.js";
 import type { Work } from "./work.js";
@@ -10,7 +11,12 @@ import { audit, Denied, reason, type DB } from "./common.js";
 import type { Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
 
-import { flexible, proposal, matchesProvision } from "../access/proposal.js";
+import {
+  flexible,
+  proposal,
+  matchesProvision,
+  commercialProposal,
+} from "../access/proposal.js";
 import { technicalLimits } from "../access/provider.js";
 export { proposal };
 export const applications = z.discriminatedUnion("action", [
@@ -78,7 +84,9 @@ export function inventory(app: App, access: Access, administrator = false) {
     keys,
     reply: app.support ? "support" : null,
     routes:
-      app.route.type === "sink" ? ["sink", "sink-secondary"] : [app.route.type],
+      app.route.type === "sink" && !app.route.commercial
+        ? ["sink", "sink-secondary"]
+        : [app.route.type],
     senders: Object.entries(app.from).map(([profile, address]) => ({
       profile,
       domain: address!.split("@")[1]!.toLowerCase(),
@@ -104,6 +112,11 @@ export function inventory(app: App, access: Access, administrator = false) {
           apiVersion: 2,
           ...((administrator || access.rights.length) && {
             messaging: app.messaging,
+            ...(administrator &&
+              "commercial" in app.route &&
+              app.route.commercial && {
+                oneClickOrigins: app.route.oneClickOrigins,
+              }),
           }),
         }
       : {}),
@@ -121,6 +134,13 @@ export function validatePolicy(
   submit = true,
 ) {
   const inv = inventory(app, access);
+  if (
+    installed &&
+    submit &&
+    commercial(app.route) &&
+    !commercialProposal(app, spec)
+  )
+    throw new Denied(422, "provision");
   if (
     installed &&
     submit &&

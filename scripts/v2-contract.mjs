@@ -47,7 +47,7 @@ for (const [field, description] of Object.entries({
   classification:
     "Optional approved key and version pair from capabilities.classifications for direct content only.",
   unsubscribe:
-    "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required.",
+    "Required on marketing profiles and otherwise optional. A one-click POST needs one individual recipient and a listed HTTPS origin. The product manages consent.",
   content: "Application-supplied subject with text, HTML or both.",
   template:
     "Published contract with matching variables. Mutually exclusive with content.",
@@ -63,6 +63,18 @@ submission.examples = [
   {
     to: [{ address: "reader@example.org" }],
     content: { subject: "Report", text: "Ready" },
+  },
+  {
+    sender: { profile: "news" },
+    to: [{ address: "reader@example.org" }],
+    content: {
+      subject: "Update",
+      text: "News. Unsubscribe at https://example.org/out/unique-test-token",
+    },
+    unsubscribe: {
+      url: "https://example.org/out/unique-test-token",
+      oneClick: true,
+    },
   },
   {
     to: [{ address: "reader@example.org" }],
@@ -177,7 +189,9 @@ const catalog = object(
           revision: number,
           action: { const: "publish" },
           name: str,
-          class: { enum: ["identity", "notification", "transactional"] },
+          class: {
+            enum: ["identity", "notification", "transactional", "marketing"],
+          },
           variables: { type: "object" },
           locales: array(language),
           defaultLocale: language,
@@ -238,7 +252,7 @@ const data = {
   openapi: "3.1.0",
   info: {
     title: "HodeConnect email",
-    version: "2.1.0",
+    version: "2.2.0",
     description:
       "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB).",
   },
@@ -448,7 +462,9 @@ add(
           {
             profile: slug,
             address: { type: "string", format: "email" },
-            class: { enum: ["identity", "notification", "transactional"] },
+            class: {
+              enum: ["identity", "notification", "transactional", "marketing"],
+            },
             replyProfiles: array(slug),
           },
           { name: str },

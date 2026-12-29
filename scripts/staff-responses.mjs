@@ -82,6 +82,7 @@ const profile = object(
   {
     destinations: array(object({ scope, domain: str })),
     management: { const: true },
+    commercial: { const: true },
     organization: str,
     project: str,
     app: str,
@@ -240,6 +241,7 @@ const inventory = object(
     allocation: maybe(limits),
     apiVersion: { const: 2 },
     messaging: shape(settings),
+    oneClickOrigins: array(str),
   },
 );
 const preview = object({

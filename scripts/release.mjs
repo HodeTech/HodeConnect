@@ -375,9 +375,9 @@ function validate(bytes, proof, expected, now, reference) {
     artifact.files["contracts/v2.openapi.json"],
   );
   check(
-    info.version === "2.1.0" &&
+    info.version === "2.2.0" &&
       JSON.parse(artifact.files["contracts/staff.openapi.json"]).info
-        .version === "1.5.0" &&
+        .version === "1.6.0" &&
       paths["/v2/extensions"]?.get?.operationId === "extensions" &&
       paths["/v2/submissions/batch"]?.post?.operationId === "batch" &&
       webhooks?.deliveryEvent?.post?.operationId === "receiveNotification" &&

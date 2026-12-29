@@ -238,7 +238,7 @@ def staff_pattern(validator, pattern, value, schema):
 
 
 staff = json.loads((root / "contracts/staff.openapi.json").read_text())
-if v2["info"]["version"] != "2.1.0" or staff["info"]["version"] != "1.5.0":
+if v2["info"]["version"] != "2.2.0" or staff["info"]["version"] != "1.6.0":
     raise ValueError("Unexpected M6 product or staff contract revision")
 validate(staff)
 command = staff["paths"]["/staff/v1/command"]["post"]

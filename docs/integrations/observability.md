@@ -1,5 +1,7 @@
 # Entegrasyonu izleme ve alarm standardı
 
+[Ticari gönderimde](subscriptions.md) iki kapsamın kuyruk yaşını, kabulden işçi alımına gecikmesini, bekleyen maliyeti, iptal ve şikâyet sonuçlarını ayrı izleyin. Üründe tercih kaynağı kesintisini, geçersiz POST ve uzlaştırılamayan iptal sayılarını izleyin. Adres, belirteç ve bağlantı kaydetmeyin.
+
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
 
 **[v2](v2.md) ölçümleri.** Kabul sayısını alıcı sayısından ayırın. Kayıp yanıtta makbuz sorgusunu, bekleyen iptali ve her alıcının son durumunu izleyin. Ek izinler `extensions`, toplu istekler `batch` olarak kaydedilir. HTTP koduna ek olarak her öğenin sonucunu izleyin. Sunucu tarafında doğrulama `validate`, dosya `asset`, makbuz ve teslimat kanıtı sorguları `status` ve niyet iptali `cancel` olarak gruplanır. Ham URL, içerik, alıcı, anahtar ve şablon değişkenlerini etiketlemeyin.

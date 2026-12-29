@@ -1,3 +1,4 @@
+import { assertSeparateSenders } from "../access/commercial.js";
 import { poolBudget } from "./resources.js";
 import { z } from "zod";
 import { bind, fingerprint } from "./plan.js";
@@ -127,6 +128,7 @@ export function fleet(raw: unknown, observations: unknown) {
       if (a.scope === b.scope) return 0;
       return a.scope < b.scope ? -1 : 1;
     });
+  assertSeparateSenders(applications);
   assertAllocations(applications);
   if (entries.some(({ host }) => reserved.has(host)))
     throw new Error("Installation collision: control hostname");

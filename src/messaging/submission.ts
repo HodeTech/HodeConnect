@@ -1,3 +1,5 @@
+import { commercial } from "../access/commercial.js";
+import { commercialReady } from "./commercial.js";
 import { isDeepStrictEqual } from "node:util";
 import { directory, senderSlot, probeBody } from "../delivery/directory.js";
 import { selectRoute } from "../delivery/portability.js";
@@ -154,6 +156,7 @@ export function routePin(app: App, vault: Vault) {
 // hm_message.profile is the bounded delivery lane used by retry, feedback,
 // queue and operator reports. Only a profile-bound sender digest is used for exact searches.
 const deliveryClass = {
+  marketing: { lane: "billing", priority: 3, purpose: "marketing" },
   identity: { lane: "accounts", priority: 1, purpose: "authentication" },
   transactional: { lane: "billing", priority: 3, purpose: "transactional" },
   notification: { lane: "alerts", priority: 2, purpose: "alert" },
@@ -239,6 +242,14 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     sender = choose(c.app, q.sender);
   if (!v.senders.includes(sender))
     throw new Problem(422, "sender_unavailable", "/sender");
+  if (sender.class === "marketing") {
+    if (!commercial(c.app.route) || !c.key.profiles?.includes(sender.profile))
+      throw new ItemForbidden();
+    if (!q.unsubscribe)
+      throw new Problem(422, "invalid_message", "/unsubscribe");
+    if (!(await commercialReady(t, c.app)))
+      throw new Problem(503, "unavailable", undefined, 30);
+  }
   const probe = await checkProbe(t, c, q, sender);
   const all = destinations(c.app, q);
   validateOptions(c, q, all.length);
@@ -649,6 +660,7 @@ export async function verifiedMail(
     !app.messaging ||
     r.route !== routePin(app, vault) ||
     !mail.version2 ||
+    (commercial(app.route) && !mail.version2.unsubscribe) ||
     (mail.version2.unsubscribe !== undefined &&
       (!!mail.visible ||
         mail.version2.extraTo.length > 0 ||

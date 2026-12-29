@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 29 December 2026 · M7 local implementation
+
+- M7-01 · [Explicit commercial scope](docs/decisions/0024-commercial.md), profile discovery, staff setup and template class. REST v2 2.2.0 and staff 1.6.0. No schema migration.
+- M7-02 · [One recipient and one-click headers](docs/integrations/subscriptions.md) per intent, including batch items. Products own consent, withdrawal and cancellation.
+- M7-03 · [Separate traffic and spend](docs/runbooks/commercial.md) with scoped pause, shared safety and provider ceilings. Synthetic tests only. No live grant or provider qualification.
+
 ### 29 December 2026 · PR #9 merged
 
 - M6-01…04, M6-06 · [All five email tasks](docs/roadmap/acceptance.md#pr-9-merge) merged into `main` at `b8dcfdb`. [Source, contracts and package digests](docs/roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) identify the tested build. Service schema 015 and staff schema 004 are unchanged. SMS stays outside this delivery.

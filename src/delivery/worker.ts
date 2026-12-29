@@ -85,6 +85,13 @@ export async function dispatch(
       pin,
       alternative,
     ));
+    if (
+      mail.purpose === "marketing" &&
+      (!port.features.purposes.includes("marketing") ||
+        !port.features.supportsOneClickUnsubscribe ||
+        !port.features.canDisableTracking)
+    )
+      throw new Error("Unsupported commercial handoff");
     fence = await store.fence(app, mail.attemptId);
     access = availableAccess(fence);
   } catch (error) {

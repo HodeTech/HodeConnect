@@ -1,5 +1,7 @@
 # HodeConnect entegrasyon standardı
 
+[İzinli ticari e-posta](subscriptions.md) için ayrı kapsamı, gönderici sınıfını, iptal ve tercih akışını birlikte kurun. Ürün izin kararını ve kitleyi yönetir.
+
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
 
 [Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.

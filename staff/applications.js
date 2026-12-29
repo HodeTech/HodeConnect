@@ -114,7 +114,18 @@ export async function applications(ui, user, controls, navigate, appView) {
     "events.read": t("Teslimat olaylarını oku", "Read delivery events"),
     "templates.manage": t("Şablonları yönet", "Manage templates"),
   };
+  const commercialRights = [
+    "messages.write",
+    "messages.read",
+    "messages.cancel",
+    "events.read",
+  ];
+  const commercialHint = t(
+    "Ticari e-posta için ayrı uygulama ve gönderici alan adı kullanın. Ürün izni doğrular ve her alıcı için tek tıkla ayrılma bağlantısı sağlar. Gönderme, durum, iptal ve olay okuma yetkileri birlikte gerekir.",
+    "Use a separate application and sender domain for commercial mail. The product checks consent and supplies a one-click link per recipient. Send, status, cancellation and event access are all required.",
+  );
   const deliveryClasses = {
+    marketing: t("Ticari · tek alıcı", "Commercial · single recipient"),
     notification: t("Bildirim", "Notification"),
     transactional: t("İşlemsel", "Transactional"),
     identity: t("Kimlik doğrulama", "Authentication"),
@@ -980,10 +991,62 @@ export async function applications(ui, user, controls, navigate, appView) {
     const { about, cap } = grantDetails();
     const menu = box("row application-sections");
     const content = box("stack app-content");
+    function commercialCard() {
+      if (!user.commercial)
+        return hint(
+          t(
+            "Ticari gönderim kapalı. Abonelik başlığı bu yetkiyi vermez.",
+            "Commercial sending is off. An unsubscribe header cannot enable it.",
+          ),
+        );
+      const card = box(
+        "stack",
+        el("h3", t("Ticari taşıma", "Commercial transport")),
+        fact(t("Kapsam durumu", "Scope status"), publication),
+        hint(commercialHint),
+      );
+      if (user.role === "admin") {
+        const missing = commercialRights.filter((k) => !inv.keys.includes(k));
+        if (missing.length)
+          card.append(
+            el(
+              "strong",
+              t("Eksik yetkiler · ", "Missing permissions · ") +
+                missing.map((k) => rights[k]).join(", "),
+              "attention",
+            ),
+          );
+        card.append(
+          fact(
+            t("İzinli ayrılma adresleri", "Approved unsubscribe origins"),
+            (inv.oneClickOrigins ?? []).join(" · ") || "—",
+          ),
+        );
+        if (!inv.routes.includes("sink"))
+          card.append(
+            hint(
+              t(
+                "Yayın için ticari kullanım, ayrı gönderici itibarı ve iki başlığı kapsayan DKIM kanıtı gerekir. Etkin profilleri yazıcıyla doğrulayın.",
+                "Publication requires commercial approval, reputation isolation and DKIM covering both headers. Verify available profiles with the writer.",
+              ),
+            ),
+          );
+      }
+      card.append(
+        hint(
+          t(
+            "İzni geri çekilen işleri anahtarıyla iptal edin. Tüm ticari kuyruğu bekletmek için bu uygulamanın Genel bakış sekmesinden gönderimi duraklatın.",
+            "Cancel withdrawn intents by key. To hold the commercial queue, pause sending in this application’s Overview tab.",
+          ),
+        ),
+      );
+      return card;
+    }
     function senderDetails() {
       const senders = box(
         "card",
         h(t("Göndericiler ve DNS", "Senders and DNS")),
+        commercialCard(),
         ...(inv.messaging?.senders ?? []).map((x) => {
           const row = box(
             "app-record profile-record",
@@ -1049,8 +1112,25 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "p",
                 row.domain +
                   " · " +
-                  (row.errors.join(", ") ||
-                    t("Kayıtlar eşleşiyor", "Records match")),
+                  (row.errors
+                    .map(
+                      (x) =>
+                        ({
+                          commercial: t(
+                            "Ticari kullanım onayı eksik",
+                            "Commercial approval missing",
+                          ),
+                          one_click: t(
+                            "Tek tıkla ayrılma kanıtı eksik",
+                            "One-click proof missing",
+                          ),
+                          reputation: t(
+                            "İtibar ayrımı doğrulanmadı",
+                            "Reputation isolation unverified",
+                          ),
+                        })[x] ?? x,
+                    )
+                    .join(", ") || t("Kayıtlar eşleşiyor", "Records match")),
               ),
             ),
           );
@@ -2345,6 +2425,10 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
         ),
       );
+      const note = el("p", commercialHint, "hint");
+      note.setAttribute("role", "status");
+      note.hidden = true;
+      form.append(note);
       const addSender = () => {
         s.provision ??= {
           rights: [
@@ -2358,7 +2442,10 @@ export async function applications(ui, user, controls, navigate, appView) {
         s.provision.senders.push({
           profile: "",
           address: "",
-          class: "notification",
+          class:
+            s.provision.senders[0]?.class === "marketing"
+              ? "marketing"
+              : "notification",
         });
         setDirty(true);
         step(installed ? 1 : 2);
@@ -2465,6 +2552,24 @@ export async function applications(ui, user, controls, navigate, appView) {
         form.append(label);
       }
       function validate() {
+        const commercial = plan.senders.some((x) => x.class === "marketing");
+        note.hidden = !commercial;
+        const mixed =
+          commercial && plan.senders.some((x) => x.class !== "marketing");
+        const missing = commercial
+          ? commercialRights.filter((k) => !plan.rights.includes(k))
+          : [];
+        const problem = mixed
+          ? t(
+              "Ticari ve işlemsel profilleri ayrı uygulamalarda tanımlayın.",
+              "Separate commercial and service profiles into different applications.",
+            )
+          : missing.length
+            ? t("Eksik yetkiler · ", "Missing permissions · ") +
+              missing.map((k) => rights[k]).join(", ")
+            : "";
+        note.textContent = problem || commercialHint;
+        note.className = problem ? "attention" : "hint";
         const seen = new Set();
         form.querySelectorAll('[name="new-address"]').forEach((field, i) => {
           const row = plan.senders[i];
@@ -2481,7 +2586,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         });
         options[0].setCustomValidity(
           plan.rights.length
-            ? ""
+            ? problem
             : t("En az bir işlem seçin.", "Select at least one operation."),
         );
         invalidSetup = !!form.querySelector(":invalid");
@@ -2658,6 +2763,24 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     function checkSubmission(i, next) {
+      if (
+        i === 3 &&
+        installed &&
+        user.commercial &&
+        (!s.provision || commercialRights.some((k) => !s.keys.includes(k)))
+      ) {
+        next.disabled = true;
+        form.append(
+          el(
+            "p",
+            t(
+              "Kurulum değişikliği öner adımında ticari profilleri açıkça belirtin. Gönderme, durum, iptal ve olay okuma haklarını seçin.",
+              "Use Propose setup changes to list commercial senders explicitly. Select send, status, cancellation and event permissions.",
+            ),
+            "attention",
+          ),
+        );
+      }
       if (i === 3 && needsSetup()) {
         next.disabled = true;
         form.append(

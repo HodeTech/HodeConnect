@@ -1,5 +1,7 @@
 # HodeConnect
 
+**M7 geliştirme sürümü** · [Ticari e-posta](docs/integrations/subscriptions.md) ayrı kapsamda ve varsayılan kapalı. REST v2 2.2.0 ve personel API’si 1.6.0 için [yerel kanıt ve saha gereksinimleri](docs/roadmap/phases/07-campaigns/implementation.md).
+
 **29 Aralık 2026 · [PR #9](docs/roadmap/acceptance.md#pr-9-merge) ile M6’nın beş e-posta görevi `main` dalına alındı.** [Birleşmiş sürüm](docs/roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) `b8dcfdb`, REST v2 sözleşmesi 2.1.0 ve personel API’si 1.5.0 kullanır. [Toplu kabul](docs/integrations/batch.md) ve [imzalı olay bildirimleri](docs/integrations/notifications.md) ayrı izinle açılır. [Sıradaki işler](docs/roadmap/README.md#sıradaki-işler) ürünlerin kendi CI doğrulaması, gönderime kapalı kurulum ve saha kabulüdür. SMS kapsam dışındadır.
 
 **[REST v2 entegrasyon standardı](docs/integrations/README.md)** · [OpenAPI 3.1](contracts/v2.openapi.json) · [Ağ ve kimlik](docs/integrations/network.md) · [Şablon yönetimi](docs/integrations/template-library.md)

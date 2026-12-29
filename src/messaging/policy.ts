@@ -1,3 +1,5 @@
+import { commercial } from "../access/commercial.js";
+import { commercialReady } from "./commercial.js";
 import { activeAt, storedRules } from "./quota.js";
 import { Problem } from "../messages/model.js";
 import { scope, type App, type Caller } from "../access/registry.js";
@@ -77,12 +79,16 @@ function senderCapabilities(v: ReturnType<typeof access>) {
     ...(v.defaultAddress ? { defaultAddress: v.defaultAddress } : {}),
   };
 }
-export async function describeV2(t: Tx, c: Caller) {
+export async function describeV2(t: Tx, c: Caller, paused = false) {
   const v = access(c);
   const spec = specFor(c.app);
-  const write =
+  const writer =
     c.key.scopes.includes("messages.write") &&
     (!binding(c.app) || spec?.keys.includes("messages.write"));
+  const write =
+    writer &&
+    (!commercial(c.app.route) ||
+      (!paused && (await commercialReady(t, c.app))));
   const r = (
     await t.db.query(
       "select revision,rules from hm_rules where scope=$1 order by revision desc limit 1",
@@ -100,7 +106,9 @@ export async function describeV2(t: Tx, c: Caller) {
     rights: [...new Set(c.key.scopes)],
     credentialExpiresAt: c.key.expiresAt,
     policyRevision: v.revision,
-    ...(write ? senderCapabilities(v) : { content: [], senders: [] }),
+    ...(write
+      ? senderCapabilities(v)
+      : { content: writer ? senderCapabilities(v).content : [], senders: [] }),
     validitySeconds: v.validitySeconds,
     copies: !!write && copies(c.app),
     assets: !!write && !!v.assets,

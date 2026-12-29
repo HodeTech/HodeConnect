@@ -23,7 +23,7 @@
 | S08 | Product schedules reports, digests and exports | Deliver content and report outcomes | Product checks quiet hours, preferences and download authorization. |
 | S09 | Product selects staff destination and any separate acknowledgement | Enforce sender and reply profile permissions | Product validates form input and prevents abuse. |
 | S10 | Product chooses private links, assets or personalized content | Check advertised capabilities and isolate recipients | [M6-03](roadmap/phases/06-service-mail/README.md) plans independent batch items. Files currently require the development sink. |
-| S11 | Product manages opt-in, topic, frequency, body link and withdrawal | [M7](roadmap/phases/07-campaigns/README.md) plans dedicated commercial transport controls | One-click headers alone do not grant that permission. |
+| S11 | Product manages opt-in, topic, frequency, body link and withdrawal | [M7](roadmap/phases/07-campaigns/README.md) requires a separate commercial scope and explicit profiles | One-click headers alone do not grant that permission. |
 | S12 | Campaign system chooses audience, waves, experiments and stop conditions | Isolate approved commercial traffic and report costs | No segmentation, campaign scheduling or offer validation in HodeConnect. |
 | S13 | Helpdesk authenticates participants and selects a thread | [M8](roadmap/phases/08-conversations/README.md) plans scoped inbound handoff | Sender text and attachments confer no authority. |
 | S14 | Mailbox operator owns staff mail and retention | Map permitted reply addresses on outbound mail | Keep the existing mailbox and MX records. |
@@ -40,7 +40,7 @@
 2. For time-sensitive preferences, select each recipient close to submission and stop when the source is unavailable. Retain long-running schedules in the product. A frozen audience does not preserve permission.
 3. HodeConnect checks the authorized profile, supported transport, envelope, applicable restrictions, technical capacity and configured quotas. Verified complaints, hard bounces and provider restrictions follow their own [enforcement scopes](engineering/workflows.md). A product opt-in cannot release them.
 4. The product owns the [one-click endpoint](integrations/subscriptions.md). Record withdrawal and cancellation work durably, prevent new sends and reconcile outstanding intents. An unsubscribe from one list does not imply a general mailbox block. No recall is guaranteed after handoff.
-5. Before activating any eligible route, verify the required headers in a signed controlled message. The [M7 checks](roadmap/acceptance.md#ortak-taşıma-kabulü) include concurrent withdrawal and interrupted delivery. No campaign route is available today.
+5. Before activating any eligible route, verify the required headers in a signed controlled message. The [M7 checks](roadmap/acceptance.md#ortak-taşıma-kabulü) include concurrent withdrawal and interrupted delivery. Commercial transport stays off until [field qualification](runbooks/commercial.md).
 
 ## Inbound and human communication
 

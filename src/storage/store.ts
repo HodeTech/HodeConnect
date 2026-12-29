@@ -1,3 +1,4 @@
+import { commercialReady } from "../messaging/commercial.js";
 import { describeV2, access } from "../messaging/policy.js";
 import { profileLimits } from "../access/domains.js";
 import { bound, specFor, binding } from "../access/binding.js";
@@ -125,14 +126,17 @@ export class Store extends Transactions {
   }
 
   describeV2(caller: Caller) {
-    return this.authorized(caller, null, async (t) => describeV2(t, caller));
+    return this.authorized(caller, null, (t, paused) =>
+      describeV2(t, caller, paused),
+    );
   }
   private async probeResponse(
     t: import("./transaction.js").Tx,
     caller: Caller,
     templates: boolean,
+    paused: boolean,
   ) {
-    if (caller.key.apiVersion === 2) return describeV2(t, caller);
+    if (caller.key.apiVersion === 2) return describeV2(t, caller, paused);
     ensureCurrent(t, caller.app);
     if (templates)
       return describeTemplates(caller, await publishedContent(t, caller.app));
@@ -142,7 +146,7 @@ export class Store extends Transactions {
     return this.authorized(
       caller,
       null,
-      async (t) => {
+      async (t, paused) => {
         const head = binding(caller.app);
         const v2 = caller.key.apiVersion === 2;
         if (v2) {
@@ -160,7 +164,7 @@ export class Store extends Transactions {
           (templates && !caller.key.scopes.includes("messages.write"))
         )
           throw new Problem(403, "forbidden");
-        const response = await this.probeResponse(t, caller, templates);
+        const response = await this.probeResponse(t, caller, templates, paused);
         if (
           templates &&
           (!head.policy.request ||
@@ -391,7 +395,11 @@ export class Store extends Transactions {
       if (t.catalog.payload_version !== this.vault.version)
         throw new Error("Stale worker key");
       await bound(t.db, app);
-      if (!app.enabled || (await policy(t.db, t.s)).paused)
+      if (
+        !app.enabled ||
+        (await policy(t.db, t.s)).paused ||
+        !(await commercialReady(t, app))
+      )
         throw new Problem(503, "unavailable");
       await this.checkRoute(t, app, attempt);
       const r = await findAttempt(t, attempt, true);

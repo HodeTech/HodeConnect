@@ -1,5 +1,7 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
+[Ticari trafik](subscriptions.md) için ayrı uygulama kapsamı ve bağımsız yetkiler gerekir. Aynı projeyi ve ortamı koruyun. Ürünün herkese erişilebilir HTTPS ayrılma uç noktası, özel ağdaki HodeConnect API’sinden ve imzalı olay dinleyicisinden ayrıdır.
+
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
 
 Ürün arka ucu yalnız [REST v2](v2.md) kullanır. Önce ağ yolunu, ardından istemci sertifikasını, API anahtarını ve ilgili işlem yetkisini doğrula.

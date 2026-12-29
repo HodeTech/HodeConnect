@@ -22,7 +22,7 @@ export type RenderedMail = Readonly<{
   to: Mailbox; // sole envelope recipient
   visible?: Readonly<{ to: Mailbox; cc: readonly Mailbox[] }>;
   replyTo?: Mailbox;
-  purpose: "authentication" | "transactional" | "alert";
+  purpose: ProviderFeatures["purposes"][number];
   version2?: Readonly<{
     unsubscribe?: string;
     transport: "accounts" | "billing" | "alerts";

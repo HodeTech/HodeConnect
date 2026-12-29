@@ -10,9 +10,9 @@
 
 | Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M7-01 | planned | Varsayılan kapalı ticari taşıma yetkisini uygulama, ortam, profil ve uygun rota bazında tanımla. Erişim değişikliğini denetle. Kullanılabilirliği keşifte, yetki ve eksikleri panelde göster. | T09, T19, T20, T111 | [Uygulama sınırı](../../../decisions/0020-product-fleet.md) |
-| M7-02 | planned | [M4f-10](../04f-fleet/step3.md) başlıklarını ticari rotada doğrula. İzin geri çekildiğinde ürünün gönderdiği iptali, kayıp yanıtı ve geç sağlayıcı sonucunu uzlaştır. | T05, T20, T94, T95, T112 | [Başlık doğrulama](../../../../src/delivery/unsubscribe.ts) |
-| M7-03 | planned | Trafik, kuyruk, gönderen itibarı, maliyet ve durdurma etki alanını ayır. Ticari trafik yoğunken kısa ömürlü işlemsel iletileri ve bağımsız durdurmayı ölç. | T11, T16, T72, T79, T97, T113 | [Kapasite ve raporlar](../04f-fleet/step4.md) |
+| M7-01 | local | Varsayılan kapalı ticari taşıma yetkisini uygulama, ortam, profil ve uygun rota bazında tanımla. Erişim değişikliğini denetle. Kullanılabilirliği keşifte, yetki ve eksikleri panelde göster. | T09, T19, T20, T111 | [Uygulama kaydı](implementation.md) |
+| M7-02 | local | [M4f-10](../04f-fleet/step3.md) başlıklarını ticari rotada doğrula. İzin geri çekildiğinde ürünün gönderdiği iptali, kayıp yanıtı ve geç sağlayıcı sonucunu uzlaştır. | T05, T20, T94, T95, T112 | [Uygulama kaydı](implementation.md) |
+| M7-03 | local | Trafik, kuyruk, gönderen itibarı, maliyet ve durdurma etki alanını ayır. Ticari trafik yoğunken kısa ömürlü işlemsel iletileri ve bağımsız durdurmayı ölç. | T11, T16, T72, T79, T97, T113 | [Uygulama kaydı](implementation.md) |
 
 ## Kim hangi anda karar verir?
 
@@ -27,6 +27,6 @@
 
 **Çıkış.** Ürün tarafında yinelenen POST tek değişiklik yapmalı, GET tercih değiştirmemeli. [İki başlığın aynı geçerli DKIM imzasında yer almasını](https://www.rfc-editor.org/rfc/rfc8058.html#section-4) kontrollü çıktı üzerinde doğrulayın. Yetkisiz profil ve uygunsuz sağlayıcı devre dışı kalmalı. Gecikme, ret, şikâyet, iptal ve maliyet sonuçlarını kapsam bazında karşılaştırın. İşletme kotası isteğe bağlıdır. Teknik kapasite ve sağlayıcı sınırları geçerlidir.
 
-**Durdurma ve dönüş.** Ürün yeni dalgaları durdurur, HodeConnect ticari akışı duraklatır. Gerekiyorsa bağımsız durdurma için ayrı kapsam kullanın. Açık niyetler ve geri bildirim uzlaştırılmadan tekrar başlamayın. Vazgeçmeyi genel adres engeline dönüştürmeyin. Mevcut teknik engellerin kapsamını daraltmayın.
+**Durdurma ve dönüş.** Ürün yeni dalgaları durdurur, HodeConnect ticari akışı duraklatır. Bağımsız durdurma için ayrı kapsam zorunludur. Açık niyetler ve geri bildirim uzlaştırılmadan tekrar başlamayın. Vazgeçmeyi genel adres engeline dönüştürmeyin. Mevcut teknik engellerin kapsamını daraltmayın.
 
 [Yol haritası](../../README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Değişiklik kaydı](../../../engineering/change-template.md)

@@ -25,7 +25,9 @@ export const capacityKey = (
 ) =>
   (provider === "zoho" ? "zoho-" : "") +
   "v2-" +
-  sender.class +
+  // Schema 015 has three physical capacity lanes. Commercial scopes
+  // exclusively use the non-priority billing lane and their own sender.
+  (sender.class === "marketing" ? "transactional" : sender.class) +
   "-" +
   digest(sender.address.toLowerCase());
 export function profileLimits(app: App) {

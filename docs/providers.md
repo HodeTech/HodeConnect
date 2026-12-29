@@ -1,5 +1,7 @@
 # Provider selection and changeover
 
+**29 December 2026 · [Commercial transport](runbooks/commercial.md).** A dedicated commercial binding requires a separately qualified SES production route. The local sink is synthetic. Do not switch commercial traffic to a service profile, a second provider or a test route.
+
 **27 December 2026 · [M5 implementation](roadmap/phases/05-portability/README.md).** The platform owns provider selection for each approved binding. Products choose an authorized sender and supply direct content or their scoped template. The product owns business eligibility and recipient permission. The adapter never asks for a product-specific template ID or preference store. An administrator links approved accounts under **Applications → Providers**. The most specific choice wins, from the address within its profile to the profile to the application default. Provider tests have their own restricted identity. Production keeps the signed SES binding and adds an optional scoped Zoho Agent. Only qualified sender capabilities are eligible. See [setup and rollback](runbooks/zoho.md). The second live route remains unqualified.
 
 **25 December 2026 · [M4d proposal](roadmap/phases/04d-application-access/providers.md).** Keep sending identity records distinct from application routing. Qualify both providers before selecting between them without DNS edits. [M5](roadmap/phases/05-portability/README.md) owns the second live adapter.

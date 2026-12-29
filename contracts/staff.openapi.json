@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect private staff",
-    "version": "1.5.0"
+    "version": "1.6.0"
   },
   "components": {
     "schemas": {
@@ -190,7 +190,7 @@
               "oneClick"
             ],
             "additionalProperties": false,
-            "description": "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required."
+            "description": "Required on marketing profiles and otherwise optional. A one-click POST needs one individual recipient and a listed HTTPS origin. The product manages consent."
           },
           "content": {
             "type": "object",
@@ -335,6 +335,25 @@
             }
           },
           {
+            "sender": {
+              "profile": "news"
+            },
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Update",
+              "text": "Read the latest update."
+            },
+            "expiresAt": "2030-01-01T00:00:00Z",
+            "unsubscribe": {
+              "url": "https://example.org/out/unique-test-token",
+              "oneClick": true
+            }
+          },
+          {
             "to": [
               {
                 "address": "reader@example.org"
@@ -454,9 +473,10 @@
           "class": {
             "type": "string",
             "enum": [
-              "transactional",
               "identity",
-              "notification"
+              "notification",
+              "transactional",
+              "marketing"
             ]
           },
           "contractVersion": {
@@ -1080,7 +1100,8 @@
                       "enum": [
                         "identity",
                         "notification",
-                        "transactional"
+                        "transactional",
+                        "marketing"
                       ]
                     },
                     "variables": {
@@ -1392,7 +1413,8 @@
                       "enum": [
                         "identity",
                         "notification",
-                        "transactional"
+                        "transactional",
+                        "marketing"
                       ]
                     }
                   },
@@ -1767,8 +1789,9 @@
                       "type": "string",
                       "enum": [
                         "identity",
+                        "notification",
                         "transactional",
-                        "notification"
+                        "marketing"
                       ]
                     },
                     "reply": {
@@ -1802,6 +1825,12 @@
               "senders"
             ],
             "additionalProperties": false
+          },
+          "oneClickOrigins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -3903,6 +3932,9 @@
             }
           },
           "management": {
+            "const": true
+          },
+          "commercial": {
             "const": true
           },
           "organization": {
@@ -9662,7 +9694,8 @@
                                               "enum": [
                                                 "identity",
                                                 "notification",
-                                                "transactional"
+                                                "transactional",
+                                                "marketing"
                                               ]
                                             }
                                           },

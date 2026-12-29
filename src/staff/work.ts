@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import {
   routeCheck,
   routeChange,
@@ -202,6 +203,7 @@ export function trialAllowed(
 ) {
   return (
     !!app.messaging &&
+    !commercial(app.route) &&
     ((app.environment === "development" && app.route.type === "sink") ||
       (live(app) && app.deliveryTest?.credential === digest(lib.token))) &&
     app.enabled &&
@@ -358,6 +360,7 @@ export class Work {
     return (
       this.app.environment === "development" &&
       this.app.route.type === "sink" &&
+      !commercial(this.app.route) &&
       !this.app.deliveryTest &&
       this.ready(this.studio?.trial, "messages.write")
     );

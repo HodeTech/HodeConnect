@@ -629,3 +629,15 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 | Ürünler · M4f-03, 15, 16 · T88, T100–101 | [Geçici kopyalarda](phases/04f-fleet/step6.md#pr-9-uyumluluğu) 7 Portal testi ve 30 UptimeFinch örneği geçti. Kalıcı sabitlemeler, iki ürünün kendi CI sonuçları, etkinleştirme ve hedef yükü açık. |
 
 **Kabul kararı.** M6-08 · T110 kapsam dışı ve planlı. M6 e-posta görevleri `local` durumunda. [M4, M4e ve M4f saha koşulları](phases/06-service-mail/README.md), bağımsız yayın onayı ve [hedefte mTLS tekrar deneyi](phases/06-service-mail/implementation.md#açık-kanıt-ve-kararlar) açık. Yeni yetenekler varsayılan olarak kapalı. [Son kayıtlı yönetim yayını](#pr-6-merge-and-manual-management) değişmedi.
+
+## M7 yerel doğrulama
+
+29 Aralık 2026 · Codex · [M7-01, M7-02, M7-03 uygulama kaydı ve ölçüm](phases/07-campaigns/implementation.md) · [Yerel test](../../test/commercial.test.ts) · [Panel](../../scripts/portal-check.mjs). Sentetik geliştirme ortamı.
+
+| Görev ve senaryo | Gözlenen sonuç | Saha kanıtı |
+| --- | --- | --- |
+| M7-01 · T111 | İzinli açık profil keşfedildi. Karma kapsam ve eksik kanıt reddedildi. İptal hakkı kaybında profil gizlendi, yeni aktarım durdu. | İmzalı kurulum, itibar ayrımı, sorumlu ve üretim kararı |
+| M7-02 · T112 | Başlıklar test adaptöründe, GET ve yinelenen POST sentetik ürün örneğinde sınandı. Bekleyen iptal ve geç sonuç uzlaştırıldı. | Ürün izin kaynağı ve kalıcı işlem, gerçek alıcı kopyasında aynı DKIM imzası ve M6-06 |
+| M7-03 · T113 | Ticari duraklatma sırasında işlemsel akış ve geç kanıt sürdü. Ayrı tahminler ve üç gecikme örneklemi kaydedildi. | Hedef ortamda bağımsız durdurma, kapasite, sağlayıcı ve bütçe hedefleri |
+
+M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları](../runbooks/commercial.md) tamamlanmadan gerçek trafik açılmaz.

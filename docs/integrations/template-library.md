@@ -1,5 +1,7 @@
 # Bir uygulama için e-posta şablonu oluşturma
 
+[Ticari gönderim](subscriptions.md) için ayrı ticari kapsamda şablon tanımına `"class":"marketing"` yazın. Göndericiyle aynı sınıfı kullanın. Görünen bağlantıyı içerikte siz üretin. Her gönderimde kişiye özel `unsubscribe` alanını ayrıca verin. Şablonun yayımlanması ileti göndermez.
+
 [Entegrasyon standardı](README.md) · [v2 OpenAPI](../../contracts/v2.openapi.json)
 
 Kapsamı doğrulayın. Her ileti için tek içerik kaynağı seçin. Şablonun HodeConnect’te saklanması iş kurallarını taşımaz. Örneğin bir tarih alanının tanımlanan biçime uyması, o tarihin kullanıcının doğru yenileme günü olduğunu göstermez. İş değerini ürününüzde doğrulayın. Yeni bildirim türü için merkezi bir şablon tanımı veya HodeConnect dağıtımı gerekmez.

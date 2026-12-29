@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Problem } from "../messages/model.js";
 import { encodedBytes } from "../storage/accounting.js";
 import { features } from "../delivery/features.js";
-import { header, slug } from "./settings.js";
+import { header, slug, senderClass } from "./settings.js";
 
 export function parse<S extends z.ZodType>(
   schema: S,
@@ -148,7 +148,7 @@ const translation = z
 export const definition = z.strictObject({
   key: slug,
   name: header,
-  class: z.enum(["transactional", "identity", "notification"]),
+  class: senderClass,
   contractVersion: z.int().positive().max(2147483647),
   profiles: z.array(slug).nonempty().optional(),
   brand: z

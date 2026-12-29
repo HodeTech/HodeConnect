@@ -1,3 +1,4 @@
+import { commercial } from "./commercial.js";
 import { leaseRoute } from "../messages/render.js";
 import { z } from "zod";
 import { scope, type App } from "./registry.js";
@@ -26,6 +27,8 @@ export const evidence = z.strictObject({
   verified: z.literal(true),
   signedDKIM: z.literal(true),
   oneClickVerified: z.literal(true).optional(),
+  commercialApproved: z.literal(true).optional(),
+  reputationIsolated: z.literal(true).optional(),
   rejectOnMxFailure: z.literal(true),
   feedback: z.literal(true),
   events: z.array(z.string()).max(20),
@@ -180,6 +183,11 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
     if (!d) return { domain, errors: ["missing"], records: [] };
     const errors = dnsReview(d).filter((e) => !(noReply && e === "reply_mx"));
     if (!p.replyTested && !noReply) errors.push("reply_test");
+    if (commercial(route)) {
+      if (!p.oneClickVerified) errors.push("one_click");
+      if (!p.commercialApproved) errors.push("commercial");
+      if (!p.reputationIsolated) errors.push("reputation");
+    }
     const records = [
       ...d.selectors.map((x) => ({
         name: x.token + "._domainkey." + domain,

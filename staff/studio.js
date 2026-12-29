@@ -140,11 +140,13 @@ export function studio(ui, user) {
       disable: t("Kapalı", "Disabled"),
       archive: t("Arşivlendi", "Archived"),
     })[action];
-  const classNames = {
-    notification: t("Bildirim", "Notification"),
-    transactional: t("İşlemsel", "Transactional"),
-    identity: t("Kimlik doğrulama", "Authentication"),
-  };
+  const classNames = user.commercial
+    ? { marketing: t("Ticari", "Commercial") }
+    : {
+        notification: t("Bildirim", "Notification"),
+        transactional: t("İşlemsel", "Transactional"),
+        identity: t("Kimlik doğrulama", "Authentication"),
+      };
   async function change(op, info) {
     if (ui.readonly) return;
     const decision = await confirmChange(
@@ -1295,7 +1297,7 @@ export function studio(ui, user) {
     edit({
       key: "notice",
       name: t("Bildirim", "Notice"),
-      class: "notification",
+      class: user.commercial ? "marketing" : "notification",
       contractVersion: 1,
       defaultLocale: t("tr", "en"),
       variables: {

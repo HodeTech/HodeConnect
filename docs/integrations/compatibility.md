@@ -1,5 +1,7 @@
 # REST v2 istemci uyumluluğu
 
+REST v2 2.2.0 gönderici ve şablon sınıflarına `marketing` ekler. Kapalı enum kullanan istemcileri güncelleyin. [Ticari kapsamı](subscriptions.md) ayrı anahtarlarla sınayın. Duraklatmada boş gönderici listesi, eksik bağlantıda öğe reddi, kabul kaybında özgün anahtarla sorgu ve vazgeçmede iptal bekleyin. Önceki sürüme ait özetleri taşımayın.
+
 [Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.
 
 Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.openapi.json) değiştiğinde ve kapsamlar birleştirilmeden önce çalıştırın. Ürün sunucusu tek sürüm kullanır. [Ağ ve izin kontrolleri](network.md) ayrı yapılır.

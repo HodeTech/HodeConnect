@@ -1,3 +1,4 @@
+import { commercialReady } from "../messaging/commercial.js";
 import {
   blockedRoute,
   candidate,
@@ -188,7 +189,12 @@ async function nextJob(
     throw new Error("Stale worker key");
   await bound(t.db, app, undefined, true);
   if (identity(app)?.policy.mode === "check") return;
-  if (!app.enabled || (await policy(t.db, t.s)).paused) return;
+  if (
+    !app.enabled ||
+    (await policy(t.db, t.s)).paused ||
+    !(await commercialReady(t, app))
+  )
+    return;
   // A stale process must not even reject or erase a newer job.
   if (t.epoch !== undefined) if (!(await verifyGate(t, app, t.epoch))) return;
   if (t.epoch === undefined) t.now = new Date(clock());

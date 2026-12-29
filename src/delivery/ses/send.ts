@@ -150,6 +150,8 @@ function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {
   const v = mail.version2!;
   return (
     route.type === "ses-production" &&
+    (route.commercial === true) === (mail.purpose === "marketing") &&
+    (!route.commercial || !!v.unsubscribe) &&
     // Local asset support does not grant provider qualification. Never
     // silently discard a file or expose another recipient by guessing To.
     (v.unsubscribe === undefined ||
@@ -172,6 +174,11 @@ function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {
 function permitted(route: SesRoute, mail: RenderedMail, now: number) {
   if (!allowedRecipient(route, mail.to.address)) return false;
   if (mail.version2) return permittedV2(route, mail, now);
+  if (
+    mail.purpose === "marketing" ||
+    (route.type === "ses-production" && route.commercial)
+  )
+    return false;
   if (route.type === "ses-canary")
     return (
       !mail.visible &&
@@ -243,7 +250,13 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
   });
 }
 
-function transportFeatures(route: SesRoute) {
+function transportFeatures(route: SesRoute): ProviderPort["features"] {
+  if (route.type === "ses-production" && route.commercial)
+    return {
+      ...features,
+      purposes: ["marketing"],
+      supportsOneClickUnsubscribe: true,
+    };
   return route.type === "ses-production" && route.oneClickOrigins?.length
     ? { ...features, supportsOneClickUnsubscribe: true }
     : features;

@@ -1,0 +1,24 @@
+# Ticari e-posta işletimi
+
+[Karar 0024](../decisions/0024-commercial.md) · [Ürün rehberi](../integrations/subscriptions.md) · [Alan ve rota kanıtı](../../src/access/provider.ts) · [Saha kapıları](../roadmap/phases/07-campaigns/README.md)
+
+## Gönderime kapalı hazırlık
+
+1. Ürün ve operasyon sahipleri kapsamı, izin kaynağını, veri işleyen kararını, saklama süresini ve durdurma sorumlusunu kaydeder. Hedef ortamda M4 ve aynı adayın M4f-10 ve M6-06 kanıtlarını arayın. Ürünün POST, kesinti, iptal ve geri yükleme deneyini inceleyin. Toplu kabul veya bildirim kullanılıyorsa ayrıca sınayın.
+2. Yönetici **Uygulamalar → Yeni uygulama** üzerinden aynı kuruluş, proje ve ortamda ayrı uygulama adıyla kurulum önerir. Göndericilerde **Ticari · tek alıcı** seçin. Her adres ve profil açıkça listelensin. Gönderme, durum, iptal ve olay okuma yetkilerini birlikte seçin. Şablon yönetimini gerekiyorsa ayrıca ekleyin. Kayıt ve onay geçmişini saklayın. Teklif etkinleştirme yapmaz.
+3. Yayın sahibi [kapalı kurulum](product-release.md) için ayrı iş yükünü hazırlar. [Kayıt koşulları](../../src/access/commercial.ts) gereği `sharedSafety: true`, proje ile ortak teknik anahtar, tüm `messaging.senders[].class` değerleri `marketing`, `copies: false`, `schedule: false` ve `route.commercial: true` gerekir. `route.oneClickOrigins` yalnız ürünün onaylı HTTPS kökenlerini içerir. Katalog, ek dosya, taşınabilir rota, Zoho ve deneme gönderimi tanımlamayın. Geliştirmede `sink`, üretimde `ses-production` kullanılır.
+4. Her işlem için ayrı v2 anahtarı oluşturun. `messages.write` anahtarına açık `profiles` verin. `messages.read`, `messages.cancel` ve `events.read` ürün kimlikleri zorunludur. Bildirim işçisi ürün okuyucusunun yerini tutmaz. İmzalı isteğin `spec.provision` alanına tam profil, adres, sınıf ve yetki listesini koyun. `spec.keys` içinde dört yetkiyi koruyun. Teklif, bağ, anahtar ve sertifika geçerliliğini [bağlama denetimiyle](../../src/access/binding.ts) doğrulayın. Önce `check` ile bağlantıyı sınayın. Ticari profiller bu aşamada keşifte görünmez.
+5. **Uygulamalar → Göndericiler** bölümünde durumu, eksikleri ve izinli kökenleri kontrol edin. E-posta stüdyosunda yalnız ticari sınıfta şablon oluşturun. Gönderi için ayrı ürüne ait HTTPS bağlantısı gerekir. Önizleme gerçek teslimat kanıtı vermez.
+
+## Üretim kararı
+
+- Tüm kurulumlarda işlemsel göndericilerden ayrı alan ve doğrulanmış dönüş adresi kullanın. Aynı kurulumda tam gönderen alanı çakışması reddedilir. Üst alan, IP, hesap ve sağlayıcı itibarını ayrıca inceleyin. Gerekli ayrım yoksa etkinleştirmeyin. SES olayları, kota, izleme ayarı, DNS ve yanıt sınaması için [sağlayıcı rehberini](product-release.md#gerçek-taşıma-için-ayrı-kontrol) izleyin.
+- Onaylı yalıtılmış sağlayıcı yeterlilik çalışmasında her gönderen için gerçek alıcı kopyasını inceleyin. Hedef köken ve iki başlık korunmalı. İkisi de aynı geçerli DKIM imzasında yer almalı. Görünür bağlantıyı, GET ve idempotent POST davranışını doğrulayın. Bağlantı sırlarını kaydetmeyin. Bu kanıt için ticari akışı veya mevcut işlem profilini geçici olarak açmayın.
+- İmzalı sağlayıcı kaydında `commercialApproved`, `reputationIsolated` ve `oneClickVerified` yalnız kanıtla `true` olabilir. Alan incelemesi, geçerlilik, sağlayıcı hesabı, bölge, ayrı geri bildirim hattı, kapasite payları ve maliyet kararını saklayın. Eksik kanıtta sıfır tavanı koruyun. İmzalı etkin bağ ve açık yayın kararı sonrası yazıcıyla keşif ve `POST /v2/messages/validate` yapın. İzinsiz alıcıya deneme yapmayın.
+- **Kullanım** ve **Finans** ekranlarında aynı UTC aralığıyla kapsam, gönderici, maliyet tahmini, bekleyen tutar ve sonuçları karşılaştırın. Raporlardaki fiziksel `billing` şeridi ticari amaç kararı vermez. Kuyruk yaşı, öncelikli işçi gecikmesi, 429/503, belirsiz sonuç, geç kanıt, ret ve şikâyeti [alarmlarla](observability.md) birlikte takip edin. Ortak sağlayıcı ve veritabanı için yük altında gecikme hedefini ve bağımsız durdurmayı ölçün. İşletme kotası gerekiyorsa panelden etkinleştirin.
+
+## Durdurma ve geri dönüş
+
+Ürün dalgaları durdurur. Operasyon ilgili **ticari uygulamanın Genel bakış** sekmesinden gönderimi duraklatır. İşçinin yeni aktarım almadığını ve işlemsel akışın sürdüğünü doğrulayın. Yazıcıyı iptal etmek tek başına kuyruk durdurma işlemi değildir. Durum, iptal, olay okuyucusu ve sağlayıcı geri bildirimi açık kalsın. Bu haklardan biri kaybedilirse duraklatmayı açıkça kaydedin. Erişimin geri gelmesiyle eski işlerin kendiliğinden alınmasını önleyin.
+
+Ürün kabulü belirsiz işler dahil vazgeçilen niyetleri anahtarla iptal eder. Aktarılmış işte son kanıtı bekleyin. Eski listeye veya başka sağlayıcıya geçmeyin. Öncelikli gecikme hedef dışındaysa kapasiteyi ve maliyeti yeniden değerlendirin. Tercih, açık işler, erişim ve teknik engelleri uzlaştırın. [Geri yükleme](recovery.md) sonrası ürün onayı almadan duraklatmayı kaldırmayın. Yeni sınıfı tanımayan sürüme canlı veri taşımayın. Geçmişi koruyan uyumlu düzeltme yayımlayın.

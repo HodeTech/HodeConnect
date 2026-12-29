@@ -59,7 +59,7 @@ function readGuide(op: Record<string, unknown>) {
 // The server still independently restricts paths, methods, headers and credentials.
 export function consoleContract(source: string) {
   const spec = JSON.parse(source);
-  if (spec.info.version !== "2.1.0")
+  if (spec.info.version !== "2.2.0")
     throw new Error("Expected the email contract");
   common.parse(spec["x-hodeconnect-console"]);
   const ids = new Set<string>();

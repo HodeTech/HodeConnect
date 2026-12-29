@@ -21,6 +21,12 @@ export const classification = z.strictObject({
   key: slug,
   version: z.string().regex(/^[1-9]\d{0,8}$/),
 });
+export const senderClass = z.enum([
+  "identity",
+  "notification",
+  "transactional",
+  "marketing",
+]);
 export const settings = z.strictObject({
   revision: z.int().positive(),
   defaultProfile: slug.optional(),
@@ -40,7 +46,7 @@ export const settings = z.strictObject({
         address: z.email(),
         name: header.optional(),
         transport: z.enum(["accounts", "alerts", "billing"]),
-        class: z.enum(["identity", "transactional", "notification"]),
+        class: senderClass,
         reply: z.record(slug, z.email()).optional(),
       }),
     )
