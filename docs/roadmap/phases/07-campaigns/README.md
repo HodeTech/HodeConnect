@@ -2,9 +2,11 @@
 
 **27 Aralık 2026 · PR #7 sonrası plan incelemesi · Platform, operasyon ve ürün sahibi.** [Karar 0021](../../../decisions/0021-transport-boundary.md) gereği ürün veya onun seçtiği kampanya sistemi hedef kitleyi, izni ve içeriği yönetir. HodeConnect yalnız yetkilendirilmiş ticari trafiği taşır, teknik durdurma kararını uygular ve alıcı bazında sonuç verir.
 
-**Bugün.** [Tek tıkla abonelikten çıkış başlıkları](../../../integrations/subscriptions.md) belirli koşullarda taşınabilir. Başlık desteği ticari gönderim izni sağlamaz. [Gönderen sınıfları](../../../../src/messaging/settings.ts) ve [sağlayıcı özellikleri](../../../../src/delivery/features.ts) bugün ticari taşımayı açmaz. İşlemsel gönderim profili bunun yerine kullanılamaz.
+**PR #9 birleştiğinde.** [Tek tıkla abonelikten çıkış başlıkları](../../../integrations/subscriptions.md) belirli koşullarda taşınabilir. Başlık desteği ticari gönderim izni sağlamaz. [Gönderen sınıfları](../../../../src/messaging/settings.ts) ve [sağlayıcı özellikleri](../../../../src/delivery/features.ts) o sürümde ticari taşımayı açmaz. İşlemsel gönderim profili bunun yerine kullanılamaz.
 
-**Başlangıç.** M4 kabulü, [M6-06 iptal ve uzlaştırma kanıtı](../06-service-mail/README.md), uygun sağlayıcı ve yetkili ürün sahibinin veri, alıcı izni ve kullanım amacı kararı gerekir. Kapsamda toplu öğe veya olay bildirimi kullanılıyorsa ilgili M6 yeteneği de doğrulanır. İptal ve uzlaştırma her vazgeçmede gerektiği için M6-06 zorunludur. Tekil gönderim ve çekilen olaylarla çalışabilen bir ürün toplu işlem, olay bildirimi veya SMS değerlendirmesini beklemez.
+**Saha başlangıcı.** M4 kabulü, [M6-06 iptal ve uzlaştırma kanıtı](../06-service-mail/README.md), uygun sağlayıcı ve yetkili ürün sahibinin veri, alıcı izni ve kullanım amacı kararı gerekir. Kapsamda toplu öğe veya olay bildirimi kullanılıyorsa ilgili M6 yeteneği de doğrulanır. İptal ve uzlaştırma her vazgeçmede gerektiği için M6-06 zorunludur. Tekil gönderim ve çekilen olaylarla çalışabilen bir ürün toplu işlem, olay bildirimi veya SMS değerlendirmesini beklemez.
+
+**29 Aralık · [Karar 0024](../../../decisions/0024-commercial.md).** Yetki, iptal ve bağımsız duraklatma tek teslim adımıdır. Önce sentetik kabul, ardından aynı sürümle saha kanıtı aranır.
 
 | Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
