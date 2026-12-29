@@ -470,6 +470,28 @@ tests:
           - exp_labels: {reason: throttled, severity: warning, owner: backend}
             exp_annotations: {summary: "Check admission limits and caller retry behavior."}
 
+  - name: combined request and item rejections with identical labels recover
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_batch_items_total{status="429",reason="quota"}'
+        values: '0+0x20 20+0x130'
+      - series: 'hodeconnect_http_requests_total{status="429",reason="quota"}'
+        values: '0+0x20 20+0x130'
+      - series: 'hodeconnect_http_requests_total{status="429",reason="throttled"}'
+        values: '0+0x20 29+0x130'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HodeConnectRequestRejections
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HodeConnectRequestRejections
+        exp_alerts:
+          - exp_labels: {reason: quota, severity: warning, owner: backend}
+            exp_annotations: {summary: "Check admission limits and caller retry behavior."}
+      - eval_time: 9m
+        alertname: HodeConnectRequestRejections
+        exp_alerts: []
+
   - name: external host evidence absent
     alert_rule_test:
       - eval_time: 2m

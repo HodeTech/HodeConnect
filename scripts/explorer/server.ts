@@ -127,6 +127,26 @@ export function createExplorer(
       ],
     ],
     [
+      "/scripts/integration/results.js",
+      [
+        "text/javascript",
+        readFileSync(
+          new URL("../integration/results.js", import.meta.url),
+          "utf8",
+        ),
+      ],
+    ],
+    [
+      "/src/shared/batch.js",
+      [
+        "text/javascript",
+        readFileSync(
+          new URL("../../src/shared/batch.js", import.meta.url),
+          "utf8",
+        ),
+      ],
+    ],
+    [
       "/app.js",
       [
         "text/javascript",
@@ -216,10 +236,9 @@ export function createExplorer(
       if (!body) return stop(413, "oversized");
       headers["content-type"] = format;
       const intent = req.headers["idempotency-key"];
-      if (
-        (path === "/v2/messages" || path === "/v2/submissions/batch") &&
-        typeof intent === "string"
-      )
+      if (path === "/v2/submissions/batch" && intent !== undefined)
+        return stop(400, "bad_request");
+      if (path === "/v2/messages" && typeof intent === "string")
         headers["idempotency-key"] = intent;
     } else if (
       req.headers["transfer-encoding"] ||

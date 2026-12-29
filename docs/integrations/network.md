@@ -43,7 +43,7 @@
 | Makine içi | HodeConnect HAProxy → kendi `127.0.0.1:3100` dinleyicisi | TCP geçişi. TLS, API sürecinde sonlanır. Ürün istemcisi doğrudan 3100’e bağlanmaz |
 | Ürün yardımcı hizmetleri | Ürün işçisi → kendi onaylı DNS, zaman ve kimlik teslim hizmetleri | Yerel altyapı politikasındaki hedeflerle sınırla. Bunlar HodeConnect personel ve yönetim yollarını gerektirmez |
 | İsteğe bağlı bildirim | Ayrı işçi → onaylı ürün dinleyicisi | [mTLS, özel IP ve imza](notifications.md). Ürün isteği hedef belirlemez |
-| Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v2/events` ile çekilir. Üründe webhook veya yeni bir genel giriş portu gerekmez |
+| Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v2/events` ile çekilir. Çekme için üründe dinleyici gerekmez. İsteğe bağlı bildirim yalnız özel IPv4 ve `.internal` hedefi kullanır. Genel giriş açmayın |
 
 **Kurulum sırası**
 

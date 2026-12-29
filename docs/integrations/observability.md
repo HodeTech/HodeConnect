@@ -116,3 +116,7 @@ Dönem raporunda kapsamı, zamanı, profili, doğrudan içerik için tür ve sü
 ## Etkin üretim bağlantısının süresi
 
 Platform ekibi [bağ yenileme alarmını](../runbooks/observability.md#bindingexpiring) API ve işçi için ayrı izler. Ürün tarafı kesinti sırasında yeni işi bekletir, durumunu bilmediği başvuruları aynı kimlikle [uzlaştırır](operations.md). Bağ süresinin dolması, kabul edilmiş bir e-postanın iptal edildiğini göstermez.
+
+### Toplu gönderim ve isteğe bağlı bildirim
+
+HTTP durumunu ve [öğe sonuçlarını](batch.md) ayrı sayın. 200 içinde kota reddi olabilir. İstek düzeyinde 429 hiçbir öğe üretmeyebilir. Kayıp yanıtta uzlaştırılmamış anahtarların sayısını izleyin. [Bildirim](notifications.md) alan üründe son kalıcı kayıt, yinelenen olay ve imza retlerini izleyin. Ürünün son başarılı çekmesini ayrıca ölçün. Alıcı, anahtar, imza, olay kimliği veya gövdeyi metrik etiketi yapmayın.

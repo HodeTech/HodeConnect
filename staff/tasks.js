@@ -1324,8 +1324,15 @@ export function tasks(ui, view, user, navigate) {
     function credentialUse(key) {
       if (key.notificationRelay)
         return t("Bildirim işçisi", "Notification relay");
-      return key.scopes.includes("messages.write") && key.apiVersion === 2
-        ? (key.profiles?.join(", ") ?? t("Tüm profiller", "All profiles"))
+      if (key.scopes.includes("messages.write") && key.apiVersion === 2)
+        return [
+          key.batch && t("Toplu gönderim", "Batch submission"),
+          key.profiles?.join(", ") ?? t("Tüm profiller", "All profiles"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      return key.scopes.includes("events.read")
+        ? t("Ürün okuyucusu", "Product reader")
         : "";
     }
     function credentialAction(key) {
@@ -1351,7 +1358,7 @@ export function tasks(ui, view, user, navigate) {
           box(
             "stack",
             el("strong", key.scopes.join(", ")),
-            el("small", credentialUse(key)),
+            ...(credentialUse(key) ? [el("small", credentialUse(key))] : []),
             el(
               "small",
               key.id.slice(0, 12) +

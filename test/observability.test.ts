@@ -767,9 +767,35 @@ test("M4e-15 | the first upload and validation failure increment existing series
 
 test("M6-03 | first batch rejections are measurable and retain the refusal reason", async () => {
   const obs = new Observability("api", undefined, false);
+  const normal = obs.request("POST", "/v2/submissions/batch", "batch");
+  normal.item(202);
+  normal.finish(200);
+  obs.request("GET", "/v2/extensions", "extensions").finish(200);
+  const samples = (await obs.registry.metrics()).split("\n");
+  for (const op of ["batch", "extensions"])
+    assert.ok(
+      samples.some(
+        (line) =>
+          line.startsWith("hodeconnect_http_requests_total{") &&
+          line.includes('operation="' + op + '"') &&
+          line.includes('status="200"') &&
+          line.endsWith(" 1"),
+      ),
+    );
+  assert.ok(
+    samples.some(
+      (line) =>
+        line.startsWith("hodeconnect_batch_items_total{") &&
+        line.includes('status="202"') &&
+        line.includes('reason="normal"') &&
+        line.endsWith(" 1"),
+    ),
+  );
   for (const reason of ["quota", "throttled"]) {
     const metric = new RegExp(
-      'hodeconnect_batch_items_total\\{[^}]*reason="' + reason + '"[^}]*\\} ',
+      'hodeconnect_batch_items_total\\{(?=[^}]*status="429")[^}]*reason="' +
+        reason +
+        '"[^}]*\\} ',
     );
     assert.match(
       await obs.registry.metrics(),

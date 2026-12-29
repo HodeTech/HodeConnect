@@ -1,4 +1,5 @@
-import { batch, batchEnabled, maxItems, publicField } from "./batch.js";
+import { maxItems, maxBytes } from "../shared/batch.js";
+import { batch, batchEnabled, publicField } from "./batch.js";
 import { catalogQuery } from "../messaging/library.js";
 import { createServer as secureServer } from "node:https";
 import { binding, matchPeer, notificationApproval } from "../access/binding.js";
@@ -28,7 +29,11 @@ const templateBytes = 544 * 1024;
 function bad(): never {
   throw new Problem(400, "bad_request");
 }
-export async function body(req: IncomingMessage, max = 32768) {
+export async function body(
+  req: IncomingMessage,
+  max = maxBytes,
+  maxDepth = 12,
+) {
   if (
     !/^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/i.test(
       req.headers["content-type"] ?? "",
@@ -46,7 +51,7 @@ export async function body(req: IncomingMessage, max = 32768) {
     if (size > max) throw new Problem(413, "oversized");
     chunks.push(chunk);
   }
-  return decode(Buffer.concat(chunks));
+  return decode(Buffer.concat(chunks), maxDepth);
 }
 export function checkHeaders(
   req: IncomingMessage,
@@ -178,10 +183,7 @@ async function readRoute(
     return {
       scope: caps.scope,
       notifications: notificationApproval(caller),
-      batch:
-        batchEnabled(caller) && caps.senders.length > 0
-          ? { maxItems, maxBytes: 32768 }
-          : null,
+      batch: batchEnabled(caller) ? { maxItems, maxBytes } : null,
     };
   }
   if (path === "/v2/templates") {
@@ -236,7 +238,8 @@ export async function route(
     if (!batchEnabled(caller)) throw new Problem(403, "forbidden");
     if (req.headers["idempotency-key"] !== undefined) bad();
     return batch(
-      await body(req),
+      // The envelope adds an object, the items array and one item wrapper.
+      await body(req, maxBytes, 15),
       store,
       caller,
       parent,
@@ -386,8 +389,7 @@ export function transport(dispatch: typeof route) {
               store,
               encodeParent(observed?.span),
               (extra) => {
-                sources.charge(source, extra);
-                keys.charge(caller.key.sha256, extra);
+                sources.charge(source, extra, keys, caller.key.sha256);
               },
               observed?.item,
             ),

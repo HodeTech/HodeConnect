@@ -1,3 +1,4 @@
+import { itemCodes } from "../shared/batch.js";
 import { binding, followsRenewals } from "../access/binding.js";
 import { syntheticCapacity } from "../access/capacity.js";
 import { SpanKind, type Span } from "@opentelemetry/api";
@@ -43,8 +44,8 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 // Never pass an incoming URL, exception object, body or header to a recorder.
 function readOperation(url: string) {
   if (url === "/v2/templates") return "templates";
-  if (url === "/v2/capabilities" || url === "/v2/extensions")
-    return "capabilities";
+  if (url === "/v2/extensions") return "extensions";
+  if (url === "/v2/capabilities") return "capabilities";
   if (url.startsWith("/v2/assets/")) return "asset";
   if (url === "/v2/events") return "events";
   if (/^\/v2\/messages\/[^/]+(?:\/delivery)?$/.test(url)) return "status";
@@ -384,9 +385,15 @@ export class Observability {
         prefix: "hodeconnect_",
       });
     this.registerHttp(unidentified);
-    if (role === "api" || role === "all")
+    if (role === "api" || role === "all") {
+      for (const status of [
+        "202",
+        ...Object.keys(itemCodes).filter((x) => x !== "429"),
+      ])
+        this.batchItems.inc({ status, reason: "normal" }, 0);
       for (const reason of ["quota", "throttled"])
         this.batchItems.inc({ status: "429", reason }, 0);
+    }
     this.db.set(0);
     this.available.set(0);
   }
@@ -399,6 +406,7 @@ export class Observability {
       "validate",
       "status",
       "capabilities",
+      "extensions",
       "templates",
       "library",
       "cancel",

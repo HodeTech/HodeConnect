@@ -1,3 +1,4 @@
+import { batchItems } from "/scripts/integration/results.js";
 import {
   prepare,
   plan,
@@ -92,23 +93,15 @@ export function setupForms(el, json, reset) {
   function apply(submitting, pin) {
     const program = plan(el("afterScript").value, variables);
     const keys = (text) => {
-      let data;
       try {
-        data = JSON.parse(text);
+        return (
+          "batch:" + JSON.stringify(batchItems(text).map((item) => item.key))
+        );
       } catch {
-        throw new Error("Geçerli bir JSON gövdesi girin.");
+        throw new Error(
+          "1–8 öğe ekleyin. Her öğede yalnızca benzersiz bir anahtar (16–96 karakter) ve message gövdesi olmalı.",
+        );
       }
-      if (
-        !Array.isArray(data?.items) ||
-        data.items.length < 1 ||
-        data.items.length > 8 ||
-        data.items.some(
-          (x) =>
-            typeof x?.key !== "string" || !/^[a-zA-Z0-9_-]{16,96}$/.test(x.key),
-        )
-      )
-        throw new Error("1–8 öğe ekleyin. Her anahtar 16–96 karakter olmalı.");
-      return "batch:" + JSON.stringify(data.items.map((item) => item.key));
     };
     const key =
       active === "batch"

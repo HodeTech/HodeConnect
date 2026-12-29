@@ -189,6 +189,14 @@ const metadata = [
   "contracts/catalog/examples.json",
   "contracts/catalog/uptimefinch.lock.json",
 ];
+const notificationFiles = [
+  "api/batch",
+  "shared/batch",
+  "notifications/main",
+  "notifications/protocol",
+  "notifications/relay",
+  "notifications/transport",
+].map((name) => "dist/src/" + name + ".js");
 function manifest(files) {
   check(
     !Object.keys(files).some(
@@ -205,7 +213,7 @@ function manifest(files) {
     "dist/src/staff/main.js",
     "dist/src/staff/usage.js",
     "dist/src/messaging/submission.js",
-    "dist/src/notifications/main.js",
+    ...notificationFiles,
     "dist/src/platform/plan.js",
     ...panelAssets,
     ...metadata,
@@ -362,7 +370,17 @@ function validate(bytes, proof, expected, now, reference) {
   phase = "comparison with revision build";
   check(bytes.equals(reference));
   phase = "fixture and inventory checks";
-  const paths = JSON.parse(artifact.files["contracts/v2.openapi.json"]).paths;
+  const { paths, info, webhooks } = JSON.parse(
+    artifact.files["contracts/v2.openapi.json"],
+  );
+  check(
+    info.version === "2.1.0" &&
+      JSON.parse(artifact.files["contracts/staff.openapi.json"]).info
+        .version === "1.5.0" &&
+      paths["/v2/extensions"]?.get?.operationId === "extensions" &&
+      paths["/v2/submissions/batch"]?.post?.operationId === "batch" &&
+      webhooks?.deliveryEvent?.post?.operationId === "receiveNotification",
+  );
   check(
     paths["/v2/messages"]?.post &&
       Object.keys(paths).every((path) => path.startsWith("/v2/")),
@@ -444,6 +462,7 @@ function rehearse(allowDirty) {
     now,
   );
   for (const key of [
+    ...notificationFiles,
     "db/004.sql",
     "db/staff/001.sql",
     "db/staff/002.sql",

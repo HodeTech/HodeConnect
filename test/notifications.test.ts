@@ -1,9 +1,23 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { control, credentialId } from "../src/access/control.js";
+import { execFile, spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { generateKeyPairSync, randomUUID, X509Certificate } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import {
+  createPublicKey,
+  generateKeyPairSync,
+  randomUUID,
+  X509Certificate,
+} from "node:crypto";
+import {
+  symlinkSync,
+  renameSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { createServer } from "node:https";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -28,6 +42,7 @@ import {
   Relay,
   Gap,
   Denied,
+  Temporary,
   type Transport,
 } from "../src/notifications/relay.js";
 import { connect } from "../src/notifications/transport.js";
@@ -107,6 +122,8 @@ test("M6-04 | verify exact bytes, generation, scope and signer rotation before d
     for (const change of [
       { scope: "lab/mail/other/development" },
       { subscription: "other" },
+      { signers: [] },
+      { validUntil: "2020-01-01T00:00:00Z" },
       { generation: randomUUID() },
     ])
       assert.equal(
@@ -172,6 +189,31 @@ test("M6-04 | retries are bounded across restarts and preserve a separate reader
     restarted.close();
   }
   assert.equal(calls, 4);
+  const exhausted = open();
+  exhausted.resumeVerified();
+  assert.equal(exhausted.status().attempts, 0);
+  assert.equal(exhausted.status().pending, true);
+  exhausted.close();
+  for (const field of ["api", "target"] as const) {
+    assert.throws(
+      () =>
+        new Relay(
+          file,
+          { ...plan, [field]: { ...plan[field], name: "other.internal" } },
+          io,
+        ),
+      /generation mismatch/,
+    );
+  }
+  new Relay(
+    file,
+    {
+      ...plan,
+      signers: [keyId(second.publicKey)],
+      target: { ...plan.target, serverKeys: ["0".repeat(64)] },
+    },
+    io,
+  ).close();
   assert.throws(
     () => new Relay(file, { ...plan, generation: randomUUID() }, io),
   );
@@ -268,6 +310,8 @@ test("M6-04 | no egress after approval changes or event loss, slow target isolat
 test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotation and refusal", async (t) => {
   const dir = folder(t);
   certificates(dir);
+  const dest = folder(t);
+  certificates(dest);
   const file = (name: string) => readFileSync(join(dir, name));
   const write = (name: string, value: string | Buffer) =>
     writeFileSync(join(dir, name), value, { mode: 0o600 });
@@ -280,9 +324,11 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
     );
   signer(first);
   for (const side of ["source", "destination"]) {
-    write(side + "-ca.pem", file("ca.pem"));
-    write(side + "-cert.pem", file("client.pem"));
-    write(side + "-key.pem", file("client-key.pem"));
+    const source = (name: string) =>
+      readFileSync(join(side === "source" ? dir : dest, name));
+    write(side + "-ca.pem", source("ca.pem"));
+    write(side + "-cert.pem", source("client.pem"));
+    write(side + "-key.pem", source("client-key.pem"));
   }
   let config: Plan;
   const openInbox = () => new DatabaseSync(join(dir, "inbox.db"));
@@ -297,7 +343,7 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   let slow = false;
   const packets: string[] = [];
   let refusal = false;
-  const target = createServer(tlsConfig(dir), async (req, res) => {
+  const target = createServer(tlsConfig(dest), async (req, res) => {
     assert.equal(req.method, "POST");
     assert.equal(req.url, path);
     assert.equal(req.headers.authorization, undefined);
@@ -343,7 +389,13 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
     return {
       ...endpoint,
       port: addr.port,
-      serverKeys: [keyId(new X509Certificate(file("cert.pem")).publicKey)],
+      serverKeys: [
+        keyId(
+          new X509Certificate(
+            readFileSync(join(http === target ? dest : dir, "cert.pem")),
+          ).publicKey,
+        ),
+      ],
     };
   };
   const targetEndpoint = await serve(target);
@@ -391,7 +443,16 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
     ],
   };
   const apps = registry([base]);
-  const api = server(apps, store, undefined, dir);
+  // A separate store avoids suppressing API samples from the submitter's recent write.
+  const api = server(
+    apps,
+    new Store(
+      pool,
+      new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")),
+    ),
+    undefined,
+    dir,
+  );
   config = manifest.parse({
     ...plan,
     target: targetEndpoint,
@@ -399,6 +460,10 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   });
   const notifications = bindingDigest(config);
   const reader = { ...base.credentials[1]!, notifications };
+  assert.throws(
+    () => registry([{ ...base, credentials: [reader] }]),
+    /independent product reader/,
+  );
   assert.throws(() =>
     registry([
       { ...base, credentials: [{ ...reader, scopes: ["messages.write"] }] },
@@ -431,6 +496,26 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
       randomToken(),
     );
   await submit();
+  const sampled = async () => {
+    const db = await pool.connect();
+    try {
+      await db.query("begin");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [
+        config.scope,
+      ]);
+      return (
+        await db.query(
+          "SELECT last_api_at,last_feed_at FROM hm_stream WHERE scope=$1",
+          [config.scope],
+        )
+      ).rows[0]!;
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
+  };
+  const initialActivity = await sampled();
+  assert.equal(initialActivity.last_feed_at, null);
   write("plan.json", JSON.stringify(config));
   const cli = (...args: string[]) =>
     execFileSync(
@@ -439,15 +524,32 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     ).trim();
   const stateDir = folder(t);
+  const linked = folder(t);
+  symlinkSync(join(linked, "missing"), join(linked, "progress.db"));
+  assert.throws(() => cli("init", dir, linked));
+  const executable = "dist/src/notifications/main.js";
+  assert.match(
+    (
+      await promisify(execFile)(process.execPath, [
+        executable,
+        "preflight",
+        dir,
+      ])
+    ).stdout,
+    /No POST/,
+  );
+  assert.equal(packets.length, 0);
   assert.equal(cli("digest", dir), notifications);
   assert.throws(() => cli("run", dir, stateDir));
   cli("init", dir, stateDir);
+  renameSync(join(dir, "token"), join(dir, "offline"));
   assert.deepEqual(JSON.parse(cli("status", dir, stateDir)), {
     hold: null,
     attempts: 0,
     pending: false,
     checkpoint: false,
   });
+  renameSync(join(dir, "offline"), join(dir, "token"));
   assert.throws(() => cli("init", dir, stateDir));
   const state = join(dir, "checkpoint");
   let now = Date.now();
@@ -465,37 +567,39 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   assert.deepEqual(packets, config.signers);
   assert.equal(count("wakeup"), 1);
   assert.equal((await next.tick()).status, "idle");
-  const sampled = async () => {
-    const db = await pool.connect();
-    try {
-      await db.query("begin");
-      await db.query("select set_config('hodeconnect.scope',$1,true)", [
-        config.scope,
-      ]);
-      return (
-        await db.query("SELECT last_feed_at FROM hm_stream WHERE scope=$1", [
-          config.scope,
-        ])
-      ).rows[0]!.last_feed_at;
-    } finally {
-      await db.query("rollback");
-      db.release();
-    }
-  };
-  assert.equal(await sampled(), null);
+  assert.deepEqual(await sampled(), initialActivity);
   const pull = await store.events(
     { app, key: app.credentials[2]! },
     undefined,
     50,
   );
   assert.equal(pull.items.length, 1);
-  assert.ok(await sampled());
-  await assert.rejects(connect(config, dir).read("0_" + "a".repeat(43)), Gap);
+  assert.ok((await sampled()).last_feed_at);
+  const source = connect(config, dir);
+  await assert.rejects(source.read("0_" + "a".repeat(43)), Gap);
+  assert.equal(source.reason(), "source_http_400");
+  await assert.rejects(
+    source.read(
+      new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")).cursor(
+        config.scope,
+        "999999",
+      ),
+    ),
+    Gap,
+  );
+  assert.equal(source.reason(), "source_http_410");
+  await assert.rejects(
+    connect(
+      { ...config, target: { ...config.target, name: "different.internal" } },
+      dir,
+    ).post(event),
+  );
   const wrong = connect(
     { ...config, target: { ...config.target, serverKeys: ["0".repeat(64)] } },
     dir,
   );
   await assert.rejects(wrong.post(event));
+  assert.equal(wrong.reason(), "target_tls");
   assert.equal(packets.length, 2);
   refusal = true;
   await submit();
@@ -553,6 +657,35 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   assert.equal(count("wakeup"), 4);
   await reconcile();
   assert.equal(count("effect"), 2);
+  write("plan.json", JSON.stringify(config));
+  const checkpoint = folder(t);
+  cli("init", dir, checkpoint);
+  const proc = spawn(process.execPath, [executable, "run", dir, checkpoint]);
+  const exit = once(proc, "exit");
+  t.after(() => {
+    proc.kill();
+  });
+  const [signal] = await once(proc.stdout, "data");
+  assert.equal(JSON.parse(signal).status, "delivered");
+  proc.kill("SIGTERM");
+  assert.equal((await exit)[0], 0);
+  const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(() => operator.end());
+  const before = packets.length;
+  await control(
+    operator,
+    [app],
+    ["revoke", config.scope, "0", "LAB-22", credentialId(reader.sha256)],
+  );
+  await assert.rejects(
+    promisify(execFile)(process.execPath, [executable, "run", dir, checkpoint]),
+    { code: 2 },
+  );
+  assert.equal(JSON.parse(cli("status", dir, checkpoint)).hold, "disabled");
+  assert.equal(JSON.parse(cli("resume-verified", dir, checkpoint)).hold, null);
+  await assert.rejects(connect(config, dir).preflight(), Denied);
+  assert.equal(packets.length, before);
+  await store.events({ app, key: app.credentials[2]! }, undefined, 50);
 });
 
 test("M6-04 | stop during approval does not claim a new delivery", async () => {
@@ -592,31 +725,58 @@ test("M6-04 | pending event divergence holds the relay and storage failures are 
   now += 1000;
   assert.equal((await r.tick()).status, "gap");
   r.close();
-  const file = join(folder(t), "fault");
-  const failure = new Relay(
-    file,
+  for (const outcome of ["refused", "ack"] as const) {
+    const file = join(folder(t), "fault");
+    const failure = new Relay(
+      file,
+      plan,
+      stub({
+        post: async () => {
+          const conn = new DatabaseSync(file);
+          conn.exec(
+            "CREATE TRIGGER fail BEFORE UPDATE ON progress BEGIN SELECT RAISE(ABORT,'failed checkpoint'); END;",
+          );
+          conn.close();
+          return outcome;
+        },
+      }),
+      Date.now,
+      true,
+    );
+    await assert.rejects(failure.tick(), /failed checkpoint/);
+    failure.close();
+  }
+});
+
+test("M6-04 | a reader requires exact live approval after the read and before POST", async () => {
+  const grant = { scope: plan.scope, notifications: bindingDigest(plan) };
+  const order: string[] = [];
+  const control = new Relay(
+    ":memory:",
     plan,
     stub({
+      read: async (after) => {
+        order.push("read");
+        return stub().read(after);
+      },
+      approval: async () => {
+        order.push("approval");
+        return { ...grant, batch: null };
+      },
       post: async () => {
-        const conn = new DatabaseSync(file);
-        conn.exec(
-          "CREATE TRIGGER fail BEFORE UPDATE ON progress BEGIN SELECT RAISE(ABORT,'failed checkpoint'); END;",
-        );
-        conn.close();
-        return "refused";
+        order.push("post");
+        return "ack";
       },
     }),
     Date.now,
     true,
   );
-  await assert.rejects(failure.tick(), /failed checkpoint/);
-  failure.close();
-});
-
-test("M6-04 | a reader requires exact live approval after the read and before POST", async () => {
-  const grant = { scope: plan.scope, notifications: bindingDigest(plan) };
+  assert.equal((await control.tick()).status, "delivered");
+  assert.deepEqual(order, ["read", "approval", "post"]);
+  control.close();
   for (const result of [
     grant,
+    { ...grant, batch: null, notifications: "9".repeat(64) },
     { ...grant, batch: {} },
     { ...grant, batch: null, extra: true },
     { scope: plan.scope, notifications: null, batch: null },
@@ -673,4 +833,78 @@ test("M6-04 | repeated page cycles and changed retry positions hold across resta
   assert.equal((await changed.tick()).status, "gap");
   assert.equal(changed.status().attempts, 1);
   changed.close();
+});
+
+test("M6-04 | throttle delay is bounded and a malformed page holds without POST", async () => {
+  let reads = 0;
+  const relay = new Relay(
+    ":memory:",
+    plan,
+    stub({
+      read: async () => {
+        if (!reads++) throw new Temporary(45000);
+        return { items: [] };
+      },
+      post: async () => assert.fail(),
+    }),
+    Date.now,
+    true,
+  );
+  assert.deepEqual(await relay.tick(), {
+    status: "source_error",
+    delay: 45000,
+  });
+  assert.equal((await relay.tick()).status, "disabled");
+  assert.equal(relay.status().attempts, 0);
+  relay.close();
+});
+
+test("M6-04 | published signature verifies independently of the encoder", () => {
+  const { publicKeySpkiBase64, rawBody, signature } = JSON.parse(
+    readFileSync("contracts/notification-vector.json", "utf8"),
+  );
+  const key = createPublicKey({
+    key: Buffer.from(publicKeySpkiBase64, "base64"),
+    format: "der",
+    type: "spki",
+  });
+  const notice = JSON.parse(rawBody);
+  const expected = {
+    ...plan,
+    scope: notice.scope,
+    subscription: notice.subscription,
+    generation: notice.generation,
+    signers: [keyId(key)],
+  };
+  assert.deepEqual(
+    verifyNotice(
+      Buffer.from(rawBody),
+      signature,
+      expected,
+      [key],
+      notice.issuedAt * 1000,
+    ),
+    notice,
+  );
+});
+
+test("M6-04 | expiry at the approval boundary holds without claiming a delivery", async () => {
+  let now = Date.parse(plan.validUntil) - 1;
+  const relay = new Relay(
+    ":memory:",
+    plan,
+    stub({
+      approval: async () => {
+        now++;
+        return stub().approval();
+      },
+      post: async () => assert.fail(),
+    }),
+    () => now,
+    true,
+  );
+  assert.equal((await relay.tick()).status, "disabled");
+  assert.throws(() => relay.resumeVerified());
+  assert.equal(relay.status().pending, false);
+  relay.close();
 });

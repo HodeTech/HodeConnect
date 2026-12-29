@@ -1,0 +1,5 @@
+{
+  "publicKeySpkiBase64": "MCowBQYDK2VwAyEAwU/ytkAzjz/Uh+4i9cwK6pHC5vTaqc5dAZj31g2cM9c=",
+  "rawBody": "{\"scope\":\"example/mail/backend/development\",\"subscription\":\"delivery\",\"generation\":\"bfe3d700-c049-4efe-b80e-a09c110d2507\",\"version\":1,\"keyId\":\"fcd4d54aee0a0a430c8ebaffe744a2b8acfce10c0f699da02057892b32041e04\",\"issuedAt\":1896343200,\"event\":{\"eventId\":\"evt_0123456789abcdefghijklmn\",\"recordedAt\":\"2030-02-03T10:00:00Z\",\"kind\":\"admission\",\"message\":{\"id\":\"msg_abcdefghijklmn0123456789\",\"revision\":1,\"state\":\"queued\"}}}",
+  "signature": "ZO128tcHBz-rda2Lm_9N6ZVxYidjLtcSm4hedjV7ZjM7lXtRMy18TI4qSQ8wN-Q1TWDu1-CtkYwLEtL_iGcnDw"
+}

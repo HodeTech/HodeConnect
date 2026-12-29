@@ -1880,7 +1880,8 @@
       },
       "IntentKey": {
         "type": "string",
-        "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])"
+        "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])",
+        "description": "One durable intent key per item. Preserve the original key and message for reconciliation and bounded retries."
       },
       "BatchResponse": {
         "type": "object",
@@ -1931,9 +1932,7 @@
                     },
                     "status": {
                       "enum": [
-                        400,
                         403,
-                        404,
                         409,
                         413,
                         422,
@@ -1942,27 +1941,19 @@
                     },
                     "code": {
                       "enum": [
-                        "bad_request",
-                        "unauthenticated",
                         "forbidden",
-                        "missing",
-                        "cursor_expired",
                         "conflict",
-                        "too_late",
+                        "cancelled",
                         "oversized",
-                        "unsupported_media",
                         "invalid_message",
-                        "quota_exceeded",
-                        "quota_request_too_large",
-                        "sender_unavailable",
-                        "template_unavailable",
                         "invalid_asset",
                         "asset_unavailable",
+                        "template_unavailable",
+                        "sender_unavailable",
                         "locale_unavailable",
-                        "contract_changed",
-                        "cancelled",
-                        "throttled",
-                        "unavailable"
+                        "quota_request_too_large",
+                        "quota_exceeded",
+                        "throttled"
                       ]
                     },
                     "field": {
@@ -1974,18 +1965,6 @@
                     }
                   },
                   "oneOf": [
-                    {
-                      "properties": {
-                        "status": {
-                          "const": 400
-                        },
-                        "code": {
-                          "enum": [
-                            "bad_request"
-                          ]
-                        }
-                      }
-                    },
                     {
                       "properties": {
                         "status": {
@@ -2001,26 +1980,12 @@
                     {
                       "properties": {
                         "status": {
-                          "const": 404
-                        },
-                        "code": {
-                          "enum": [
-                            "missing"
-                          ]
-                        }
-                      }
-                    },
-                    {
-                      "properties": {
-                        "status": {
                           "const": 409
                         },
                         "code": {
                           "enum": [
                             "conflict",
-                            "cancelled",
-                            "contract_changed",
-                            "too_late"
+                            "cancelled"
                           ]
                         }
                       }
@@ -2076,7 +2041,8 @@
               ]
             },
             "minItems": 1,
-            "maxItems": 8
+            "maxItems": 8,
+            "description": "One result per input in order, indexed from zero. A 202 receipt confirms admission only. Reconcile each original key on a missing or invalid response."
           }
         }
       },
@@ -2106,6 +2072,7 @@
             "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
           },
           "batch": {
+            "description": "Null unless this writer may submit a batch. maxBytes applies to the entire UTF-8 body.",
             "oneOf": [
               {
                 "type": "null"
@@ -2164,7 +2131,7 @@
             "properties": {
               "eventId": {
                 "type": "string",
-                "pattern": "^evt_[\\w-]{16,64}$(?![\\s\\S])"
+                "pattern": "^evt_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
               },
               "recordedAt": {
                 "type": "string",
@@ -2188,7 +2155,7 @@
                 "properties": {
                   "id": {
                     "type": "string",
-                    "pattern": "^msg_[\\w-]{16,64}$(?![\\s\\S])"
+                    "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
                   },
                   "revision": {
                     "type": "integer",
@@ -2296,21 +2263,6 @@
           }
         }
       },
-      "Error404": {
-        "description": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem"
-            }
-          }
-        },
-        "headers": {
-          "X-Request-Id": {
-            "$ref": "#/components/headers/RequestId"
-          }
-        }
-      },
       "Error429": {
         "description": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
         "content": {
@@ -2354,6 +2306,21 @@
               "type": "integer",
               "minimum": 1
             }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         }
       },
@@ -3443,6 +3410,14 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Extensions"
+                },
+                "example": {
+                  "scope": "example/mail/backend/development",
+                  "batch": {
+                    "maxItems": 8,
+                    "maxBytes": 32768
+                  },
+                  "notifications": null
                 }
               }
             }
@@ -3455,12 +3430,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -3534,6 +3503,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BatchResponse"
+                },
+                "example": {
+                  "results": [
+                    {
+                      "index": 0,
+                      "status": 202,
+                      "receipt": {
+                        "id": "sub_aaaaaaaaaaaaaaaaaaaaaaaa",
+                        "acceptedAt": "2030-02-03T10:00:00Z",
+                        "expiresAt": "2030-02-03T10:10:00Z",
+                        "selection": {
+                          "mode": "direct",
+                          "senderProfile": "alerts",
+                          "policyRevision": 1
+                        },
+                        "recipients": [
+                          {
+                            "role": "to",
+                            "index": 0,
+                            "messageId": "msg_abcdefghijklmn0123456789",
+                            "state": "queued",
+                            "revision": 1
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "status": 422,
+                      "field": "/to",
+                      "code": "invalid_message"
+                    }
+                  ]
                 }
               }
             }
@@ -3547,20 +3549,11 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          },
           "413": {
             "$ref": "#/components/responses/Error413"
           },
           "415": {
             "$ref": "#/components/responses/Error415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error422"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -3654,7 +3647,10 @@
           "examples": {
             "pair": "İki ayrı içerik"
           }
-        }
+        },
+        "x-forbidden-headers": [
+          "Idempotency-Key"
+        ]
       }
     },
     "/v2/messages": {
@@ -4852,6 +4848,22 @@
     "deliveryEvent": {
       "post": {
         "operationId": "receiveNotification",
+        "x-hodeconnect-signature": {
+          "path": "/hodeconnect/events",
+          "algorithm": "Ed25519",
+          "encoding": "base64url-unpadded",
+          "prefixUtf8": "HodeConnect notifications/1\nPOST /hodeconnect/events\n",
+          "payload": "original-body-bytes",
+          "keyId": "SHA-256 SPKI DER lowercase hex",
+          "issuedAt": "Unix seconds",
+          "skewSeconds": 300,
+          "maxBytes": 4096,
+          "vector": {
+            "publicKeySpkiBase64": "MCowBQYDK2VwAyEAwU/ytkAzjz/Uh+4i9cwK6pHC5vTaqc5dAZj31g2cM9c=",
+            "rawBody": "{\"scope\":\"example/mail/backend/development\",\"subscription\":\"delivery\",\"generation\":\"bfe3d700-c049-4efe-b80e-a09c110d2507\",\"version\":1,\"keyId\":\"fcd4d54aee0a0a430c8ebaffe744a2b8acfce10c0f699da02057892b32041e04\",\"issuedAt\":1896343200,\"event\":{\"eventId\":\"evt_0123456789abcdefghijklmn\",\"recordedAt\":\"2030-02-03T10:00:00Z\",\"kind\":\"admission\",\"message\":{\"id\":\"msg_abcdefghijklmn0123456789\",\"revision\":1,\"state\":\"queued\"}}}",
+            "signature": "ZO128tcHBz-rda2Lm_9N6ZVxYidjLtcSm4hedjV7ZjM7lXtRMy18TI4qSQ8wN-Q1TWDu1-CtkYwLEtL_iGcnDw"
+          }
+        },
         "summary": "Optional signed event notification",
         "description": "POST /hodeconnect/events on the approved product endpoint only. Verify Ed25519 over the documented context and original bytes, then deduplicate and persist before acknowledging. Pull is authoritative.",
         "security": [
@@ -4866,7 +4878,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{86}$"
+              "pattern": "^[A-Za-z0-9_-]{86}$(?![\\s\\S])"
             }
           }
         ],
@@ -4876,6 +4888,24 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Notification"
+              },
+              "example": {
+                "scope": "example/mail/backend/development",
+                "subscription": "delivery",
+                "generation": "bfe3d700-c049-4efe-b80e-a09c110d2507",
+                "version": 1,
+                "keyId": "fcd4d54aee0a0a430c8ebaffe744a2b8acfce10c0f699da02057892b32041e04",
+                "issuedAt": 1896343200,
+                "event": {
+                  "eventId": "evt_0123456789abcdefghijklmn",
+                  "recordedAt": "2030-02-03T10:00:00Z",
+                  "kind": "admission",
+                  "message": {
+                    "id": "msg_abcdefghijklmn0123456789",
+                    "revision": 1,
+                    "state": "queued"
+                  }
+                }
               }
             }
           }

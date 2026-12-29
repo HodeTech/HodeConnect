@@ -12,8 +12,34 @@ export type Transport = {
 };
 export class Gap extends Error {}
 export class Denied extends Error {}
+export class Temporary extends Error {
+  constructor(public readonly retryAfter = 0) {
+    super();
+  }
+}
+// Only stable endpoint coordinates belong in the checkpoint. Renewals of
+// approved pins and signers still require a fresh live plan digest.
+function endpoints({ api, target }: Plan) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify(
+        [api, target].map(({ name, address, port }) => [name, address, port]),
+      ),
+    )
+    .digest("hex");
+}
+export async function approved(plan: Plan, transport: Transport) {
+  return z
+    .strictObject({
+      scope: z.literal(plan.scope),
+      batch: z.null(),
+      notifications: z.literal(bindingDigest(plan)),
+    })
+    .safeParse(await transport.approval()).success;
+}
 const retry = [1000, 5000, 30000];
 const state = z.strictObject({
+  endpoints: z.string(),
   scope: z.string(),
   subscription: z.string(),
   generation: z.string(),
@@ -46,15 +72,15 @@ export type Result = {
 };
 export class Relay {
   private readonly db: DatabaseSync;
-  private readonly digest: string;
+  private failures = 0;
+  lastReadAt: number | null = null;
   constructor(
     file: string,
     private readonly plan: Plan,
-    private readonly transport: Transport,
+    private readonly transport: Transport | undefined,
     private readonly clock = Date.now,
     init = false,
   ) {
-    this.digest = bindingDigest(plan);
     this.db = new DatabaseSync(file);
     try {
       this.db.exec("PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;");
@@ -65,6 +91,7 @@ export class Relay {
         const { scope, subscription, generation } = plan;
         this.db.prepare("INSERT INTO progress VALUES(1,?)").run(
           JSON.stringify({
+            endpoints: endpoints(plan),
             scope,
             subscription,
             generation,
@@ -110,6 +137,7 @@ export class Relay {
     if (typeof raw !== "string") throw new Error("Missing notification state");
     const s = state.parse(JSON.parse(raw));
     if (
+      s.endpoints !== endpoints(this.plan) ||
       s.scope !== this.plan.scope ||
       s.subscription !== this.plan.subscription ||
       s.generation !== this.plan.generation
@@ -129,30 +157,38 @@ export class Relay {
     const { s, raw } = this.current();
     if (s.hold) return { status: s.hold, delay: 0 };
     const wait = s.next - this.clock();
+    if (wait > 30000) return this.stop(raw, s, "disabled");
     if (wait > 0) return { status: "waiting", delay: wait };
     if (s.attempts > retry.length) return this.stop(raw, s, "exhausted");
     if (Date.parse(this.plan.validUntil) <= this.clock())
       return this.stop(raw, s, "disabled");
     if (signal?.aborted) return { status: "idle", delay: 0 };
-    let response: z.output<typeof page>, approved: boolean;
+    const io = this.transport;
+    if (!io) throw new Error("Transport required");
+    let response: z.output<typeof page>, authorized: boolean;
     try {
-      response = page.parse(await this.transport.read(s.after));
+      response = page.parse(await io.read(s.after));
+      this.lastReadAt = this.clock();
       if (signal?.aborted) return { status: "idle", delay: 0 };
-      approved = z
-        .strictObject({
-          scope: z.literal(s.scope),
-          batch: z.null(),
-          notifications: z.literal(this.digest),
-        })
-        .safeParse(await this.transport.approval()).success;
+      authorized = await approved(this.plan, io);
+      this.failures = 0;
     } catch (error) {
       if (error instanceof Gap) return this.stop(raw, s, "gap");
-      if (error instanceof Denied) return this.stop(raw, s, "disabled");
-      return { status: "source_error", delay: 5000 };
+      if (error instanceof Denied || error instanceof z.ZodError)
+        return this.stop(raw, s, "disabled");
+      const base = 1000 * 2 ** Math.min(5, this.failures++);
+      const delay = Math.min(
+        60000,
+        Math.max(
+          Math.ceil(base * (1 + Math.random() / 2)),
+          error instanceof Temporary ? error.retryAfter : 0,
+        ),
+      );
+      return { status: "source_error", delay };
     }
     // Keep local checkpoint failures fatal, even after an acknowledged POST.
     if (signal?.aborted) return { status: "idle", delay: 0 };
-    if (!approved || Date.parse(this.plan.validUntil) <= this.clock())
+    if (!authorized || Date.parse(this.plan.validUntil) <= this.clock())
       return this.stop(raw, s, "disabled");
     const { items, nextCursor } = response;
     const item = items[0];
@@ -173,7 +209,7 @@ export class Relay {
         (s.pending.eventId !== item.eventId || s.pending.hash !== hash))
     )
       return this.stop(raw, s, "gap");
-    return this.deliver(s, raw, item, nextCursor, hash);
+    return this.deliver(s, raw, item, nextCursor, hash, io);
   }
   private stop(
     raw: string,
@@ -190,6 +226,7 @@ export class Relay {
     item: z.output<typeof page>["items"][number],
     after: string,
     hash: string,
+    io: Transport,
   ): Promise<Result> {
     // Consume an attempt durably BEFORE network I/O, including on process loss.
     const pending = {
@@ -200,12 +237,13 @@ export class Relay {
     };
     const claim = this.save(raw, pending);
     if (!claim) return { status: "contended", delay: 2000 };
-    const outcome = await this.transport.post(item).catch(() => "retry");
+    const outcome = await io.post(item).catch(() => "retry");
     if (outcome === "refused") return this.stop(claim, pending, "refused");
     if (outcome === "ack") {
       const { scope, subscription, generation } = s;
       if (
         this.save(claim, {
+          endpoints: s.endpoints,
           scope,
           subscription,
           generation,

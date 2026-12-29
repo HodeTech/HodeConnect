@@ -607,6 +607,15 @@ kbd {
   max-width: 320px;
 }
 #metrics,
+#actions > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#actions .batch-key {
+  text-align: left;
+  flex: 1 1 55%;
+}
 #actions {
   gap: 11px;
   font-size: 12px;

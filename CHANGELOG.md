@@ -2,19 +2,22 @@
 
 ## Unreleased
 
+### 29 December 2026 · M6 review
+
+Local synthetic qualification only. No production or provider approval.
+
+- M6-03 · Coordinate batch traffic limits and access checks. Preserve unresolved submissions in the console and clarify item and request metrics.
+- M6-04 · Bind checkpoints to endpoints, check target TLS before startup and distinguish worker identities. Use the [runbook](docs/runbooks/notifications.md) to reconcile older trial checkpoints before switching generations.
+- Refresh both contract pins and the [consumer checks](docs/integrations/compatibility.md). No SQL change.
+
 ### 28 December 2026 · M6 email
 
 - REST v2 contract 2.1.0 and private staff contract 1.5.0. Both new delivery features require explicit configuration. No schema migration or SMS support.
-
 - M6-04 · Distinguish notification credentials in the portal and staff contract. Require active approval and pause on repeated or inconsistent feed positions.
-
 - M6-04 · Reserve a signed reader slot, distinguish product activity from relay polling, reconcile rejected cursors and stop new deliveries on shutdown.
-
 - M6-04 · [Signed product notifications](docs/integrations/notifications.md) with separate approval, private mTLS, a durable relay cursor, bounded retries and independent event recovery.
-
 - M6-03 · Keep batch keys stable across console retries, reject truncated responses and distinguish rate and quota refusals.
 - M6-03 · Preserve independent receipts on root validation errors and count per-item quota refusals in the rejection alert.
-
 - M6-01, M6-02, M6-03, M6-06 · [Independent batch admission](docs/integrations/batch.md), optional discovery, per-item recovery, delivery deadline and cancellation tests. Existing single-message operations remain available.
 
 ### 28 December 2026 · PR #8 merged

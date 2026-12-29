@@ -89,6 +89,7 @@ const scope = full(fixture),
       {
         apiVersion: 2,
         sha256: digest(writer),
+        batch: true,
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         scopes: [
           "messages.write",
@@ -170,16 +171,17 @@ const products =
               },
               credentials: [
                 credential,
-                ...(process.argv[2] === "portal-check"
-                  ? [
-                      {
-                        ...credential,
-                        sha256: digest(randomToken()),
-                        scopes: ["events.read"],
-                        notifications: digest("fixture-relay"),
-                      },
-                    ]
-                  : []),
+                {
+                  ...credential,
+                  sha256: digest(randomToken()),
+                  scopes: ["events.read"],
+                },
+                {
+                  ...credential,
+                  sha256: digest(randomToken()),
+                  scopes: ["events.read"],
+                  notifications: digest(randomToken()),
+                },
                 {
                   ...credential,
                   sha256: digest(probe),
@@ -695,7 +697,7 @@ async function run() {
         ignoreHTTPSErrors: true,
         viewport: { width, height: 920 },
       });
-      page.setDefaultTimeout(5000);
+      page.setDefaultTimeout(15000);
       page.on("pageerror", (e) => {
         errors.push(e.message);
         console.error(e.message);
@@ -904,6 +906,25 @@ async function run() {
     await consolePage.goto(consoleOrigin);
     // The menu is built before discovery finishes loading the request body.
     await consolePage.waitForSelector("#run:enabled");
+    await consolePage.click('[data-op="extensions"]');
+    await consolePage.click("#run");
+    await consolePage.waitForSelector("#metrics .success");
+    assert.deepEqual(
+      JSON.parse(await consolePage.textContent("#result")).batch,
+      { maxItems: 8, maxBytes: 32768 },
+    );
+    await consolePage.click('[data-op="batch"]');
+    const list = JSON.parse(await consolePage.inputValue("#json"));
+    list.items[1].message.to = [];
+    await consolePage.fill("#json", JSON.stringify(list));
+    await consolePage.click("#run");
+    await consolePage.waitForSelector("#actions .failed");
+    assert.deepEqual(
+      JSON.parse(await consolePage.textContent("#result")).results.map(
+        (r) => r.status,
+      ),
+      [202, 422],
+    );
     await consolePage.click('[data-op="submit"]');
     const typed = JSON.parse(await consolePage.inputValue("#json"));
     typed.classification = { key: "report", version: "2" };
@@ -1559,7 +1580,16 @@ async function run() {
       await admin.getByRole("searchbox").fill("tr-TR");
       assert.ok((await admin.locator(".app-record:visible").count()) > 0);
       await click(admin, "API anahtarları");
-      await admin.getByText("Bildirim işçisi", { exact: true }).waitFor();
+      await admin
+        .locator(".credential")
+        .filter({ hasText: "events.read" })
+        .getByText("Bildirim işçisi", { exact: true })
+        .waitFor();
+      await admin
+        .locator(".credential")
+        .filter({ hasText: "events.read" })
+        .getByText("Ürün okuyucusu", { exact: true })
+        .waitFor();
       await admin.getByText("Uygulama anahtarları", { exact: true }).waitFor();
       await click(admin, "Genel bakış");
       await admin.getByRole("button", { name: "Gönderimi duraklat" }).click();

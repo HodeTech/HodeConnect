@@ -12,26 +12,30 @@
 
 [OpenAPI webhooks.deliveryEvent](../../contracts/v2.openapi.json) ve [referans doğrulayıcı](../../src/notifications/protocol.ts) aynı sözleşmeyi kullanır. İşçi özel anahtarını paylaşmaz. Alıcı yalnız önceden bağlanmış Ed25519 açık anahtarlarını kullanır. `keyId` açık anahtarın SPKI DER baytlarının küçük harfli SHA-256 özetidir. Bildirimdeki kimlikle bir ağ adresinden anahtar indirmeyin.
 
-Örnek gövde temsilidir. Yeniden biçimlendirilmiş JSON ile imza sınanmaz.
+[Doğrulama örneği](../../contracts/notification-vector.json) ve sözleşmedeki `x-hodeconnect-signature.vector` aynı sabit veriyi içerir. Test saatini `issuedAt` değerine ayarlayın. `publicKeySpkiBase64` alanını Base64 ile SPKI DER baytlarına çözün. İmzayı `rawBody` metninin UTF-8 baytlarıyla sınayın. Aşağıdaki girintili gösterim imza girdisi olarak kullanılmaz.
 
 ~~~json
 {
-  "version": 1,
   "scope": "example/mail/backend/development",
   "subscription": "delivery",
   "generation": "bfe3d700-c049-4efe-b80e-a09c110d2507",
-  "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "version": 1,
+  "keyId": "fcd4d54aee0a0a430c8ebaffe744a2b8acfce10c0f699da02057892b32041e04",
   "issuedAt": 1896343200,
   "event": {
     "eventId": "evt_0123456789abcdefghijklmn",
     "recordedAt": "2030-02-03T10:00:00Z",
     "kind": "admission",
-    "message": {"id": "msg_abcdefghijklmn0123456789", "revision": 1, "state": "queued"}
+    "message": {
+      "id": "msg_abcdefghijklmn0123456789",
+      "revision": 1,
+      "state": "queued"
+    }
   }
 }
 ~~~
 
-İmza girdisi UTF-8 olarak `HodeConnect notifications/1\nPOST /hodeconnect/events\n` sabiti ve hemen ardından gelen HTTP gövdesinin özgün baytlarıdır. İki `\n` birer LF baytıdır. İmza Ed25519 ve dolgusuz Base64URL kullanır. Gövdeyi JSON ayrıştırıcısından önce alın. İmza geçerli olsa bile beklenen kapsam, abonelik ve nesil uyuşmalı. `issuedAt` Unix saniyesidir. En fazla 300 saniye saat farkı kabul edilir. Olayın asıl zamanı `recordedAt` daha eski olabilir.
+İmza girdisi UTF-8 olarak `HodeConnect notifications/1\nPOST /hodeconnect/events\n` sabiti ve hemen ardından gelen HTTP gövdesinin özgün baytlarıdır. İki `\n` birer LF baytıdır. RFC 8032 Ed25519 kullanılır. Ön özetleme uygulanmaz. 64 baytlık imza dolgusuz Base64URL ile 86 karakterdir. Gövdeyi JSON ayrıştırıcısından önce alın. İmza geçerli olsa bile beklenen kapsam, abonelik ve nesil uyuşmalı. `issuedAt` Unix saniyesidir. En fazla 300 saniye saat farkı kabul edilir. Her iki saati NTP ile eşitleyin. Alıcının yerel `expected` kaydı onaylı `scope`, `subscription`, `generation`, `signers` ve `validUntil` değerlerini içerir. Süre dolunca kabulü durdurun. En fazla iki onaylı açık anahtar yükleyin. Hedef başına ayrı abonelik, nesil ve imza anahtarı kullanın. İmza alıcı URL’sini taşımaz. Olayın asıl zamanı `recordedAt` daha eski olabilir.
 
 ~~~ts
 // mTLS ve başlık sayısı denetiminden sonra, yerel olarak tanımlanmış anahtarlarla
@@ -51,7 +55,7 @@ return reply(204)
 
 ## Teslimat kaybı ve geri dönüş
 
-- Yalnız 204 alındı sayılır. Zaman aşımı, bağlantı kaybı, 408, 429 veya 5xx durumunda ilk denemeden sonra 1, 5 ve 30 saniye beklenerek en fazla üç tekrar yapılır. Başka yanıtlar durdurur. Hedef izinleri ve plan aynı kaldıkça yeniden başlatma tekrar sayısını sıfırlamaz.
+- Yalnız 204 alındı sayılır. Zaman aşımı, bağlantı kaybı, 408, 429 veya 5xx durumunda ilk denemeden sonra 1, 5 ve 30 saniye beklenerek en fazla üç tekrar yapılır. Geçici yoğunluk ve depo kesintisinde 429 veya 503 dönün. İmza ya da saat hatasını 403 ile reddetmek işçiyi hemen durdurur. Diğer 204 dışı kalıcı yanıtlarda da [operatör incelemesi](../runbooks/notifications.md) gerekir. Hedef izinleri ve plan aynı kaldıkça yeniden başlatma tekrar sayısını sıfırlamaz.
 - İşçi durursa ürün kendi `GET /v2/events` görevini sürdürür. İmleci yalnız ürünün kalıcı işleminden sonra ilerletin. İlk okumada saklanan geçmişten olaylar gelebilir. Mesaj kaydı henüz yoksa eşleşmeyi bekletin. Durumu güncellemiş olmak dış eylemlerin tamamlandığını göstermez.
 - İmleç kaybında [410 ve geri yükleme](events.md) adımlarını uygulayın. Geri yüklenen durum daha küçük revizyona sahip olabilir. Aboneleri yeni nesilde tek tek uzlaştırın. Tamamlanmış dış işlemleri nesilden bağımsız ürün anahtarıyla koruyun. Bildirimdeki olay kimliği yeni nesilde bir işin tekrar yapılmasına izin vermez.
 - İzlemeye son başarılı çekme zamanı, bekleyen işler, gecikme ve tekrar sayılarını ekleyin. İmzayı, gövdeyi, anahtarı veya imleci kaydetmeyin. [İşçi kesintisi ve anahtar değişimi](../runbooks/notifications.md) operasyonun sorumluluğundadır.

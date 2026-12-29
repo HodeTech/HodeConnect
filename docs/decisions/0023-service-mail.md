@@ -32,7 +32,7 @@ flowchart LR
 
 ## Dönüş ve yeniden inceleme
 
-Önce ilgili yeni izni kapatın. Bildirim sürecini durdurun, tekil makbuzları ve ürünün okuma konumunu koruyun. Eski pakete dönmeden önce yeni isteğe bağlı ayarları kaldırın. Yük altında tekil çağrıların bozulması, hedef sahipliği değişimi, veri kapsamının genişlemesi veya olay saklama süresinin yetmemesi kararı yeniden açar. [T105–109](../roadmap/acceptance.md#ortak-taşıma-kabulü) deneylerini platform ve iki yalıtılmış istemciyle tekrar edin.
+Önce bildirim sürecini ve yeni toplu istekleri durdurun. Bekleyen bildirimleri ürün okuyucusuyla, kabulleri özgün öğe anahtarlarıyla uzlaştırın. Makbuzları ve ürünün okuma konumunu koruyun. [Eski pakete dönüşte](../runbooks/notifications.md#eski-sürüme-dönüş) yeni izinleri kaldırıp en fazla beş ürün çiftiyle uyumlu yeni bir imzalı bağ oluşturun. Yük altında tekil çağrıların bozulması, hedef sahipliği değişimi, veri kapsamının genişlemesi veya olay saklama süresinin yetmemesi kararı yeniden açar. [T105–109](../roadmap/acceptance.md#ortak-taşıma-kabulü) deneylerini platform ve iki yalıtılmış istemciyle tekrar edin.
 
 ## İşletim incelemesi
 

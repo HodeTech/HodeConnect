@@ -7,7 +7,7 @@
 [Karar 0021](../../../decisions/0021-transport-boundary.md), [API](../../../integrations/v2.md), [şablon](../../../integrations/template-library.md), [süre](../../../integrations/identity.md), [olay](../../../integrations/events.md), [kurtarma](../../../integrations/operations.md) ve [ağ](../../../integrations/network.md) rehberleriyle T105–109 karşılaştırıldı. “Toplu” sözcüğü kimi eski örneklerde tek makbuzun tüm alıcılarını anlatıyor. Yeni işlemde ayrı makbuzlar var. Bildirim, mevcut çekme zorunluluğunu kaldırmıyor. [Karar 0023](../../../decisions/0023-service-mail.md) incelemesinde mevcut katı istemcilerin yanıt biçimi, bağımsız imleç, hedef sahipliği, kesinti ve geri dönüş esas alındı. Tek atomik işlem ve e-posta işçisinden eşzamanlı bildirim elendi.
 
 1. **M6-01, 02, 03, 06 · T105, 106, 107, 109.** Aynı kabul işlemini paylaşan tekil ve toplu yolu birlikte sına. Ürün kuralı ekleme. Kimlik, maliyet, sıra, iptal, süre, dosya ve alıcı ayrımını doğrula. Yeni işlem için bağımsız keşif, örnek, istemci ve ölçüm sağla.
-2. **M6-04 · T108.** İsteğe bağlı bildirim sürecini ayrı çalıştır. Hedef, imza, yeniden başlatma, süre aşımı, iptal, tekrar, durdurma ve çekerek kurtarmayı yalıtılmış ortamda dene. Her adımda iki bağımsız inceleme ve yeniden sınama yap.
+2. **M6-04 · T108.** İsteğe bağlı bildirim sürecini ayrı çalıştır. Hedef, imza, yeniden başlatma, süre aşımı, iptal, tekrar, durdurma ve çekerek kurtarmayı yalıtılmış ortamda dene. Her adımda iki bağımsız Codex incelemesi ve yeniden sınama yap.
 
 **Ortak sınır.** [M4 saha kabulü](../04-rollout/README.md) açık. Bu kayıt yalnız çevrimdışı doğrulamayı kapsar. Üretim erişimi, yeni sağlayıcı işlemi ve SMS kapsam dışındadır.
 
@@ -53,6 +53,31 @@ Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 
 
 ## Yerel kapanış
 
-**28 Aralık 2026 · M6-01…04, 06 · T105–109.** İlk adım `014bfe6`, ilk tur `4d14daa`, ikinci tur `6c98889`. İkinci adım `87b6d1d`, ilk tur `0ea480a`, ikinci tur `80f7e10`. Her turda iki ayrı inceleyen görev aldı. Son kodda `pnpm verify` ile 345 hizmet ve 10 araç testi, kapalı yayın imajı, altı rolü kapsayan panel provası geçti. Konsol, yedi entegrasyon testi, Prometheus kuralları ve yerel izleme kesinti deneyleri geçti. Personel yanıtına eklenen isteğe bağlı işaretin sözleşme sürümü 1.5.0 olarak ayrıldı. [Ürün sözleşmesi](../../../../contracts/v2.openapi.json) 2.1.0, SHA-256 `4a69e1728396be2c467fb9e127c947251062e29b8d755547c2345276518913b5`. Tekil işlem ve olay yanıtları korunur. Yeni SQL geçişi yok.
+**28 Aralık 2026 · M6-01…04, 06 · T105–109.** İlk adım `014bfe6`, ilk tur `4d14daa`, ikinci tur `6c98889`. İkinci adım `87b6d1d`, ilk tur `0ea480a`, ikinci tur `80f7e10`. Her turda iki ayrı Codex ajanı görev aldı. Bu otomatik değerlendirmeler için insan onayı kaydedilmedi. İnceleme öncesi `pnpm verify` ile 345 hizmet ve 10 araç testi geçti. Kapalı yayın imajı ve altı rolü kapsayan panel provası ayrıca çalıştırıldı. Konsol, yedi entegrasyon testi, Prometheus kuralları ve yerel izleme kesinti deneyleri geçti. Personel yanıtına eklenen isteğe bağlı işaretin sözleşme sürümü 1.5.0 olarak ayrıldı. [`4326350` sözleşmesi](https://github.com/HodeTech/HodeConnect/blob/4326350/contracts/v2.openapi.json) 2.1.0, tarihsel SHA-256 `4a69e1728396be2c467fb9e127c947251062e29b8d755547c2345276518913b5`. Tekil işlem ve olay yanıtları korunur. Yeni SQL geçişi yok.
 
 **Dağıtımdan önce.** [Ürün uyumluluk deneyi](../../../integrations/compatibility.md), [kapalı kurulum](../../../engineering/delivery.md#m6--rest-v2-extensions-and-staff-150), hedef kapasite, sertifika yenileme, hata uyarısı ve bağımsız kurtarmayı ilgili ekiplerle kanıtlayın. Uygulama iş mantığını veya ürünün kendi okuyucusunu taşıma hizmetine aktarmayın. M6-08 kapsam dışında kaldı. Yerel deneyler SMS, canlı yayın, sağlayıcı veya alıcı onayı içermez.
+
+## PR 9
+
+29 Aralık 2026 · M6-03, M6-04, M6-06 · T107–109 · Sorumlu platform ve entegrasyon ekipleri. İnceleyen Codex. [PR #9](https://github.com/HodeTech/HodeConnect/pull/9) için iki rapor ve satır yorumları `4326350` ile karşılaştırıldı.
+
+- [Toplu kabul](../../../../src/api/batch.ts) ve keşif aynı izin koşullarını denetler. Ek [trafik](../../../../src/api/traffic.ts) iki sayaca birlikte işlenir. İletiye özgü retler bağımsız kalır. [Kesinti ve tekil kabul](../../../../test/messaging.test.ts), [imzalı bağ](../../../../test/private.test.ts), [istemci doğrulaması](../../../../test/v2contract.test.ts), [konsol](../../../../scripts/console-check.mjs) ve [panel](../../../../scripts/portal-check.mjs) kapsanır.
+- [İşçi](../../../../src/notifications/main.ts), [ilerleme](../../../../src/notifications/relay.ts) ve [taşıma](../../../../src/notifications/transport.ts) için [yerel prova](../../../../test/notifications.test.ts) ayrı TLS kimliklerini, imzayı, onay sırasını, 410, kayıp alındıyı, durdurma ve iptali kapsar. [Sözleşme denetimi](../../../../checks/contract.py), [imaj](../../../../scripts/image-smoke.mjs) ve [paket](../../../../scripts/release.mjs) kontrolleri ayrı çalışır.
+
+### Güvenlik, veri ve maliyet
+
+[Kimlikler ve izinler](../../../engineering/security.md), [yerel ilerleme verisi](../../../engineering/data.md), [anahtar yenileme](../../../runbooks/notifications.md) ve [geri dönüş](../../../engineering/delivery.md#m6--rest-v2-extensions-and-staff-150) birlikte incelendi. Her hedef ayrı bir süreç, iki TLS kimliği, imza anahtarı ve kalıcı disk gerektirir. Boşta yaklaşık iki saniyede iki kaynak isteği, olay başına iki okuma ve bir hedef isteği oluşur. Yetki kontrolünden sonra başlamış bir teslimat ve kayıp alındı tekrar üretebilir. Alıcıda kalıcı tekilleştirme ve bağımsız çekme zorunludur. Eski deneme ilerlemesi hedefe bağlı olmadığı için uzlaştırma sonrası yeni nesil gerekir. Güvenlik incelemesi yerel ve otomatiktir. Hedefte yetki, ağ, saklama, kapasite ve kurtarma onayı açıktır.
+
+### Açık kanıt ve kararlar
+
+- M2-05 ve M6-04 için platform ekibi yabancı kapsamda görülen tek 401 olayını takip eder. [mTLS testi](../../../../test/private.test.ts) 403 bekler, istemci sertifikasının sürelerini ve denetim anını hata halinde kaydeder. 24 saat kuralı korunur. Önceki neden doğrulanamadı. Hedef kabulünde farklı istemci kimliğiyle tekrarlayın ve 401 yinelenirse sertifika süresini, saatleri ve yetki sırasını incelemeden açmayın.
+- [Alarm deneyi](../../../../observability/prometheus/rules.test.yml) her iki akışı ve tek taraflı retleri sınar. Salt toplama eksik karşı seride veri kaybeder. Ayrı öğe etiketi ile birleşim seçildi. Önceki kurulumdan kalan kimliklerle birlikte alıcı sınırı öğe düzeyinde `throttled` üretti. Bu kod ve sayaç korundu.
+- [İzin modeli](../../../../src/access/binding.ts) en çok altı çift ve bağımsız ürün okuyucusu ile birden çok işçiye izin verir. Beş ürün çiftini zorunlu tutmak gerekmez. `disabled` bekleyen olay olmadan da oluşabilir. Uzlaştırma sonrası mevcut konum korunur. Hedefe erişim, alıcı kabulü, SMS veya üretim onayı çıkarılmadı.
+
+### İnceleme sonrası doğrulama
+
+29 Aralık 2026 · Codex · M6-03, M6-04, M6-06. macOS arm64, Node 22.23.1, geçici PostgreSQL, SQLite, yerel TLS ve sentetik taşıma. [REST v2 2.1.0](../../../../contracts/v2.openapi.json) SHA-256 `922b31d5e87eac1a454924892bc75fbcf72a33c8786addb3dfe5d67071cd6844`, [personel 1.5.0](../../../../contracts/staff.openapi.json) SHA-256 `64b4e6cc628e6e49c3d356705fec4b9bb03afff98023d7919189efd84c7aa968`. Her iki ürün kendi CI’ında birleştirilecek sürümün gerçek dosyalarını yeniden ölçer.
+
+- `pnpm verify` biçim, türler, dokümanlar, hizmet, sözleşme üretimi ve araç testlerini kapsar. Konsol, panel, entegrasyon, Prometheus, imaj ve paket provaları ayrı çalıştırılır.
+- `node scripts/console-check.mjs` ile 320, 390 ve 1440 pikselde sekiz uzun anahtar, klavye, eksik yanıt ve tamamlanmış istek sonrası oturum sonu sınandı. `node scripts/local.mjs integration` ile yedi test geçti. `pnpm observe:rules` ve `node scripts/observe.mjs check` ile ret, izleme kesintisi ve toparlanma doğrulandı.
+- İmzalı denetim ve etkin bağlar yerel test verisiyle sınandı. Gerçek HTTPS provası geliştirme kapsamında iki ayrı yerel sertifika zinciriyle yapıldı. Üretim alıcısı, hedef ağ ve sağlayıcı onayı ayrı kalır. İmaj deneyi ağa çıkmadan kapalı bir işçinin durumunu okur. Yeni veritabanı geçişi yoktur.

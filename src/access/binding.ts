@@ -64,9 +64,11 @@ export const binding = (app: App) => current.get(app);
 // Discovery remains available to check-mode clients, but it cannot serve
 // as authorization for an outbound delivery. Called after bound() succeeds.
 export function notificationApproval({ app, key }: Caller) {
-  return binding(app)?.policy.mode === "check"
-    ? null
-    : (key.notifications ?? null);
+  const grant = binding(app);
+  const enabled = grant
+    ? grant.policy.mode === "active"
+    : app.environment === "development";
+  return enabled ? (key.notifications ?? null) : null;
 }
 type ExtraSlots = z.infer<typeof extra>;
 const pairPin = ({
@@ -188,8 +190,9 @@ function verifySlots(
         if (group === l) covered.add(right);
       }
     }
-    if (productSlots > 5 || (hasRelay && !hasReader))
-      throw new Error("Invalid notification slot allocation");
+    if (productSlots > 5) throw new Error("At most five product slots");
+    if (hasRelay && !hasReader)
+      throw new Error("Notification relay needs an independent product reader");
   }
   if (request?.spec.keys.some((right) => !covered.has(right)))
     throw new Error("Missing requested workload right");

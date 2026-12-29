@@ -5107,8 +5107,13 @@
                 "apiVersion": {
                   "const": 2
                 },
+                "batch": {
+                  "const": true,
+                  "description": "Writer configured for independent submissions. Check active access through extensions."
+                },
                 "notificationRelay": {
-                  "const": true
+                  "const": true,
+                  "description": "Dedicated notification worker. Excluded from product activity."
                 }
               }
             }

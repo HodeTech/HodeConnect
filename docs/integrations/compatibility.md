@@ -56,3 +56,5 @@ Sanal saatle saklama deneyi yapan tek süreçli geliştirme laboratuvarında [te
 5. Her dilde metin ve HTML, gönderici seçimi, şablon geri çekme, kota kapalı, uyarı ve engel durumlarını deneyin. [Ölçümleri](observability.md) uygulama ve alıcı sayılarıyla karşılaştırın. Kimlik ve sertifikayı ayrı ayrı yenileyin, eski erişimin kapandığını doğrulayın.
 
 Ürün CI'ında bu denemeleri ağdan yalıtılmış çalıştırın. Yeni sürüme geçerken uyum testi, [teslim formu](template.md), sürüm sabiti ve geri dönüş kararını aynı incelemede güncelleyin. Gerçek tünel, 24 saatlik hedef yükü, geri yükleme, dış alarm ve kontrollü gerçek gönderimin her biri ayrı kanıt gerektirir.
+
+[TypeScript örneğini](../../scripts/integration/email.ts) kullananlar [yanıt doğrulayıcısını](../../scripts/integration/results.ts) ve [ortak sınırları](../../src/shared/batch.ts) aynı revizyondan almalıdır. Tekil çağrılar ve çekme dahil kendi CI’ınızda doğrulayın. Bildirim kurulacaksa [açık anahtarlı örneği](../../contracts/notification-vector.json) ve bozulmuş bir kopyasını da sınayın. Paket numarası değişmese bile sözleşme dosyası değiştiğinde özeti yenileyin.

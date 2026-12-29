@@ -349,6 +349,16 @@ export function registry(input: unknown): App[] {
       (!a.limitPerMinute || !a.recipientLimitPerHour)
     )
       throw new Error("v1 needs explicit limits");
+    if (
+      a.credentials.some((k) => k.notifications) &&
+      !a.credentials.some(
+        (k) =>
+          k.apiVersion === 2 &&
+          !k.notifications &&
+          k.scopes.includes("events.read"),
+      )
+    )
+      throw new Error("Notification relay needs an independent product reader");
     if (a.workload) unique(a.workload);
     if (a.nextWorkload) {
       if (a.route.type !== "ses-production" || !a.workload)

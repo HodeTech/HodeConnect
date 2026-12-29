@@ -37,3 +37,5 @@
 **Durdurma ve dönüş.** Adayın yeni kabulünü durdurun. Yalnız yeni niyetlerde son uygun rotaya yeni sürümle dönün. Eski olay okuyucusunu ve maliyet geçmişini koruyun. İki rotanın da uygunluğu belirsizse gönderimi bekletin. Yetki ve geri dönüşü [yayın kaydına](../../../runbooks/product-release.md) ekleyin.
 
 [Yol haritası](../../README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Değişiklik kaydı](../../../engineering/change-template.md)
+
+29 Aralık 2026 · M5-03 ve M4f-04 · [PR #8 sözleşmeleri](implementation.md#birleşmiş-sürüm) birleşme anındaki revizyona bağlandı. Sonraki aday için [M4f saha doğrulaması](../04f-fleet/README.md) tekrarlanır.

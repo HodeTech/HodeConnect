@@ -1,3 +1,4 @@
+import { credentialId } from "../src/access/control.js";
 import { Vault } from "../src/access/vault.js";
 import { responseFor } from "./staff-wire.js";
 import { after, test } from "node:test";
@@ -550,19 +551,37 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   assert.equal((await run({ ...q, delivery: "synthetic" })).total.failed, 2);
   assert.equal((await run({ ...q, delivery: "provider" })).total.admitted, 0);
   const before = await run({ action: "controls" });
-  assert.equal(before.keys[3].notificationRelay, true);
+  const productReader = credentialId(
+    app.credentials.find(
+      (k) => k.scopes.includes("events.read") && !k.notifications,
+    )!.sha256,
+  );
+  const relay = credentialId(
+    app.credentials.find((k) => k.notifications)!.sha256,
+  );
+  assert.equal(
+    before.keys.find((k: { id: string }) => k.id === relay).notificationRelay,
+    true,
+  );
+  assert.ok(
+    !before.keys.find((k: { id: string }) => k.id === productReader)
+      .notificationRelay,
+  );
   assert.deepEqual(
     (await work.entitlements()).rights.filter((r) => r === "events.read"),
     ["events.read"],
   );
   const live = await run({
     action: "revoke",
-    key: before.keys[2].id,
+    key: productReader,
     confirm: scope(app),
     reason: "TEST-90",
     revision: before.revision,
   });
-  assert.equal(live.keys[3].revoked, false);
+  assert.equal(
+    live.keys.find((k: { id: string }) => k.id === relay).revoked,
+    false,
+  );
   assert.equal(
     (await work.entitlements()).rights.includes("events.read"),
     false,

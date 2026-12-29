@@ -28,7 +28,7 @@ Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. 
 
 ## PR 8 uyumluluğu
 
-28 Aralık 2026 · Codex · M4f-03, M4f-15, M4f-16 ve M5-03 · T88, T100, T101, T104. [Birleşmiş HodeConnect sürümü ve SHA-256 değerleri](../05-portability/implementation.md#birleşmiş-sürüm) ile iki ürünün son yerel commit’lerinden ayrı geçici kopyalar oluşturuldu. Kaydedilmemiş ürün değişiklikleri dahil edilmedi. macOS arm64, Node 22.23.1, çevrimdışı bağımlılıklar, geçici PostgreSQL, yerel mTLS ve sentetik teslimat kullanıldı. Ürün depolarındaki `5380b20` sabitlemesi yerinde bırakıldı.
+28 Aralık 2026 · Codex · M4f-15, M4f-16 ve M5-03 · T100, T101, T104. Bu kayıt T88 etkinleştirmesini kanıtlamaz. [Birleşmiş HodeConnect sürümü ve SHA-256 değerleri](../05-portability/implementation.md#birleşmiş-sürüm) ile iki ürünün son yerel commit’lerinden ayrı geçici kopyalar oluşturuldu. Kaydedilmemiş ürün değişiklikleri dahil edilmedi. macOS arm64, Node 22.23.1, çevrimdışı bağımlılıklar, geçici PostgreSQL, yerel mTLS ve sentetik teslimat kullanıldı. Ürün depolarındaki `5380b20` sabitlemesi yerinde bırakıldı.
 
 | Ürün ve başlangıç commit’i | Yalnız deneme kopyasında gereken değişiklik | Deneme ve sonuç |
 | --- | --- | --- |

@@ -1,3 +1,20 @@
+import {
+  messageId,
+  utc,
+  positive,
+  safeField,
+  type Selection,
+  type Receipt,
+  slug,
+  isSubmissionId,
+  type Expected,
+  selected,
+  isReceipt,
+  type BatchResult,
+  batchItems,
+  validBatch,
+} from "./results.js";
+import { maxBytes, maxItems } from "../../src/shared/batch.js";
 // Server-side email client. Persist the intent and body in your application.
 import { request as http } from "node:http";
 import { request as https } from "node:https";
@@ -33,14 +50,7 @@ type Config = {
   token: string;
   tls?: { ca: Buffer; cert: Buffer; key: Buffer };
 };
-const messageId = /^msg_[\w-]{16,64}$/;
 const cursor = /^[\w-]{16,512}$/;
-const utc = (v: string) =>
-  typeof v === "string" &&
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v) &&
-  Number.isFinite(Date.parse(v)) &&
-  new Date(v).toISOString() === v.replace("Z", ".000Z");
-const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 const rights = new Set([
   "messages.write",
   "messages.read",
@@ -65,73 +75,6 @@ const isMessage = (m: Message) =>
   isState(m.state) &&
   [m.acceptedAt, m.updatedAt, m.expiresAt].every(utc);
 
-const staticFields = new Set([
-  "classification",
-  "unsubscribe",
-  "version",
-  "oneClick",
-  "channel",
-  "sender",
-  "replyTo",
-  "to",
-  "cc",
-  "bcc",
-  "visibility",
-  "template",
-  "content",
-  "sendAt",
-  "expiresAt",
-  "reference",
-  "labels",
-  "attachments",
-  "action",
-  "definition",
-  "variables",
-  "defaultLocale",
-  "fallbacks",
-  "translations",
-  "url",
-  "repeat",
-  "key",
-  "contractVersion",
-  "contentVersion",
-  "revision",
-  "name",
-  "type",
-  "data",
-  "before",
-  "locale",
-  "exactLocale",
-  "after",
-  "q",
-  "address",
-  "profile",
-  "subject",
-  "html",
-  "text",
-  "assetId",
-  "inline",
-  "brand",
-  "class",
-  "profiles",
-  "color",
-  "logo",
-  "plural",
-  "forms",
-]);
-function safeField(field: string) {
-  if (field === "/") return true;
-  if (!field.startsWith("/"))
-    return /^(channel|sender|replyTo|to|template|sendAt|expiresAt|reference|labels|after)$/.test(
-      field,
-    );
-  if (field.length > 160) return false;
-  const parts = field.slice(1).split("/");
-  return (
-    staticFields.has(parts[0]!) &&
-    parts.every((part) => staticFields.has(part) || /^\d{1,5}$/.test(part))
-  );
-}
 export class MailError extends Error {
   receipt?: string;
   status: number;
@@ -247,7 +190,14 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
                       wait,
                     ),
                   );
-                else if (!response.complete || !valid(value)) fail();
+                else if (
+                  !response.complete ||
+                  !value ||
+                  typeof value !== "object" ||
+                  Array.isArray(value) ||
+                  !valid(value)
+                )
+                  fail();
                 else {
                   if (receipt) {
                     const id = response.headers["x-hodeconnect-probe"];
@@ -349,134 +299,6 @@ type Discovery = {
   retentionDays: number;
   quota: { mode: "off" | "warn" | "enforce"; revision: number };
 };
-type Selection = {
-  senderProfile: string;
-  policyRevision: number;
-  resolvedLocale?: string;
-} & (
-  | { mode: "direct" }
-  | {
-      mode: "template";
-      key: string;
-      contractVersion: number;
-      contentVersion: number;
-      requestedLocale: string;
-      resolvedLocale: string;
-    }
-);
-type Receipt = {
-  id: string;
-  acceptedAt: string;
-  expiresAt: string;
-  selection: Selection;
-  recipients: {
-    messageId: string;
-    role: string;
-    index: number;
-    state: string;
-    revision: number;
-  }[];
-};
-const slug = (s: string) =>
-  typeof s === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(s);
-const isSubmissionId = (id: string) =>
-  typeof id === "string" && /^sub_[\w-]{24}$/.test(id);
-type Expected = {
-  to: unknown[];
-  cc?: unknown[];
-  bcc?: unknown[];
-  content?: { locale?: string };
-  template?: {
-    key: string;
-    contractVersion: number;
-    contentVersion?: number;
-    locale?: string;
-    exactLocale?: boolean;
-  };
-  sender?: { profile?: string };
-  expiresAt?: string;
-};
-function language(x: string | undefined) {
-  if (typeof x !== "string") return undefined;
-  try {
-    return Intl.getCanonicalLocales(x)[0];
-  } catch {
-    return undefined;
-  }
-}
-function selected(s: Selection, expected: Expected) {
-  if (
-    !slug(s.senderProfile) ||
-    !positive(s.policyRevision) ||
-    (expected.sender?.profile && s.senderProfile !== expected.sender.profile)
-  )
-    return false;
-  if (s.mode === "direct")
-    return (
-      !!expected.content &&
-      !expected.template &&
-      (expected.content.locale === undefined
-        ? s.resolvedLocale === undefined
-        : !!s.resolvedLocale &&
-          s.resolvedLocale === language(expected.content.locale))
-    );
-  const t = expected.template;
-  return (
-    s.mode === "template" &&
-    !expected.content &&
-    !!t &&
-    slug(s.key) &&
-    s.key === t.key &&
-    positive(s.contractVersion) &&
-    s.contractVersion === t.contractVersion &&
-    positive(s.contentVersion) &&
-    (t.contentVersion === undefined || t.contentVersion === s.contentVersion) &&
-    !!s.requestedLocale &&
-    language(s.requestedLocale) === s.requestedLocale &&
-    !!s.resolvedLocale &&
-    language(s.resolvedLocale) === s.resolvedLocale &&
-    (t.locale === undefined || language(t.locale) === s.requestedLocale) &&
-    (!t.exactLocale || s.resolvedLocale === s.requestedLocale)
-  );
-}
-function isReceipt(r: Receipt, expected: Expected) {
-  if (
-    !isSubmissionId(r.id) ||
-    !utc(r.acceptedAt) ||
-    !utc(r.expiresAt) ||
-    r.acceptedAt >= r.expiresAt ||
-    (expected.expiresAt !== undefined && expected.expiresAt !== r.expiresAt) ||
-    !selected(r.selection, expected) ||
-    !Array.isArray(r.recipients) ||
-    !r.recipients.length
-  )
-    return false;
-  const ids = new Set<string>();
-  const roles: ("to" | "cc" | "bcc")[] = ["to", "cc", "bcc"];
-  const counts = [0, 0, 0];
-  let last = 0;
-  const roleNames: readonly string[] = roles;
-  for (const x of r.recipients) {
-    const pos = roleNames.indexOf(x.role);
-    if (
-      pos < last ||
-      x.index !== counts[pos] ||
-      typeof x.messageId !== "string" ||
-      !messageId.test(x.messageId) ||
-      ids.has(x.messageId) ||
-      x.revision !== 1 ||
-      !["scheduled", "queued", "suppressed"].includes(x.state)
-    )
-      return false;
-    last = pos;
-    counts[pos] = x.index + 1;
-    ids.add(x.messageId);
-  }
-  return (
-    !!counts[0] &&
-    roles.every((k, i) => (expected[k]?.length ?? 0) === counts[i])
-  );
-}
 function validOptions({ classifications, oneClickOrigins }: Discovery) {
   if (
     classifications !== undefined &&
@@ -516,81 +338,6 @@ function validOptions({ classifications, oneClickOrigins }: Discovery) {
         );
       }))
   );
-}
-type BatchResult =
-  | { index: number; status: 202; receipt: Receipt }
-  | {
-      index: number;
-      status: 400 | 403 | 404 | 409 | 413 | 422 | 429;
-      code: string;
-      field?: string;
-      retryAfter?: number;
-    };
-const itemCodes: Record<number, readonly string[]> = {
-  400: ["bad_request"],
-  403: ["forbidden"],
-  404: ["missing"],
-  409: ["conflict", "cancelled", "contract_changed", "too_late"],
-  413: ["oversized"],
-  422: [
-    "invalid_message",
-    "invalid_asset",
-    "asset_unavailable",
-    "template_unavailable",
-    "sender_unavailable",
-    "locale_unavailable",
-    "quota_request_too_large",
-  ],
-  429: ["quota_exceeded", "throttled"],
-};
-function batchItems(body: string) {
-  try {
-    const raw = JSON.parse(body);
-    if (
-      raw &&
-      Object.keys(raw).length === 1 &&
-      Array.isArray(raw.items) &&
-      raw.items.every(
-        (x: unknown) =>
-          !!x && typeof x === "object" && Object.keys(x).length === 2,
-      )
-    )
-      return raw.items as { key: string; message: Expected }[];
-  } catch {
-    // JSON parser errors may include parts of the original message.
-  }
-  throw new Error("Invalid batch envelope");
-}
-function validBatch(results: BatchResult[], items: { message: Expected }[]) {
-  if (!Array.isArray(results) || results.length !== items.length) return false;
-  const receipts = new Set<string>();
-  const messages = new Set<string>();
-  return results.every((r, i) => {
-    if (r.index !== i) return false;
-    if (r.status === 202) {
-      if (
-        Object.keys(r).length !== 3 ||
-        !isReceipt(r.receipt, items[i]!.message) ||
-        receipts.has(r.receipt.id)
-      )
-        return false;
-      for (const recipient of r.receipt.recipients) {
-        if (messages.has(recipient.messageId)) return false;
-        messages.add(recipient.messageId);
-      }
-      receipts.add(r.receipt.id);
-      return true;
-    }
-    return (
-      Object.keys(r).every((k) =>
-        ["index", "status", "code", "field", "retryAfter"].includes(k),
-      ) &&
-      typeof r.status === "number" &&
-      !!itemCodes[r.status]?.includes(r.code) &&
-      (r.field === undefined || safeField(r.field)) &&
-      (r.retryAfter === undefined ? r.status !== 429 : positive(r.retryAfter))
-    );
-  });
 }
 function v2Client(
   call: RequestV2,
@@ -665,8 +412,8 @@ function v2Client(
                 /^[a-f0-9]{64}$/.test(x.notifications))) &&
             (x.batch === null ||
               (Object.keys(x.batch).length === 2 &&
-                x.batch.maxItems === 8 &&
-                x.batch.maxBytes === 32768)),
+                x.batch.maxItems === maxItems &&
+                x.batch.maxBytes === maxBytes)),
           "GET",
           undefined,
           undefined,
@@ -674,22 +421,9 @@ function v2Client(
         );
       },
       batch(body: string) {
-        if (typeof body !== "string" || Buffer.byteLength(body) > 32768)
+        if (typeof body !== "string" || Buffer.byteLength(body) > maxBytes)
           throw new Error("Invalid batch size");
         const items = batchItems(body);
-        if (
-          !Array.isArray(items) ||
-          !items.length ||
-          items.length > 8 ||
-          items.some(
-            (x) =>
-              typeof x?.key !== "string" ||
-              !/^[\w-]{16,96}$/.test(x.key) ||
-              !Object.hasOwn(x, "message"),
-          ) ||
-          new Set(items.map((x) => x.key)).size !== items.length
-        )
-          throw new Error("Invalid batch envelope");
         return call<{ results: BatchResult[] }>(
           "submissions/batch",
           (r) => Object.keys(r).length === 1 && validBatch(r.results, items),

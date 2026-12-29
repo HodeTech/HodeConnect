@@ -1,12 +1,12 @@
 import { visit } from "jsonc-parser";
 import { Problem } from "../messages/model.js";
-export function decode(raw: Uint8Array): unknown {
+export function decode(raw: Uint8Array, maxDepth = 12): unknown {
   try {
     const json = new TextDecoder("utf-8", { fatal: true }).decode(raw);
     const keys: Set<string>[] = [];
     let depth = 0;
     const enter = () => {
-      if (++depth > 12) throw new Error("JSON depth limit");
+      if (++depth > maxDepth) throw new Error("JSON depth limit");
     };
     const leave = () => {
       depth--;

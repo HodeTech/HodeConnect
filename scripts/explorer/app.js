@@ -1,3 +1,4 @@
+import { batchItems, validBatch } from "/scripts/integration/results.js";
 import { openGuide } from "./guide.js";
 import { setupForms } from "./forms.js";
 const el = (id) => document.getElementById(id);
@@ -27,6 +28,8 @@ let disconnectedReason = "",
   lastSubmittedKey,
   originalExample,
   sent,
+  pendingBatch,
+  batchResponse,
   timer;
 const history = [];
 const drafts = new Map();
@@ -48,6 +51,12 @@ function notice(message) {
 }
 function warn(message = "") {
   if (disconnectedReason) message = disconnectedReason;
+  if (
+    active?.id === "batch" &&
+    pendingBatch &&
+    !message.includes(uncertainBatch)
+  )
+    message = [message, uncertainBatch].filter(Boolean).join(" ");
   el("alert").hidden = !message;
   el("alert").textContent = message;
 }
@@ -91,7 +100,8 @@ function showResponse(id) {
       );
     }
   } else {
-    showJSON(result, json(id === "meta" ? last.headers : last.data));
+    if (last.invalidBatch && id !== "meta") result.textContent = last.data;
+    else showJSON(result, json(id === "meta" ? last.headers : last.data));
   }
   result.scrollTop = 0;
 }
@@ -178,6 +188,10 @@ function newRequest() {
   el("media").dispatchEvent(new Event("input"));
   initial = example();
   sent = false;
+  if (active.id === "batch") {
+    pendingBatch = undefined;
+    batchResponse = undefined;
+  }
   el("json").value = initial;
   syncSender();
   el("json").scrollTop = el("json").scrollLeft = 0;
@@ -312,7 +326,11 @@ function select(id) {
     } else newRequest();
   }
   el("forId").hidden = !hasId();
-  el("forCaps").hidden = id !== "capabilities";
+  el("forCaps").hidden = !["capabilities", "extensions"].includes(id);
+  el("forCaps").querySelector("p").textContent =
+    id === "extensions"
+      ? "Bu anahtarın toplu gönderim ve olay bildirimi izinlerini sorgulayın."
+      : "Gönderici profillerini, şablonları, yetkileri ve kullanım sınırlarını görmek için isteği gönder.";
   el("forTemplates").hidden = id !== "templates";
   el("forEvents").hidden = !events();
   const submissionHint =
@@ -326,7 +344,8 @@ function select(id) {
   tab("inputTabs", "params");
   schema();
   resetResponse();
-  warn();
+  if (id === "batch" && batchResponse) show(batchResponse);
+  else warn();
 }
 function action(label, work) {
   const button = node("button", label, "text");
@@ -411,8 +430,7 @@ function showError(status, data, headers) {
           ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
           : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.";
   }
-  if (active.id === "batch" && (status >= 500 || status === 401))
-    help = uncertainBatch;
+  if (active.id === "batch" && pendingBatch) help = uncertainBatch;
   if (status < 400) return warn();
   let message = help ?? "İstek tamamlanamadı.";
   if (data.code) message += " · " + data.code;
@@ -422,47 +440,30 @@ function showError(status, data, headers) {
     message += " " + headers["retry-after"] + " saniye bekle.";
   warn(message);
 }
-function completeBatch(data, body) {
-  const { items } = JSON.parse(body);
-  const seen = new Set();
-  const mark = (value, pattern) => {
-    if (typeof value !== "string" || !pattern.test(value) || seen.has(value))
-      return false;
-    seen.add(value);
-    return true;
-  };
-  return (
-    Array.isArray(data?.results) &&
-    data.results.length === items.length &&
-    data.results.every((result, i) => {
-      if (result.index !== i) return false;
-      if (result.status !== 202)
-        return (
-          [400, 403, 404, 409, 413, 422, 429].includes(result.status) &&
-          typeof result.code === "string" &&
-          !result.receipt
-        );
-      const { receipt } = result;
-      if (
-        !mark(receipt?.id, /^sub_[\w-]{16,64}$/) ||
-        !Array.isArray(receipt.recipients) ||
-        !receipt.recipients.length
-      )
-        return false;
-      const expected = ["to", "cc", "bcc"].flatMap((role) =>
-        (items[i].message[role] ?? []).map((_, index) => ({ role, index })),
-      );
-      return (
-        expected.length === receipt.recipients.length &&
-        receipt.recipients.every(
-          (r, n) =>
-            r.role === expected[n].role &&
-            r.index === expected[n].index &&
-            mark(r.messageId, /^msg_[\w-]{16,64}$/),
-        )
-      );
-    })
-  );
+function inspectBatch(raw, body, status) {
+  const items = batchItems(body);
+  const keys = items.map((x) => x.key);
+  try {
+    const data = JSON.parse(raw);
+    if (
+      status === 200 &&
+      data &&
+      Object.keys(data).length === 1 &&
+      validBatch(data.results, items)
+    )
+      return { data, keys, invalidBatch: false };
+    if (status >= 400 && typeof data?.code === "string")
+      return { data, keys, invalidBatch: false };
+  } catch {
+    /* Display the untrusted response as text only. */
+  }
+  return { data: raw, keys, invalidBatch: true };
+}
+function lookupItem(key) {
+  select("lookup");
+  el("json").value = json({ key });
+  lines();
+  el("run").focus();
 }
 function show(entry) {
   last = entry;
@@ -487,36 +488,57 @@ function show(entry) {
   }
   tab("outputTabs", "body");
   el("status").textContent =
-    data.state ??
-    data.code ??
+    data?.state ??
+    data?.code ??
     (events() ? data.items?.length + " olay" : "Başarılı");
   el("actions").replaceChildren();
+  if (entry.invalidBatch) {
+    el("status").textContent = "Yanıt doğrulanamadı";
+    el("metrics").firstChild.className = "tag failed";
+    warn(
+      "HTTP yanıtı eksik veya sözleşmeyle uyuşmuyor. İstek kimliğini ve yanıtı inceleyin.",
+    );
+    return;
+  }
   if (status === 200 && active.id === "batch") {
     const accepted = data.results.filter((r) => r.status === 202).length;
     el("status").textContent =
       accepted + " / " + data.results.length + " kabul edildi";
     for (const result of data.results) {
-      if (result.receipt)
-        action(
-          result.index +
-            1 +
-            ". öğe · " +
-            result.receipt.recipients.length +
-            " alıcı",
+      const key = entry.keys[result.index];
+      const title = result.index + 1 + ". öğe · ";
+      if (result.receipt) {
+        const open = action(
+          title + result.receipt.recipients.length + " alıcı",
           () => {
             el("actions").replaceChildren();
             messageActions(result.receipt);
-            action("Tüm öğelere dön", () => show(entry));
+            action("Tüm öğelere dön", () => {
+              show(entry);
+              el("actions")
+                .querySelectorAll(".batch-key")
+                [result.index].focus();
+            }).focus();
           },
         );
-      else
+        open.title = key;
+      } else {
         el("actions").append(
           node(
             "span",
-            result.index + 1 + ". öğe · " + result.code,
+            [
+              title + result.code,
+              result.field,
+              result.retryAfter && result.retryAfter + " sn bekleyin",
+            ]
+              .filter(Boolean)
+              .join(" · "),
             "tag failed",
           ),
         );
+      }
+      const lookup = action(key + " · Sorgula", () => lookupItem(key));
+      lookup.classList.add("batch-key");
     }
   }
   if (status === 200 && active.id === "templates") {
@@ -655,7 +677,16 @@ function requestOptions() {
       "Content-Type": el("media").value,
       ...(submission() && { "Idempotency-Key": el("intent").value }),
     };
-    if (active.id === "batch") sent = true;
+    if (
+      active.id === "batch" &&
+      pendingBatch &&
+      options.body !== pendingBatch
+    ) {
+      el("json").value = pendingBatch;
+      return warn(
+        "Belirsiz isteğin özgün gövdesi geri yüklendi. Betiği ve öğeleri kontrol edin. Farklı gönderim için yeni istek oluşturun.",
+      );
+    }
     if (submission()) {
       lastSubmittedKey = el("intent").value;
       sent = true;
@@ -687,12 +718,17 @@ function prepareSend(followup) {
   if (!options) {
     if (hasBody()) {
       applied.undo();
-      el("json").value = prior;
+      el("json").value = (active.id === "batch" && pendingBatch) || prior;
       initial = original;
       lines();
       route();
     }
     return;
+  }
+  if (active.id === "batch") {
+    sent = true;
+    batchResponse = undefined;
+    el("requestNote").textContent = "Her öğenin anahtarı kendi gövdesindedir";
   }
   applied.commit();
   return { applied, options };
@@ -703,6 +739,9 @@ async function sendRequest(followup) {
   const prepared = prepareSend(followup);
   if (!prepared) return;
   const { applied, options } = prepared;
+  const isBatch = active.id === "batch";
+  const previous = pendingBatch;
+  if (isBatch) pendingBatch = options.body;
   busy = true;
   resetResponse();
   const controls = document.querySelectorAll(
@@ -716,13 +755,14 @@ async function sendRequest(followup) {
     const response = await request(route(), options);
     const raw = await response.text();
     const ms = Math.round(performance.now() - start);
-    const data = JSON.parse(raw);
-    if (
-      active.id === "batch" &&
-      response.ok &&
-      (response.status !== 200 || !completeBatch(data, options.body))
-    )
-      throw new Error(uncertainBatch);
+    const { data, keys, invalidBatch } = isBatch
+      ? inspectBatch(raw, options.body, response.status)
+      : { data: JSON.parse(raw) };
+    if (isBatch && !invalidBatch) {
+      if (response.status === 200) pendingBatch = undefined;
+      else if ([400, 413, 415, 429].includes(response.status))
+        pendingBatch = previous;
+    }
     const headers = Object.fromEntries(
       [...response.headers].filter(([name]) =>
         ["location", "retry-after", "x-request-id", "content-type"].includes(
@@ -731,23 +771,28 @@ async function sendRequest(followup) {
       ),
     );
 
-    show({
-      checks: forms.check(applied.program, {
-        status: response.status,
-        body: data,
-        headers,
-      }),
+    const entry = {
+      invalidBatch,
+      keys,
+      checks: invalidBatch
+        ? []
+        : forms.check(applied.program, {
+            status: response.status,
+            body: data,
+            headers,
+          }),
       status: response.status,
       ms,
       data,
       headers,
       size: new Blob([raw]).size,
-    });
+    };
+    if (isBatch) batchResponse = entry;
+    show(entry);
     history.unshift({ op: active.id, status: response.status, at: Date.now() });
     history.length = Math.min(history.length, 6);
     displayHistory();
-    if (response.status === 401)
-      disconnect(active.id === "batch" ? uncertainBatch : undefined);
+    if (response.status === 401) disconnect();
     else if (connected) signalConnection(response.status !== 502);
     if (response.ok && matchMedia("(max-width:760px)").matches)
       el(active.id === "templates" ? "forTemplates" : "result")
@@ -982,15 +1027,20 @@ function signalConnection(ok) {
   el("connection").className = "connection " + (ok ? "ok" : "bad");
 }
 function disconnect(message) {
-  if (active?.id === "batch" && sent) message = uncertainBatch;
   message ??=
-    "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.";
+    "Oturum sona erdi. Kullandığınız demoyu (pnpm demo:ui veya pnpm demo:portal) yeniden başlatıp sayfayı yenileyin.";
   disconnectedReason = message;
   connected = false;
   el("run").disabled = true;
   signalConnection(false);
   warn(message);
 }
+window.addEventListener("beforeunload", (e) => {
+  if (pendingBatch) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
 try {
   await start();
 } catch {

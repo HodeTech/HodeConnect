@@ -1,10 +1,12 @@
 import { z } from "zod";
 import type { Caller } from "../access/registry.js";
-import { Problem } from "../messages/model.js";
+import { access } from "../messaging/policy.js";
+import { binding, specFor } from "../access/binding.js";
+import { itemCodes, maxItems } from "../shared/batch.js";
+import { ItemForbidden, Problem } from "../messages/model.js";
 import type { Store } from "../storage/store.js";
 import { validKey } from "./openapi.js";
 
-export const maxItems = 8;
 const envelope = z.strictObject({
   items: z
     .array(
@@ -17,11 +19,17 @@ const envelope = z.strictObject({
     .max(maxItems),
 });
 
-export function batchEnabled({ app, key }: Caller) {
+export function batchEnabled(caller: Caller) {
+  const { app, key } = caller;
+  const signed = binding(app);
   return (
     key.batch === true &&
     key.scopes.includes("messages.write") &&
-    app.deliveryTest?.credential !== key.sha256
+    app.deliveryTest?.credential !== key.sha256 &&
+    (!signed ||
+      (signed.policy.mode === "active" &&
+        !!specFor(app)?.keys.includes("messages.write"))) &&
+    access(caller).senders.length > 0
   );
 }
 
@@ -35,14 +43,15 @@ export async function batch(
   observe?: (status: number, code?: string) => void,
 ) {
   const parsed = envelope.safeParse(raw);
-  if (!parsed.success) throw new Problem(400, "bad_request");
+  if (!parsed.success) throw new Problem(400, "bad_request", "/items");
   const { items } = parsed.data;
   if (new Set(items.map((x) => x.key)).size !== items.length)
-    throw new Problem(400, "bad_request");
+    throw new Problem(400, "bad_request", "/items");
+  if (closed()) throw new Problem(503, "unavailable");
   charge(items.length - 1);
   const results = [];
   for (const [index, item] of items.entries()) {
-    if (closed()) break;
+    if (closed()) throw new Problem(503, "unavailable");
     try {
       const receipt = await store.submitV2(
         caller,
@@ -56,8 +65,8 @@ export async function batch(
       // must reconcile the original keys, never infer rollback of the list.
       if (
         !(error instanceof Problem) ||
-        error.status === 401 ||
-        error.status >= 500
+        (error.status === 403 && !(error instanceof ItemForbidden)) ||
+        !itemCodes[error.status]?.includes(error.code)
       )
         throw error;
       const { status, code, field, retryAfter } = error;

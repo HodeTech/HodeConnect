@@ -55,6 +55,7 @@ try {
         ? route.continue()
         : route.abort(),
     );
+    await page.clock.install();
     await page.goto(origin);
     await page.waitForSelector("#run:enabled");
     assert.deepEqual(
@@ -79,10 +80,10 @@ try {
     await page.click('[data-op="extensions"]');
     await page.click("#run");
     await page.waitForSelector("#metrics .success");
-    assert.equal(
-      JSON.parse(await page.textContent("#result")).batch.maxItems,
-      8,
-    );
+    assert.deepEqual(JSON.parse(await page.textContent("#result")).batch, {
+      maxItems: 8,
+      maxBytes: 32768,
+    });
     await page.click('[data-op="batch"]');
     const batch = JSON.parse(await page.inputValue("#json"));
     batch.items[1].message.to = [];
@@ -119,6 +120,38 @@ try {
       JSON.parse(await page.textContent("#result")),
       JSON.parse(firstResult),
     );
+    assert.match(await page.textContent("#actions"), /\/to/);
+    await page.locator("#actions button").first().click();
+    assert.equal(
+      await page.evaluate(() => document.activeElement.textContent),
+      "Tüm öğelere dön",
+    );
+    await page.keyboard.press("Enter");
+    await page.locator("#actions .batch-key").nth(1).click();
+    assert.equal(
+      JSON.parse(await page.inputValue("#json")).key,
+      batch.items[1].key,
+    );
+    await page.click('[data-op="batch"]');
+    await page.waitForSelector("#actions .failed");
+    for (const bad of [
+      { index: 1, code: "unknown", status: 422 },
+      { index: 1, status: 429, code: "quota_exceeded" },
+      { index: 1, status: 422, code: "invalid_message", receipt: null },
+    ]) {
+      await page.route(
+        origin + "/v2/submissions/batch",
+        (route) =>
+          route.fulfill({
+            json: { results: [JSON.parse(firstResult).results[0], bad] },
+          }),
+        { times: 1 },
+      );
+      await page.click("#run");
+      await page.waitForSelector("#metrics .failed");
+      assert.equal(await page.textContent("#connection"), "Bağlı");
+      assert.equal(await page.textContent("#status"), "Yanıt doğrulanamadı");
+    }
     await page.route(
       origin + "/v2/submissions/batch",
       (route) =>
@@ -132,6 +165,48 @@ try {
       document.getElementById("alert").textContent.includes("Sonuç belirsiz"),
     );
     assert.equal(await page.locator("#actions button").count(), 0);
+    await page.click('[data-op="extensions"]');
+    await page.click('[data-op="batch"]');
+    assert.match(await page.textContent("#alert"), /Sonuç belirsiz/);
+    await page.fill(
+      "#json",
+      JSON.stringify({ ...batch, items: [batch.items[0]] }),
+    );
+    await page.click("#run");
+    assert.equal(await page.inputValue("#json"), pinned);
+    await page.click("#run");
+    await page.waitForSelector("#metrics .success");
+    assert.doesNotMatch(await page.textContent("#alert"), /Sonuç belirsiz/);
+    const full = Array.from({ length: 8 }, (_, i) => ({
+      ...batch.items[0],
+      key: "k".repeat(95) + i,
+    }));
+    await page.fill("#json", JSON.stringify({ items: full }));
+    await page.route(
+      origin + "/v2/submissions/batch",
+      (route) =>
+        route.fulfill({
+          json: {
+            results: full.map((_, index) => ({
+              index,
+              status: 429,
+              code: "quota_exceeded",
+              retryAfter: 11,
+            })),
+          },
+        }),
+      { times: 1 },
+    );
+    await page.click("#run");
+    await page.waitForSelector("#actions .failed");
+    assert.match(await page.textContent("#actions"), /11 sn/);
+    assert.equal(await page.locator("#actions .batch-key").count(), 8);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "Batch overflow at " + width,
+    );
     await page.click('[data-op="validate"]');
     await page.click("#run");
     await page.waitForSelector("#metrics .success");
@@ -239,6 +314,16 @@ try {
       result.recipients.find((r) => r.role === "bcc").messageId,
     );
     assert.equal(delivery.cancellationRequested, false);
+    await page.click('[data-op="batch"]');
+    await page.clock.fastForward(86400000);
+    await page.waitForFunction(
+      () => document.querySelector("#connection").textContent === "Çevrimdışı",
+    );
+    assert.match(
+      await page.textContent("#alert"),
+      /Oturum sona erdi.*yeniden başlat/,
+    );
+    assert.doesNotMatch(await page.textContent("#alert"), /Sonuç belirsiz/);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(

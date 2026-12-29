@@ -127,6 +127,8 @@ try {
       "--network",
       "none",
       "--read-only",
+      "--tmpfs",
+      "/tmp:rw,noexec,nosuid,nodev,size=2m,mode=1777",
       "--cap-drop=ALL",
       image,
       "--input-type=module",

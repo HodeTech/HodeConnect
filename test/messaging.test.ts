@@ -126,8 +126,8 @@ test("only v2 is routable, including for credentials from a prior deployment", a
     {
       ...base,
       limitPerMinute: 10,
-      recipientLimitPerHour: 10,
-      credentials: [...base.credentials, cred(old)],
+      recipientLimitPerHour: 1,
+      credentials: [{ ...base.credentials[0], batch: true }, cred(old)],
     },
   ])[0]!;
   const http = server([app], store);
@@ -195,6 +195,21 @@ test("only v2 is routable, including for credentials from a prior deployment", a
       .status,
     200,
   );
+  // A retained older credential still activates per-recipient limits for
+  // this registry, even though only v2 operations are routable.
+  const response = await fetch(origin + batchPath, {
+    method: "POST",
+    headers: { ...headers(token), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: [1, 2].map(() => ({ key: randomToken(), message: msg })),
+    }),
+  });
+  assert.equal(response.status, 200);
+  const { results } = await response.json();
+  assert.equal(results[0].status, 202);
+  assert.equal(results[1].status, 429);
+  assert.equal(results[1].code, "throttled");
+  assert.ok(results[1].retryAfter > 0);
 });
 test("v2 opt-in and scoped discovery work with no catalog or quota", async (t) => {
   const a = await setup(t),
@@ -210,6 +225,12 @@ test("v2 opt-in and scoped discovery work with no catalog or quota", async (t) =
   );
   assert.equal((await a.call("/v1/capabilities")).status, 404);
   assert.throws(() => registry([{ ...a.base, credentials: [a.cred(a.old)] }]));
+  for (const key of [
+    { ...a.base.credentials[1], batch: true },
+    { ...a.base.credentials[0], batch: false },
+  ]) {
+    assert.throws(() => registry([{ ...a.base, credentials: [key] }]));
+  }
   assert.throws(() =>
     registry([{ ...a.base, from: { alerts: "other@example.org" } }]),
   );
@@ -2342,8 +2363,16 @@ test("M6-03 | maximum fanout does not lock out a competing single admission and 
   const bytes = Buffer.byteLength(JSON.stringify({ items }));
   const start = performance.now(),
     rss = process.memoryUsage().rss;
-  const batch = a.call(batchPath, { items });
+  let settled = false;
+  const batch = a.call(batchPath, { items }).finally(() => {
+    settled = true;
+  });
   const single = await (await a.call(path, msg, randomToken())).json();
+  assert.equal(
+    settled,
+    false,
+    "single admission should finish before maximum fanout",
+  );
   const admitted = performance.now();
   const id = single.recipients[0].messageId;
   assert.ok(await dispatch(a.store, a.app, new Sink(), undefined, id));
@@ -2394,4 +2423,53 @@ test("M6-03 | writer expiry between items stops new admissions without rolling b
   );
   assert.deepEqual(states, [200, 404]);
   assert.equal((await (await a.call("/v2/events")).json()).items.length, 1);
+});
+
+test("M6-03 | authority failures stop the list, message policy is local to an item", async (t) => {
+  const a = await setup(t);
+  const key = a.app.credentials[0]!;
+  key.batch = true;
+  const caller = { app: a.app, key };
+  const items = Array.from({ length: 3 }, () => ({
+    key: randomToken(),
+    message: msg,
+  }));
+  const { batch } = await import("../src/api/batch.js");
+  await assert.rejects(
+    batch(
+      { items },
+      a.store,
+      caller,
+      undefined,
+      () => assert.fail(),
+      () => true,
+    ),
+    { status: 503 },
+  );
+  const { Problem, ItemForbidden } = await import("../src/messages/model.js");
+  const submit = a.store.submitV2.bind(a.store);
+  const mock = t.mock.method(
+    a.store,
+    "submitV2",
+    async (...args: Parameters<Store["submitV2"]>) => {
+      if (args[2] === items[1]!.key) throw new Problem(403, "forbidden");
+      return submit(...args);
+    },
+  );
+  assert.equal((await a.call(batchPath, { items })).status, 403);
+  assert.equal(mock.mock.callCount(), 2);
+  mock.mock.mockImplementation(
+    async (...args: Parameters<Store["submitV2"]>) => {
+      if (args[2] === items[1]!.key) throw new ItemForbidden();
+      return submit(...args);
+    },
+  );
+  const response = await a.call(batchPath, { items });
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    (await response.json()).results.map(
+      (item: { status: number }) => item.status,
+    ),
+    [202, 403, 202],
+  );
 });

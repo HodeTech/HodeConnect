@@ -482,9 +482,45 @@ test("M6-03 | closed envelopes reject unknown fields without reproducing private
   for (const raw of ["null", '{"items":[{"key": private_demo_text}]}'])
     assert.throws(() => v2.batch(raw), { message: "Invalid batch envelope" });
   const extensions = { scope, batch: null, notifications: "a".repeat(64) };
+  const enabled = {
+    ...extensions,
+    batch: { maxItems: 8, maxBytes: 32768 },
+    notifications: null,
+  };
+  response = enabled;
+  assert.deepEqual(await v2.extensions(), enabled);
+  const item = { key, message: input };
+  for (const items of [
+    [item, item],
+    Array.from({ length: 9 }, (_, i) => ({ ...item, key: key + i })),
+  ]) {
+    assert.throws(
+      () => v2.batch(JSON.stringify({ items })),
+      /Invalid batch envelope/,
+    );
+  }
+  assert.throws(() => v2.batch(" ".repeat(32769)), /Invalid batch size/);
+  const eight = Array.from({ length: 8 }, (_, i) => ({
+    ...item,
+    key: key + i,
+  }));
+  response = {
+    results: eight.map((_, index) => ({
+      index,
+      status: 429,
+      code: "quota_exceeded",
+      retryAfter: 3,
+    })),
+  };
+  assert.equal(
+    (await v2.batch(JSON.stringify({ items: eight }).padEnd(32768))).results
+      .length,
+    8,
+  );
   response = extensions;
   assert.deepEqual(await v2.extensions(), extensions);
   for (const extra of [
+    { ...extensions, scope: "other/other/other/development" },
     { ...extensions, extra: true },
     { ...extensions, notifications: "invalid" },
     { scope, batch: null },

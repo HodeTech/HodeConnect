@@ -3,8 +3,12 @@ import { z } from "zod";
 import { parse } from "yaml";
 import {
   notice,
+  signatureContext,
+  maxNoticeBytes,
+  skewSeconds,
   path as callbackPath,
 } from "../dist/src/notifications/protocol.js";
+import { itemCodes, maxBytes, maxItems } from "../dist/src/shared/batch.js";
 import { request } from "../dist/src/messaging/submission.js";
 import { origins } from "../dist/src/delivery/unsubscribe.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
@@ -354,13 +358,13 @@ function add(path, id, right, res, body, params = []) {
       },
     },
   };
-  const statuses = [400, 401, 403, 404, 429, 503];
-  if (body) statuses.push(413, 415, 422);
+  const statuses = [400, 401, 403, 429, 503];
+  if (!["batch", "extensions"].includes(id)) statuses.push(404);
+  if (body) statuses.push(413, 415);
+  if (body && id !== "batch") statuses.push(422);
   if (
     [
       "submit",
-      "extensions",
-      "batch",
       "library",
       "lookup",
       "cancel",
@@ -529,40 +533,26 @@ data.components.schemas.Batch = object({
   items: {
     ...array(object({ key: ref("IntentKey"), message: ref("Submission") })),
     minItems: 1,
-    maxItems: 8,
+    maxItems,
     description:
       "Unique keys per list. Invalid message content fails just that item. Each submission retains its original atomic recipient set.",
   },
 });
 data.components.schemas.IntentKey = {
   ...data.components.schemas.Intent.properties.key,
+  description:
+    "One durable intent key per item. Preserve the original key and message for reconciliation and bounded retries.",
 };
-const index = { type: "integer", minimum: 0, maximum: 7 };
+const index = { type: "integer", minimum: 0, maximum: maxItems - 1 };
 const itemError = object(
   {
     index,
-    status: { enum: [400, 403, 404, 409, 413, 422, 429] },
-    code: { enum: errors },
+    status: { enum: Object.keys(itemCodes).map(Number) },
+    code: { enum: Object.values(itemCodes).flat() },
   },
   { field: str, retryAfter: number },
 );
-itemError.oneOf = Object.entries({
-  400: ["bad_request"],
-  403: ["forbidden"],
-  404: ["missing"],
-  409: ["conflict", "cancelled", "contract_changed", "too_late"],
-  413: ["oversized"],
-  422: [
-    "invalid_message",
-    "invalid_asset",
-    "asset_unavailable",
-    "template_unavailable",
-    "sender_unavailable",
-    "locale_unavailable",
-    "quota_request_too_large",
-  ],
-  429: ["quota_exceeded", "throttled"],
-}).map(([status, codes]) => ({
+itemError.oneOf = Object.entries(itemCodes).map(([status, codes]) => ({
   properties: { status: { const: Number(status) }, code: { enum: codes } },
   ...(status === "429" && { required: ["retryAfter"] }),
 }));
@@ -575,7 +565,9 @@ data.components.schemas.BatchResponse = object({
       ],
     }),
     minItems: 1,
-    maxItems: 8,
+    maxItems,
+    description:
+      "One result per input in order, indexed from zero. A 202 receipt confirms admission only. Reconcile each original key on a missing or invalid response.",
   },
 });
 data.components.schemas.Extensions = object({
@@ -586,9 +578,11 @@ data.components.schemas.Extensions = object({
   },
   scope: shared.schemas.Scope,
   batch: {
+    description:
+      "Null unless this writer may submit a batch. maxBytes applies to the entire UTF-8 body.",
     oneOf: [
       { type: "null" },
-      object({ maxItems: { const: 8 }, maxBytes: { const: 32768 } }),
+      object({ maxItems: { const: maxItems }, maxBytes: { const: maxBytes } }),
     ],
   },
 });
@@ -697,11 +691,63 @@ function strengthen(node) {
   if (node.pattern?.endsWith?.("$")) node.pattern += String.raw`(?![\s\S])`;
   for (const child of Object.values(node)) strengthen(child);
 }
+const batchOp = data.paths["/v2/submissions/batch"].post;
+batchOp["x-forbidden-headers"] = ["Idempotency-Key"];
+batchOp.responses[200].content["application/json"].example = {
+  results: [
+    {
+      index: 0,
+      status: 202,
+      receipt: {
+        id: "sub_" + "a".repeat(24),
+        acceptedAt: "2030-02-03T10:00:00Z",
+        expiresAt: "2030-02-03T10:10:00Z",
+        selection: {
+          mode: "direct",
+          senderProfile: "alerts",
+          policyRevision: 1,
+        },
+        recipients: [
+          {
+            role: "to",
+            index: 0,
+            messageId: "msg_abcdefghijklmn0123456789",
+            state: "queued",
+            revision: 1,
+          },
+        ],
+      },
+    },
+    { index: 1, status: 422, field: "/to", code: "invalid_message" },
+  ],
+};
+data.paths["/v2/extensions"].get.responses[200].content[
+  "application/json"
+].example = {
+  scope: "example/mail/backend/development",
+  batch: { maxItems, maxBytes },
+  notifications: null,
+};
+const vector = JSON.parse(
+  readFileSync("contracts/notification-vector.json", "utf8"),
+);
 data.components.schemas.Notification = schema(notice);
 data.webhooks = {
   deliveryEvent: {
     post: {
       operationId: "receiveNotification",
+      "x-hodeconnect-signature": {
+        path: callbackPath,
+        algorithm: "Ed25519",
+        encoding: "base64url-unpadded",
+        prefixUtf8: signatureContext,
+        payload: "original-body-bytes",
+        keyId: "SHA-256 SPKI DER lowercase hex",
+        issuedAt: "Unix seconds",
+        skewSeconds,
+        maxBytes: maxNoticeBytes,
+        vector,
+      },
       summary: "Optional signed event notification",
       description:
         "POST " +
@@ -716,7 +762,15 @@ data.webhooks = {
           schema: { type: "string", pattern: "^[A-Za-z0-9_-]{86}$" },
         },
       ],
-      requestBody: { required: true, ...json(ref("Notification")) },
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: ref("Notification"),
+            example: JSON.parse(vector.rawBody),
+          },
+        },
+      },
       responses: {
         204: { description: "Persisted or already processed" },
         429: { description: "Temporary refusal" },
@@ -727,6 +781,7 @@ data.webhooks = {
 };
 strengthen(data.components.schemas);
 strengthen(data.paths);
+strengthen(data.webhooks);
 const file = "contracts/v2.openapi.json";
 const output =
   JSON.stringify(data, null, 2).replaceAll(

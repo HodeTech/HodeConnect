@@ -94,6 +94,12 @@ export class Problem extends Error {
     super(code);
   }
 }
+// Keep per-message policy refusals distinct from revoked or inactive access.
+export class ItemForbidden extends Problem {
+  constructor() {
+    super(403, "forbidden");
+  }
+}
 export function invalid(field?: string): never {
   throw new Problem(422, "invalid_message", field);
 }

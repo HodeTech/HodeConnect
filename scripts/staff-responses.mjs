@@ -352,7 +352,16 @@ const controls = object(
         {
           profiles: array(str),
           apiVersion: { const: 2 },
-          notificationRelay: { const: true },
+          batch: {
+            const: true,
+            description:
+              "Writer configured for independent submissions. Check active access through extensions.",
+          },
+          notificationRelay: {
+            const: true,
+            description:
+              "Dedicated notification worker. Excluded from product activity.",
+          },
         },
       ),
     ),

@@ -80,3 +80,7 @@ flowchart LR
 5. **Saklama.** Yerel Prometheus 6 saat veya 128 MB sınırı, Tempo 6 saat blok süresi ve Loki 24 saat yapılandırması kullanır. Laboratuvar kapanınca geçici veriler temizlenir. Canlı ortam için yetki gözden geçirmesi, bölgeler, anahtarlar, geri yükleme ve silme kanıtı gerekir. Denetim kayıtları ayrı korunmalıdır.
 
 API hedefinin kaybolması ayrı alarm üretir. Sürekli 429 yanıtları için [kural ve müdahale adımlarını](../runbooks/observability.md) izleyin. İstek işleyicisi başlamadan oluşan 408 yanıtlarını giriş katmanında ayrıca ölçün. Uygulama sayacına veya sunucu hata bütçesine yapay 408 eklenmez.
+
+### M6-03 · Batch admission
+
+Separate `operation="extensions"` discovery from `operation="batch"` requests. The HTTP outcome can interrupt a list. Only completed item decisions increment `hodeconnect_batch_items_total`, including replays. The [alert](../../observability/prometheus/rules.yml) takes increases before combining HTTP and item rejections by reason. A dedicated item label preserves both series even with identical input labels. [Rule tests](../../observability/prometheus/rules.test.yml) cover isolated and combined sources. See the [operator procedure](../runbooks/observability.md#m6-03--bağımsız-öğeler).

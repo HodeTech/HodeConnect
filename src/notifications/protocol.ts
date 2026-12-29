@@ -69,7 +69,7 @@ export function keyId(key: KeyObject) {
     .digest("hex");
 }
 const event = z.object({
-  eventId: z.string().regex(/^evt_[\w-]{16,64}$/),
+  eventId: z.string().regex(/^evt_[A-Za-z0-9_-]{16,64}$/),
   recordedAt: z.iso.datetime({ precision: 0 }),
   kind: z.enum([
     "admission",
@@ -81,7 +81,7 @@ const event = z.object({
     "reconciliation",
   ]),
   message: z.object({
-    id: z.string().regex(/^msg_[\w-]{16,64}$/),
+    id: z.string().regex(/^msg_[A-Za-z0-9_-]{16,64}$/),
     revision: z.int().positive(),
     state: z.enum([
       "scheduled",
@@ -101,7 +101,7 @@ const event = z.object({
     ]),
   }),
 });
-export const cursor = z.string().regex(/^[\w-]{16,512}$/);
+export const cursor = z.string().regex(/^[A-Za-z0-9_-]{16,512}$/);
 // Projection deliberately drops reference, address, content and any future fields.
 export const page = z.strictObject({
   items: z.array(event).max(1),
@@ -115,7 +115,11 @@ export const notice = z.strictObject({
   event: event.strict().extend({ message: event.shape.message.strict() }),
 });
 export const path = "/hodeconnect/events";
-const context = Buffer.from("HodeConnect notifications/1\nPOST " + path + "\n");
+export const signatureContext =
+  "HodeConnect notifications/1\nPOST " + path + "\n";
+export const maxNoticeBytes = 4096,
+  skewSeconds = 300;
+const context = Buffer.from(signatureContext);
 export function signed(
   plan: Plan,
   item: z.output<typeof event>,
@@ -156,14 +160,19 @@ export function signed(
 export function verifyNotice(
   body: Buffer,
   signature: string,
-  expected: Pick<Plan, "scope" | "generation" | "subscription">,
+  expected: Pick<
+    Plan,
+    "scope" | "generation" | "subscription" | "signers" | "validUntil"
+  >,
   keys: readonly KeyObject[],
   now = Date.now(),
 ) {
   try {
     if (
-      body.length > 4096 ||
-      !/^[\w-]{86}$/.test(signature) ||
+      body.length > maxNoticeBytes ||
+      keys.length > 2 ||
+      !(now < Date.parse(expected.validUntil)) ||
+      !/^[A-Za-z0-9_-]{86}$/.test(signature) ||
       !Number.isFinite(now)
     )
       return;
@@ -174,7 +183,8 @@ export function verifyNotice(
       data.scope !== expected.scope ||
       data.subscription !== expected.subscription ||
       data.generation !== expected.generation ||
-      Math.abs(Math.floor(now / 1000) - data.issuedAt) > 300
+      Math.abs(Math.floor(now / 1000) - data.issuedAt) > skewSeconds ||
+      !expected.signers.includes(data.keyId)
     )
       return;
     const key = keys.find(

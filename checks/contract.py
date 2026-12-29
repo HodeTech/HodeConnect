@@ -35,6 +35,14 @@ def v2_response(response):
     return response
 
 
+operation_ids = set()
+for routes in [v2["paths"], v2["webhooks"]]:
+    for methods in routes.values():
+        for op in methods.values():
+            if op["operationId"] in operation_ids:
+                raise ValueError("Duplicate operationId " + op["operationId"])
+            operation_ids.add(op["operationId"])
+
 for path, methods in v2["paths"].items():
     for op in methods.values():
         for code, response in op["responses"].items():
@@ -76,6 +84,19 @@ for path, endpoint in v2["paths"].items():
         media = body["content"][JSON_MEDIA]
         for example in media.get("examples", {}).values():
             check_v2_example(media["schema"]["$ref"].split("/")[-1], example["value"])
+
+    for operation in endpoint.values():
+        for response in operation["responses"].values():
+            media = v2_response(response).get("content", {}).get(JSON_MEDIA, {})
+            if "example" in media:
+                check_v2_example(media["schema"]["$ref"].split("/")[-1], media["example"])
+
+webhook = v2["webhooks"]["deliveryEvent"]["post"]
+media = webhook["requestBody"]["content"][JSON_MEDIA]
+check_v2_example("Notification", media["example"])
+signature = webhook["x-hodeconnect-signature"]["vector"]["signature"]
+if not re.fullmatch(webhook["parameters"][0]["schema"]["pattern"], signature):
+    raise ValueError("Invalid notification signature example")
 
 for guide in ("docs/roadmap/uptimefinch.md","docs/roadmap/relavium.md",
               "docs/roadmap/phases/04d-application-access/qualification.md","docs/pilot.md"):
