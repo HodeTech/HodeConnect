@@ -108,8 +108,28 @@ async function authenticate(pool: Pool) {
   audience = "another";
   await assert.rejects(await flow(), fails(401));
   audience = "panel";
-  for (let i = 0; i < 20; i++) await id.start("single-peer");
-  await assert.rejects(id.start("single-peer"), fails(429));
+  // The database uses fixed UTC minute buckets. Retry the whole assertion
+  // with a fresh peer only if the database actually crossed a boundary.
+  const bucket = async () =>
+    (
+      await pool.query(
+        "select floor(extract(epoch from clock_timestamp())/60) as n",
+      )
+    ).rows[0].n;
+  for (const peer of ["single-peer", "next-minute-peer"]) {
+    const beforeMinute = await bucket();
+    for (let i = 0; i < 20; i++) await id.start(peer);
+    const rejected = await id.start(peer).then(
+      () => false,
+      (error: unknown) => {
+        assert.ok(fails(429)(error));
+        return true;
+      },
+    );
+    if (rejected) break;
+    assert.equal(peer, "single-peer");
+    assert.notEqual(await bucket(), beforeMinute);
+  }
   assert.ok((await id.start("another-peer")).handle);
   acr = "low";
   await assert.rejects(await flow(), fails(401));

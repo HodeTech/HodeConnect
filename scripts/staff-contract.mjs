@@ -372,7 +372,8 @@ for (const group of schema.properties.command.anyOf) {
     ({ properties: { action } }) =>
       !(action.enum ?? [action.const]).every(templateAction),
   );
-  for (const { properties } of group.oneOf) {
+  for (const variant of group.oneOf) {
+    const { properties } = variant;
     const action = properties.action.const;
     if (action === "trial" || action === "trialSend")
       properties.body = { $ref: "#/components/schemas/Submission" };
@@ -387,12 +388,17 @@ for (const group of schema.properties.command.anyOf) {
     if (action !== "applicationSave") continue;
     const spec = properties.spec;
     spec.description =
-      "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.";
+      "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. On submission an empty keys list is reserved for closed creation (subject differs from session scope). Installed commercial publication requires all four keys. The server checks scope equality. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.";
     spec.required.push("apiVersion");
+    spec.properties.keys.uniqueItems = true;
     spec.properties.grants.maxItems = 0;
     for (const key of ["day", "second", "monthlyMicros"])
       delete spec.properties[key];
     const commercialSender = { properties: { class: { const: "marketing" } } };
+    const requiredRights = {
+      uniqueItems: true,
+      allOf: commercialRights.map((right) => ({ contains: { const: right } })),
+    };
     properties.spec = {
       ...spec,
       if: {
@@ -410,17 +416,38 @@ for (const group of schema.properties.command.anyOf) {
           provision: {
             properties: {
               senders: { items: commercialSender },
-              rights: {
-                uniqueItems: true,
-                allOf: commercialRights.map((right) => ({
-                  contains: { const: right },
-                })),
-              },
+              rights: requiredRights,
             },
           },
         },
       },
     };
+    variant.allOf = [
+      {
+        if: { properties: { spec: properties.spec.if } },
+        then: {
+          oneOf: [
+            ["development", "sink"],
+            ["production", "ses-production"],
+          ].map(([environment, route]) => ({
+            properties: {
+              subject: { pattern: "/" + environment + "$" },
+              spec: { properties: { route: { const: route } } },
+            },
+          })),
+          if: { properties: { submit: { const: true } } },
+          then: {
+            properties: {
+              spec: {
+                properties: {
+                  keys: { anyOf: [{ maxItems: 0 }, requiredRights] },
+                },
+              },
+            },
+          },
+        },
+      },
+    ];
   }
 }
 schema.if.properties.command.properties.action.enum =

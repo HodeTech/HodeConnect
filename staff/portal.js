@@ -132,6 +132,7 @@ function confirmChange(title, info, targetScope = user.scope) {
   });
 }
 const ui = {
+  errorMessage,
   sessionView: {},
   t,
   stateText: (key) => deliveryState(t, key),
@@ -788,6 +789,11 @@ function issue(e) {
   if (e.status === 412) $("#view [data-conflict] button")?.focus();
 }
 function errorMessage(e) {
+  if (e.status === 423 && e.field === "publication")
+    return t(
+      "Ticari bağın süresi dolana kadar ayarlar kilitli. Duraklatmak ayar kilidini açmaz. Üründe yeni işleri durdurun, gönderimi duraklatın ve son gönderim sonuçlarıyla iptalleri uzlaştırın. Planlı bakımda otomatik bağ yenilemeyi durdurup süre dolunca durumu yenileyin.",
+      "Settings are locked until the commercial binding expires, even while paused. Stop new product jobs, pause sending and reconcile outstanding handoffs and cancellations. During planned maintenance stop automatic binding renewal, then refresh after expiry.",
+    );
   let text;
   if (e.stop) text = stopWarning();
   else if (e.field === "testing")

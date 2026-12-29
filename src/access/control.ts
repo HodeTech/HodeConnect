@@ -189,10 +189,13 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       (app.workload
         ? [{ key: "", certificate: certificateId(app.workload) }]
         : []);
+    const certificates = [app.workload, app.nextWorkload].flatMap((cert) =>
+      cert ? [certificateId(cert)] : [],
+    );
     if (
       id &&
       !(action === "certificate"
-        ? peers.some((x) => x.certificate === id)
+        ? certificates.includes(id) || peers.some((x) => x.certificate === id)
         : keys.some((x) => x.id === id))
     )
       throw new ControlConflict("Unknown identity");
@@ -241,8 +244,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         const blocked = new Set([
           ...keys.map((k) => k.id),
           ...peers.flatMap((p) => [p.key, p.certificate]).filter(Boolean),
-          ...(app.nextWorkload ? [certificateId(app.nextWorkload)] : []),
-          ...(app.workload ? [certificateId(app.workload)] : []),
+          ...certificates,
         ]);
         for (const identifier of blocked) {
           await db.query(

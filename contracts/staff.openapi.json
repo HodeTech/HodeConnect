@@ -9676,7 +9676,8 @@
                                         "events.read",
                                         "templates.manage"
                                       ]
-                                    }
+                                    },
+                                    "uniqueItems": true
                                   },
                                   "copies": {
                                     "type": "boolean"
@@ -9768,7 +9769,7 @@
                                   "apiVersion"
                                 ],
                                 "additionalProperties": false,
-                                "description": "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.",
+                                "description": "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. On submission an empty keys list is reserved for closed creation (subject differs from session scope). Installed commercial publication requires all four keys. The server checks scope equality. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.",
                                 "if": {
                                   "required": [
                                     "provision"
@@ -9854,7 +9855,114 @@
                               "spec",
                               "submit"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "allOf": [
+                              {
+                                "if": {
+                                  "properties": {
+                                    "spec": {
+                                      "required": [
+                                        "provision"
+                                      ],
+                                      "properties": {
+                                        "provision": {
+                                          "properties": {
+                                            "senders": {
+                                              "contains": {
+                                                "properties": {
+                                                  "class": {
+                                                    "const": "marketing"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "then": {
+                                  "oneOf": [
+                                    {
+                                      "properties": {
+                                        "subject": {
+                                          "pattern": "/development$"
+                                        },
+                                        "spec": {
+                                          "properties": {
+                                            "route": {
+                                              "const": "sink"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "properties": {
+                                        "subject": {
+                                          "pattern": "/production$"
+                                        },
+                                        "spec": {
+                                          "properties": {
+                                            "route": {
+                                              "const": "ses-production"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "if": {
+                                    "properties": {
+                                      "submit": {
+                                        "const": true
+                                      }
+                                    }
+                                  },
+                                  "then": {
+                                    "properties": {
+                                      "spec": {
+                                        "properties": {
+                                          "keys": {
+                                            "anyOf": [
+                                              {
+                                                "maxItems": 0
+                                              },
+                                              {
+                                                "uniqueItems": true,
+                                                "allOf": [
+                                                  {
+                                                    "contains": {
+                                                      "const": "messages.write"
+                                                    }
+                                                  },
+                                                  {
+                                                    "contains": {
+                                                      "const": "messages.read"
+                                                    }
+                                                  },
+                                                  {
+                                                    "contains": {
+                                                      "const": "messages.cancel"
+                                                    }
+                                                  },
+                                                  {
+                                                    "contains": {
+                                                      "const": "events.read"
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
                           }
                         ]
                       }

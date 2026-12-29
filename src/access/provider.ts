@@ -200,26 +200,27 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
     p.noReplyApproved === true &&
     !p.replyTested &&
     p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .");
+  const pool = app.capacity?.provider;
+  const allocatedSecond = p.allocations.reduce((n, x) => n + x.second, 0);
+  const allocatedDay = p.allocations.reduce((n, x) => n + x.day, 0);
+  // A proof can omit neighbouring scopes. Bound the whole configured pool.
+  const overCapacity = pool
+    ? allocatedSecond > pool.second ||
+      allocatedDay > pool.day ||
+      pool.second + p.reserveSecond > p.second ||
+      pool.day + p.reserveDay + outside > p.day
+    : commercial(route);
   const rows = Array.from(names, (domain) => {
     const d = p.identities.find((x) => x.domain === domain);
     if (!d) return { domain, errors: ["missing"], records: [] };
     const errors = dnsReview(d).filter((e) => !(noReply && e === "reply_mx"));
-    if (!p.replyTested && !noReply) errors.push("reply_test");
+    if ((!p.replyTested || p.noReplyApproved) && !noReply)
+      errors.push("reply_test");
+    if (overCapacity) errors.push("provider_capacity");
     if (commercial(route)) {
       if (!p.oneClickVerified || !p.oneClickDkim) errors.push("one_click");
       if (!p.commercialApproved) errors.push("commercial");
       if (!p.reputationIsolated) errors.push("reputation");
-      // A single scope's proof can omit neighbouring allocations. The
-      // jointly enforced pool must itself fit the observed account quota.
-      const pool = app.capacity?.provider;
-      if (
-        !pool ||
-        p.allocations.reduce((n, x) => n + x.second, 0) > pool.second ||
-        p.allocations.reduce((n, x) => n + x.day, 0) > pool.day ||
-        pool.second + p.reserveSecond > p.second ||
-        pool.day + p.reserveDay + outside > p.day
-      )
-        errors.push("provider_capacity");
     }
     const records = [
       ...d.selectors.map((x) => ({
@@ -282,9 +283,10 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
     p.reserveDay > 0 &&
     p.reserveSecond > 0 &&
     new Set(p.allocations.map((x) => x.scope)).size === p.allocations.length &&
-    p.allocations.reduce((n, x) => n + x.day, outside + p.reserveDay) <=
-      p.day &&
-    p.allocations.reduce((n, x) => n + x.second, p.reserveSecond) <= p.second;
+    allocatedDay + outside + p.reserveDay <= p.day &&
+    allocatedSecond + p.reserveSecond <= p.second;
+  if (!fits && rows.every((row) => !row.errors.length))
+    for (const row of rows) row.errors.push("provider_policy");
   return {
     until,
     observed: p.observed,

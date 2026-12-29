@@ -104,7 +104,7 @@ export function providerWorkspace(ui, time, commercial = false) {
       ...(!commercial && draft.zoho && !report.alternative?.testOnly
         ? [["zoho", name("zoho")]]
         : []),
-      ["hold", t("Gönderimi beklet", "Hold delivery")],
+      ...(commercial ? [] : [["hold", t("Gönderimi beklet", "Hold delivery")]]),
     ];
   }
   function routeInput(profile, sender) {
@@ -169,6 +169,17 @@ export function providerWorkspace(ui, time, commercial = false) {
     return row;
   }
   function rules() {
+    if (commercial)
+      return box(
+        "card",
+        el("h3", t("Gönderim kuralları", "Routing rules")),
+        hint(
+          t(
+            "Ticari gönderim yalnızca birincil rotayı kullanır. Gönderimi duraklatmak için Genel bakış sekmesini kullanın.",
+            "Commercial mail uses only the primary route. Pause delivery from Overview.",
+          ),
+        ),
+      );
     const baseLabel = t("Uygulama varsayılanı", "Application default");
     const base = select(optionList(), baseLabel, (value) => {
       draft.primary = value;
@@ -460,7 +471,12 @@ export function providerWorkspace(ui, time, commercial = false) {
         }).finally(() => heading.focus()),
       "primary",
     );
-    save.disabled = locked() || !!incompatible.length || !!invalid || waiting;
+    save.disabled =
+      locked() ||
+      incompatiblePlan(draft) ||
+      !!incompatible.length ||
+      !!invalid ||
+      waiting;
     review.replaceChildren(
       el(
         "strong",
@@ -471,7 +487,7 @@ export function providerWorkspace(ui, time, commercial = false) {
       ),
       hint(
         t("Yeni gönderimler için ", "New mail · ") +
-          (commercial ? ["primary", "hold"] : ["primary", "zoho", "hold"])
+          (commercial ? ["primary"] : ["primary", "zoho", "hold"])
             .map((x) => name(x) + " " + count(draft, x))
             .join("  ·  "),
       ),
@@ -844,7 +860,7 @@ export function providerWorkspace(ui, time, commercial = false) {
       ),
       el("small", "v" + report.revision + " · " + time(report.checkedAt)),
     );
-    if (report.previous && !incompatible(report.previous) && !locked())
+    if (report.previous && !incompatiblePlan(report.previous) && !locked())
       status.append(
         button(t("Önceki ayarları getir", "Restore previous settings"), () => {
           if (changed && !ui.leave()) return;
@@ -864,7 +880,7 @@ export function providerWorkspace(ui, time, commercial = false) {
           ),
         ),
       );
-    if (report.stale)
+    if (report.stale || incompatiblePlan(draft))
       body.append(
         alert(
           t(
@@ -927,29 +943,18 @@ export function providerWorkspace(ui, time, commercial = false) {
   function load(saved) {
     return exclusive(() => refresh(saved));
   }
-  function incompatible(config) {
+  function incompatiblePlan(config) {
     return (
       commercial &&
       (config.zoho ||
-        config.primary === "zoho" ||
-        config.overrides.some((x) => x.use === "zoho"))
+        config.primary !== "primary" ||
+        config.overrides.some((x) => x.use !== "primary"))
     );
   }
   async function refresh(saved) {
     body.setAttribute("aria-busy", "true");
     try {
       report = await command("providers", { days });
-      if (incompatible(report.config)) {
-        body.replaceChildren(
-          alert(
-            t(
-              "Ticari rotalar kurulumla uyuşmuyor. Operasyonla doğrulayın.",
-              "Commercial routing differs from installation. Contact operations.",
-            ),
-          ),
-        );
-        return;
-      }
       draft = structuredClone(report.config);
       changed = false;
       render();

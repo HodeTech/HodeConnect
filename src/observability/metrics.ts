@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import { itemCodes } from "../shared/batch.js";
 import { binding, followsRenewals } from "../access/binding.js";
 import { syntheticCapacity } from "../access/capacity.js";
@@ -14,6 +15,8 @@ import { type Kind, type State } from "../messages/model.js";
 import { type Signals, type Role } from "./signals.js";
 import type { DispatchResult, FeedbackKind } from "../../contracts/provider.js";
 
+export type RequestReason =
+  "budget" | "paused" | "commercial" | "quota" | "throttled";
 export type Loop = "sweep" | "dispatch" | "feedback";
 export type Transition = {
   kind: Kind;
@@ -106,6 +109,7 @@ export interface Snapshot {
   awaiting: number;
   paused: boolean;
   commercialReady?: boolean;
+  commercialExpected?: boolean;
 }
 export class Observability {
   readonly registry = new Registry();
@@ -275,6 +279,11 @@ export class Observability {
     "Age since oldest submitted or delayed transition",
     identity,
   );
+  private readonly commercialExpected = this.gauge(
+    "commercial_expected",
+    "Enabled commercial scope configured for active service",
+    identity,
+  );
   private readonly commercialReady = this.gauge(
     "commercial_ready",
     "Commercial lifecycle and control readiness at last observation",
@@ -442,7 +451,7 @@ export class Observability {
         0,
       );
     }
-    for (const reason of ["paused", "budget"] as const)
+    for (const reason of ["paused", "budget", "commercial"] as const)
       this.http.inc(
         {
           ...tags,
@@ -496,13 +505,7 @@ export class Observability {
       finish: (
         status: number,
         app?: App,
-        reason:
-          | "budget"
-          | "paused"
-          | "commercial"
-          | "quota"
-          | "throttled"
-          | "normal" = "normal",
+        reason: RequestReason | "normal" = "normal",
       ) =>
         this.record(() => {
           const tags = {
@@ -665,8 +668,16 @@ export class Observability {
   snapshot(app: App, s?: Snapshot) {
     this.record(() => {
       const tag = labels(app);
+      this.snapshotAt.set(tag, 0);
+      this.eligible.set(tag, 0);
+      if (commercial(app.route)) {
+        this.commercialExpected.set(
+          tag,
+          Number(s?.commercialExpected === true),
+        );
+        this.commercialReady.set(tag, Number(s?.commercialReady === true));
+      }
       if (!s) {
-        this.snapshotAt.set(tag, 0);
         this.signals?.finish(
           undefined,
           "worker.error",
@@ -675,8 +686,6 @@ export class Observability {
         );
         return;
       }
-      // Invalidate before publishing. A recorder fault must never leave partial fresh data.
-      this.snapshotAt.set(tag, 0);
       for (const profile of trafficClasses) {
         const row = s.classes[profile];
         this.classSize.set({ ...tag, profile }, row.ready);
@@ -686,8 +695,6 @@ export class Observability {
         app.capacity ??
         (app.route.type === "sink" ? syntheticCapacity : undefined)
       )?.application;
-      if (s.commercialReady !== undefined)
-        this.commercialReady.set(tag, Number(s.commercialReady));
       this.eligible.set(
         tag,
         Number(
@@ -695,7 +702,7 @@ export class Observability {
             limit &&
             app.enabled &&
             !s.paused &&
-            s.commercialReady !== false &&
+            (!commercial(app.route) || s.commercialReady === true) &&
             s.ledger,
           ),
         ),

@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+### 30 December 2026 · M7 PR review
+
+- M7-01…03 · [Second review](docs/roadmap/phases/07-campaigns/implementation.md#pr-10-ikinci-inceleme) binds settlement across a control change to the original worker claim, refreshes post-quota admission time, checks shared SES capacity, separates commercial API and worker alerts and verifies signed recovery. The portal distinguishes installed rights from current access and preserves edits on publication holds. Regenerate both contract pins. [Drain in-flight results before planned restart](docs/runbooks/commercial.md#tanığı-uzlaştırma). No live activation.
+
 ### 29 December 2026 · M7 local implementation
 
 - M7-02 · Record the result of a commercial handoff that was already in flight when the operator paused the scope or revoked a credential. The worker still rejects new claims until reconciliation. No API or schema changes.
 
-- M7-01…03 · Recheck the selected adapter on every handoff and reject invalid database timestamps. Clarify the distinction between a request retry and a provider retry. [Candidate checks](docs/roadmap/phases/07-campaigns/implementation.md#aday-doğrulaması) preserve both generated OpenAPI files from the first review fix.
+- M7-01…03 · Recheck the selected adapter on every handoff and reject invalid database timestamps. Clarify the distinction between a request retry and a provider retry. [Candidate checks](docs/roadmap/phases/07-campaigns/implementation.md#aday-doğrulaması) preserve both generated OpenAPI files from the 29 December PR review fix.
 
 - M7-01…03 · [PR #10 review](docs/roadmap/phases/07-campaigns/implementation.md#pr-10-incelemesi) covers primary-clock delivery expiry, warm connection checks, commercial recovery, SES throttling, joint DKIM evidence, pool allocation and publication holds. Re-pin both contracts. Reconcile before reactivation. No commercial stream may return to an incompatible binary.
 

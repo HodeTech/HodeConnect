@@ -1198,10 +1198,24 @@ export function studio(ui, user) {
     const save = async () => {
       const definition = parse(source);
       if (!definition) return;
-      if (Boolean(user.commercial) !== (definition.class === "marketing")) {
+      if (
+        !["marketing", "identity", "notification", "transactional"].includes(
+          definition.class,
+        )
+      ) {
         advanced.open = true;
         return ui.invalidField(
           source,
+          t(
+            "Geçerli bir şablon sınıfı seçin.",
+            "Choose a valid template class.",
+          ),
+        );
+      }
+      if (Boolean(user.commercial) !== (definition.class === "marketing")) {
+        if (cls.disabled) advanced.open = true;
+        return ui.invalidField(
+          cls.disabled ? source : cls,
           t(
             "Şablon sınıfı uygulamanın ticari gönderim ayarıyla eşleşmiyor.",
             "The template class must match this application's commercial sending setting.",

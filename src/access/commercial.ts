@@ -1,11 +1,14 @@
-import type { App } from "./registry.js";
+import type { App, Right } from "./registry.js";
 
 export const lifecycleRights = [
   "messages.read",
   "messages.cancel",
   "events.read",
 ] as const;
-export const commercialRights = ["messages.write", ...lifecycleRights] as const;
+export const commercialRights = [
+  "messages.write",
+  ...lifecycleRights,
+] as const satisfies readonly Right[];
 export function commercial(route: App["route"]) {
   return "commercial" in route && route.commercial === true;
 }

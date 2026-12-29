@@ -1,4 +1,7 @@
-import { snapshot } from "../src/observability/diagnostics.js";
+import { Work } from "../src/staff/work.js";
+import { providerReport, validateProviders } from "../src/staff/providers.js";
+import { Observability } from "../src/observability/metrics.js";
+import { diagnostics, snapshot } from "../src/observability/diagnostics.js";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -26,7 +29,12 @@ import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { Pool } from "pg";
 import { commercialRights } from "../src/access/commercial.js";
-import { control, certificateId, credentialId } from "../src/access/control.js";
+import {
+  canFinishAttempt,
+  control,
+  certificateId,
+  credentialId,
+} from "../src/access/control.js";
 import {
   registry,
   randomToken,
@@ -45,7 +53,12 @@ import { Sink } from "../src/delivery/sink.js";
 import { SesTransport } from "../src/delivery/ses/send.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { usage } from "../src/staff/usage.js";
-import { inventory, validatePolicy } from "../src/staff/applications.js";
+import { tx } from "../src/staff/common.js";
+import {
+  inventory,
+  manage,
+  validatePolicy,
+} from "../src/staff/applications.js";
 
 const pool = new Pool({ connectionString: process.env.HC_DB! });
 const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
@@ -146,10 +159,14 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
     () => registry([{ ...regular, sharedSafety: false }, app]),
     /shared restrictions/,
   );
+  assert.throws(
+    () =>
+      edit(app, (a) => {
+        a.route = { type: "sink", oneClickOrigins: [origin] };
+      }),
+    /Commercial route required/,
+  );
   for (const change of [
-    (a: App) => {
-      a.route = { type: "sink", oneClickOrigins: [origin] };
-    },
     (a: App) => {
       a.route = { type: "sink", commercial: true };
     },
@@ -178,7 +195,7 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
   ])
     assert.throws(
       () => edit(app, change),
-      /Commercial route required|Incomplete or mixed commercial scope/,
+      /Incomplete or mixed commercial scope/,
     );
   const conflict = edit(regular, (a) => {
     a.from.alerts = a.messaging!.senders[0]!.address = "test@NEWS.example.org";
@@ -247,7 +264,7 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
       { ...mail, sender: { profile: "hidden" } },
       randomToken(),
     ),
-    { status: 422 },
+    { status: 422, code: "sender_unavailable", field: "/sender" },
   );
   for (const data of [
     body,
@@ -647,6 +664,16 @@ test("M7-02 | marketing templates require the same one-click envelope and exact 
     }),
     { status: 403 },
   );
+  const service = fixture(t, false);
+  await store.ready(service);
+  await assert.rejects(
+    store.editV2(caller(service, "templates.manage"), {
+      action: "draft",
+      revision: 0,
+      definition,
+    }),
+    { status: 403 },
+  );
   await store.editV2(manager, { action: "draft", revision: 0, definition });
   await store.editV2(manager, {
     action: "publish",
@@ -676,6 +703,14 @@ test("M7-02 | marketing templates require the same one-click envelope and exact 
   const job = await store.claim(app);
   assert.ok(job);
   assert.equal(job.purpose, "marketing");
+  for (const candidate of [
+    { ...job, visible: { to: job.to, cc: [] } },
+    { ...job, version2: { ...job.version2!, extraTo: [job.to] } },
+  ])
+    assert.deepEqual(await new Sink().sendOnce(candidate), {
+      outcome: "not_accepted",
+      reason: "policy",
+    });
   assert.deepEqual(
     await new Sink().sendOnce({
       ...job,
@@ -782,7 +817,7 @@ test("M7-02 | product owns preference, loss of acceptance, cancellation and late
   const job = await store.claim(app);
   assert.ok(job);
   await store.fence(app, job.attemptId);
-  await submit(queued); // Response lost at the product.
+  await submit(queued); // Discard the receipt to model a lost product response.
   assert.deepEqual(await store.lookupV2(reader, inFlight, false), receipt);
   assert.equal(product("POST", "List-Unsubscribe=One-Click"), true);
   assert.equal(product("POST", "List-Unsubscribe=One-Click"), false);
@@ -790,12 +825,23 @@ test("M7-02 | product owns preference, loss of acceptance, cancellation and late
   for (const key of pending) {
     const first = await store.lookupV2(cancel, key, true);
     assert.deepEqual(await store.lookupV2(cancel, key, true), first);
-    assert.equal(
-      first.results?.[0].state,
-      key === early ? undefined : key === queued ? "cancelled" : "dispatching",
-    );
+    if (key === early) assert.deepEqual(first, { cancelled: true });
+    else
+      assert.equal(
+        first.results[0].state,
+        key === queued ? "cancelled" : "dispatching",
+      );
   }
   await assert.rejects(store.submitV2(writer, mail, early), { status: 409 });
+  assert.deepEqual(
+    await scoped(
+      pool,
+      app,
+      "select cancel_requested from hm_message where scope=$1 and attempt=$2",
+      [scope(app), job.attemptId],
+    ),
+    [{ cancel_requested: true }],
+  );
   await store.settle(app, job, { outcome: "unknown", reason: "timeout" });
   assert.equal(
     (await store.get(reader, receipt.recipients[0].messageId)).state,
@@ -1016,13 +1062,59 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
     token = randomToken();
   caller(app).key.sha256 = digest(token);
   await store.ready(app);
-  const api = server([app], store);
+  const obs = new Observability("all", undefined, false);
+  obs.register(app);
+  const scrapeToken = randomToken();
+  const http = diagnostics(obs, scrapeToken);
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const scrape = async (ready: boolean) => {
+    obs.snapshot(app, await snapshot(pool, app));
+    const response = await fetch(
+      "http://127.0.0.1:" +
+        (http.address() as { port: number }).port +
+        "/metrics",
+      { headers: { Authorization: "Bearer " + scrapeToken } },
+    );
+    assert.equal(response.status, 200);
+    const lines = (await response.text()).split("\n");
+    for (const metric of [
+      "commercial_ready",
+      "commercial_expected",
+      "dispatch_configured",
+    ])
+      assert.ok(
+        lines.some(
+          (line) =>
+            line.startsWith("hodeconnect_" + metric + "{") &&
+            line.endsWith(
+              " " + Number(ready || metric === "commercial_expected"),
+            ),
+        ),
+        metric,
+      );
+    return lines
+      .filter(
+        (line) =>
+          line.startsWith("hodeconnect_http_requests_total{") &&
+          line.includes('operation="submit"') &&
+          line.includes('status="503"') &&
+          line.includes('reason="commercial"') &&
+          !line.includes('service_id="unknown"'),
+      )
+      .map((line) => Number(line.split(" ").at(-1)));
+  };
+  const api = server([app], store, obs);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  t.after(() => {
-    api.closeAllConnections();
-    api.close();
+  t.after(async () => {
+    for (const listener of [api, http]) {
+      listener.closeAllConnections();
+      await new Promise<void>((resolve) => listener.close(() => resolve()));
+    }
+    await obs.close();
   });
+  assert.deepEqual(await scrape(true), [0]);
   const client = createMailClient({
     origin: "http://127.0.0.1:" + (api.address() as { port: number }).port,
     scope: scope(app),
@@ -1048,6 +1140,46 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
   const caps = await client.capabilities();
   assert.deepEqual(caps.senders, []);
   assert.equal(caps.oneClickOrigins, undefined);
+  assert.deepEqual(await scrape(false), [0]);
+  await assert.rejects(client.batch(raw), { status: 503 });
+  const onlyAccepted = JSON.stringify({
+    items: JSON.parse(raw).items.slice(1),
+  });
+  assert.equal((await client.batch(onlyAccepted)).results[0]!.status, 202);
+  await control(operator, [app], ["resume", scope(app), "1", "LAB-713"]);
+  await control(
+    operator,
+    [app],
+    [
+      "revoke",
+      scope(app),
+      "2",
+      "LAB-714",
+      credentialId(caller(app, "events.read").key.sha256),
+    ],
+  );
+  const response = await fetch(
+    "http://127.0.0.1:" +
+      (api.address() as { port: number }).port +
+      "/v2/messages",
+    {
+      method: "POST",
+      headers: {
+        "x-hodeconnect-expected-scope": scope(app),
+        Authorization: "Bearer " + token,
+        "content-type": "application/json",
+        "idempotency-key": randomToken(),
+      },
+      body: JSON.stringify(mail),
+    },
+  );
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("retry-after"), "30");
+  assert.deepEqual(await response.json(), {
+    code: "unavailable",
+    requestId: response.headers.get("x-request-id"),
+  });
+  assert.deepEqual(await scrape(false), [1]);
 });
 
 test("M7-01 | a drained scope cannot change traffic family or inherit its history", async (t) => {
@@ -1083,14 +1215,15 @@ test("M7-03 | unsupported provider does not consume rolling reservations", async
     store = new Store(pool, vault);
   await store.ready(app);
   await store.submitV2(caller(app), mail, randomToken());
-  const sink = new (class extends Sink {
-    override readonly features = {
-      ...new Sink().features,
-      supportsOneClickUnsubscribe: false,
-    };
-  })();
-  for (let i = 0; i < 3; i++)
+  for (const change of [
+    { supportsOneClickUnsubscribe: false },
+    { canDisableTracking: false },
+    { purposes: [] },
+  ]) {
+    const sink = new Sink();
+    Object.assign(sink.features, change);
     await assert.rejects(dispatch(store, app, sink), /Unsupported commercial/);
+  }
   assert.deepEqual(
     await scoped(pool, app, "select 1 from hm_ledger where scope=$1", [
       scope(app),
@@ -1140,10 +1273,11 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
       { role, epoch: 1 },
     );
   await start().ready(app, true);
-  const { event } = await stageRequest(
+  const panel = lab("PANEL");
+  const { actor, event } = await stageRequest(
     app,
     request,
-    lab("PANEL"),
+    panel,
     lab("SYNC"),
     lab(""),
   );
@@ -1165,25 +1299,75 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     ...caller(app, right),
     peer: right === "messages.cancel" ? app.nextWorkload! : app.workload!,
   });
+  const work = new Work(
+    app,
+    randomToken(),
+    lab("REPORTS"),
+    controls,
+    () => [],
+    async () => {
+      throw new Error("No external call");
+    },
+    () => proof,
+  );
+  async function assertLocked(mode: string) {
+    const state = await work.entitlements();
+    assert.equal(state.head?.mode, mode);
+    assert.equal(state.head?.unexpired, true);
+    const expires = new Date(Date.now() + 60000);
+    for (const submit of [true, false])
+      await assert.rejects(
+        tx(panel, (db) =>
+          manage(
+            db,
+            { generation: request.generation, scopes: [name], issuer: "lab" },
+            {
+              id: crypto.randomUUID(),
+              person: actor,
+              label: "Admin",
+              role: "admin",
+              scope: name,
+              revision: 1,
+              fresh: true,
+              readonly: false,
+              authenticated: new Date(),
+              expires,
+              ends: expires,
+            },
+            work,
+            {
+              action: "applicationSave",
+              confirm: name,
+              subject: name,
+              revision: 1,
+              reason: "LAB-731",
+              spec: request.spec,
+              submit,
+            },
+            crypto.randomUUID(),
+            fingerprint(request.spec),
+          ),
+        ),
+        { status: 423, field: "publication" },
+      );
+  }
+  const checkPrevious = async (expected: string, allowed: boolean) => {
+    const db = await worker.connect();
+    try {
+      await db.query("begin read only");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [name]);
+      assert.equal(await canFinishAttempt(db, name, expected), allowed);
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
+  };
   const writer = product("messages.write");
   await publish(issue(undefined, undefined, 1));
   const check = start();
-  for (const submit of [true, false])
-    assert.throws(
-      () =>
-        validatePolicy(
-          app,
-          request.spec,
-          true,
-          {
-            live: [],
-            rights: [...commercialRights],
-            head: { unexpired: true },
-          },
-          submit,
-        ),
-      { status: 423, field: "publication" },
-    );
+  await assertLocked("check");
+  await checkPrevious(witness(null), false);
+  assert.equal((await snapshot(worker, app)).commercialExpected, false);
   assert.deepEqual((await check.describeV2(writer)).senders, []);
   async function probeAll(
     api: Store,
@@ -1215,17 +1399,30 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   await write.ready(app);
   const send = start("worker");
   await send.ready(app);
-  const { policy: published } = file;
-  const access = {
-    live: [],
-    rights: [...commercialRights],
-    head: { mode: published.mode, unexpired: true },
-  };
-  for (const submit of [true, false])
+  await assertLocked("active");
+  const report = providerReport.parse(
+    await work.run({ action: "providers", days: 1 }, "admin"),
+  );
+  assert.equal(report.synthetic, false);
+  assert.equal(report.primary.region, "eu-north-1");
+  assert.equal(report.alternative, null);
+  assert.equal(report.config.primary, "primary");
+  assert.equal(report.testing, false);
+  assert.equal((await snapshot(worker, app)).commercialReady, true);
+  for (const config of [
+    { primary: "hold", overrides: [], zoho: null },
+    {
+      primary: "primary",
+      overrides: [{ profile: "news", use: "hold" }],
+      zoho: null,
+    },
+  ] as const)
     assert.throws(
-      () => validatePolicy(app, request.spec, true, access, submit),
-      { status: 423, field: "publication" },
+      () =>
+        validateProviders(app, { ...config, overrides: [...config.overrides] }),
+      { status: 422, field: "route" },
     );
+  const access = await work.entitlements();
   assert.doesNotThrow(() =>
     validatePolicy(
       app,
@@ -1293,6 +1490,7 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     publish(rotate(4, false, Date.now()), structuredClone(app)),
     /Pause commercial/,
   );
+  await intakeHeartbeat(lab("INBOX"), app, 1, true);
   const id = randomToken();
   const receipt = await write.submitV2(writer, content, id);
   const reserved = await send.claim(app);
@@ -1310,6 +1508,8 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   assert.ok(await dispatch(inFlight, app, delayed));
   const paused = await control(controls, [app], ["status", name]);
   assert.ok(paused.paused);
+  await assertLocked("active");
+  assert.equal((await snapshot(worker, app)).commercialReady, false);
   await assert.rejects(dispatch(inFlight, app, delayed), /reconcile/i);
   assert.equal(calls, 1);
   assert.deepEqual(
@@ -1330,9 +1530,23 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
       },
     ],
   );
-  await assert.rejects(write.describeV2(writer), /reconcile/i);
+  await assert.rejects(write.describeV2(writer), {
+    status: 503,
+    reason: "commercial",
+    retryAfter: 30,
+  });
   await assert.rejects(send.fence(app, reserved.attemptId), /reconcile/i);
-  await send.releaseUnsent(app, reserved.attemptId);
+  await assert.rejects(inFlight.releaseUnsent(app, reserved), /reconcile/i);
+  await assert.rejects(
+    inFlight.settle(app, reserved, {
+      outcome: "unknown",
+      reason: "interrupted",
+    }),
+    /reconcile/i,
+  );
+  await assert.rejects(send.releaseUnsent(app, { ...reserved }), /reconcile/i);
+  await send.releaseUnsent(app, reserved);
+  await assert.rejects(send.releaseUnsent(app, reserved), /reconcile/i);
   assert.deepEqual(
     await scoped(
       worker,
@@ -1389,6 +1603,7 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     peer: rotated.nextWorkload!,
   });
   await publish(rotate(4, false, Date.now()), rotated, "1");
+  await checkPrevious(witness(head), false);
   const checkNew = start();
   await assert.rejects(
     checkNew.describeV2({
@@ -1413,7 +1628,13 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     ).state,
     "cancelled",
   );
-  await control(controls, [rotated], ["resume", name, "1", "LAB-733"]);
+  const resumed = await control(
+    controls,
+    [rotated],
+    ["resume", name, "1", "LAB-733"],
+  );
+  await checkPrevious(expected, false);
+  assert.equal((await snapshot(worker, rotated)).commercialReady, false);
   await assert.rejects(
     renewed.describeV2(replacement("messages.write")),
     /reconcile/i,
@@ -1427,6 +1648,20 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     revoked.peers.every((peer) => peer.certificateRevoked),
     true,
   );
+  await checkPrevious(resumed.witness, true);
+  await checkPrevious(expected, false);
+  const staged = await control(
+    controls,
+    [rotated],
+    ["certificate", name, "3", "LAB-735", certificateId(rotated.workload!)],
+  );
+  assert.equal(
+    staged.recent[0].credential_id,
+    certificateId(rotated.workload!),
+  );
+  await checkPrevious(resumed.witness, false);
+  await control(controls, [rotated], ["stop", name, "4", "LAB-736"]);
+  await checkPrevious(staged.witness, false);
 });
 
 test("M7-03 | an occupied commercial slot leaves reserved identity capacity", async (t) => {
@@ -1459,7 +1694,7 @@ test("M7-03 | an occupied commercial slot leaves reserved identity capacity", as
 });
 
 test("M7-01/03 | expiration during quota evaluation cannot admit or consume a slot", async (t) => {
-  const start = Date.now();
+  const start = Math.floor(Date.now() / 1000) * 1000;
   const end = start + 30000;
   const app = edit(fixture(t), (a) => {
     caller(a, "messages.cancel").key.expiresAt = new Date(end).toISOString();
@@ -1486,6 +1721,18 @@ test("M7-01/03 | expiration during quota evaluation cannot admit or consume a sl
   const writer = caller(app);
   const id = randomToken();
   await assert.rejects(store.submitV2(writer, mail, id), { status: 503 });
+  assert.equal(now, end);
+  const service = fixture(t, false);
+  now = start;
+  await store.ready(service);
+  await assert.rejects(
+    store.submitV2(
+      caller(service),
+      { ...body, expiresAt: new Date(end).toISOString().replace(".000Z", "Z") },
+      id,
+    ),
+    { status: 422, code: "invalid_message", field: "/expiresAt" },
+  );
   assert.equal(now, end);
   now = start;
   crossDeadline = false;

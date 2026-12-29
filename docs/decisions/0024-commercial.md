@@ -32,7 +32,7 @@ flowchart LR
 
 Ürün kalıcı izin defterini ve bekleyen iptalleri, platform yetki bağını ve yük ayrımını, operasyon yayın, kanıt ve kurtarmayı yönetir. [M4f-10, M6-06 ve saha onayı](../runbooks/commercial.md) gereklidir. Bir yazıcının iptali yeni kabulleri o anahtar için keser. Önceden kabul edilen işler son durum, iptal ve ürün olay okuyucusu korunduğu sürece geçerlidir. Tüm aktarımları durdurmak için kapsamı duraklatın. Şablon yönetimi ayrı izindir.
 
-Teknik süreyi son veritabanı okumasında sınırlarız. Bir kontrol değiştiğinde havuzdaki açık bağlantı da eski tanıkla devam edemez. Yeniden denetim duraklatma gerektirir. Her yenilemede sıradaki işleri yeni nesle kilitlemek, kesintisiz imzalı yenilemelerde geçerli niyetleri düşüreceği için uygulanmadı. Tercih ve iptal uzlaştırması ürün sahibiyle yapılır. Sağlayıcı, ortak veritabanı, itibar ayrımı veya ürün iptal garantisi değişirse kararı yeniden açın.
+Teknik süreyi son veritabanı okumasında sınırlarız. Bir kontrol değiştiğinde havuzdaki açık bağlantı da eski tanıkla devam edemez. Yalnız işi alan işçi aynı birincil ve bağda tek bir duraklatma veya iptal sonrasında önceki tanıkla kendi denemesini kapatabilir. Başlamamış çağrının rezervasyonunu iade eder veya başlamış çağrının sonucunu kaydeder. Bu istisna yeni aktarıma, ikinci değişikliğe veya tanığı yenilemeye izin vermez. [Bakım sırasını](../runbooks/commercial.md#tanığı-uzlaştırma) izleyin. Yeniden denetim duraklatma gerektirir. Her yenilemede sıradaki işleri yeni nesle kilitlemek, kesintisiz imzalı yenilemelerde geçerli niyetleri düşüreceği için uygulanmadı. Tercih ve iptal uzlaştırması ürün sahibiyle yapılır. Sağlayıcı, ortak veritabanı, itibar ayrımı veya ürün iptal garantisi değişirse kararı yeniden açın.
 
 ## İnceleme ve dönüş
 

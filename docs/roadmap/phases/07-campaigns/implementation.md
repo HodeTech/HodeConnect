@@ -2,17 +2,17 @@
 
 29 Aralık 2026 · Platform, ürün ve operasyon · [Faz ve senaryolar](README.md) · [Karar 0024](../../../decisions/0024-commercial.md) · [Kabul](../../acceptance.md#m7-yerel-doğrulama) · [Sürüm notları](../../../../CHANGELOG.md)
 
-`development` üzerinde `5129754` kararını izleyen tek teslim adımı. Teklif, taşıma ve durdurma birlikte devreye girer. Üretime yayın veya sağlayıcı onayı verilmedi.
+`development` üzerinde `5129754` kararını izleyen tek teslim adımı. Teklif, taşıma ve durdurma birlikte uygulandı. Teklif kaydetmek erişimi etkinleştirmez. Üretime yayın veya sağlayıcı onayı verilmedi.
 
 | Görev | Uygulama ve kullanıcı etkisi | Doğrulama |
 | --- | --- | --- |
 | M7-01 · T09, T19, T20, T111 | [Kayıt](../../../../src/access/commercial.ts), [filo](../../../../src/platform/fleet.ts), [teklif](../../../../src/access/proposal.ts), [imzalı bağ](../../../../src/access/binding.ts) ve [sağlayıcı kanıtı](../../../../src/access/provider.ts). [Panelde](../../../../staff/applications.js) tek sınıf, açık gönderici, eksik hak ve kökenler. [Stüdyoda](../../../../staff/studio.js) ticari şablon. | [Testler](../../../../test/commercial.test.ts) karışık profil, yetkisiz yazıcı, alan çakışması, eksik imzalı kanıt ve [keşif](../../../../src/messaging/policy.ts) ayrımını sınar. [Tarayıcı](../../../../scripts/portal-check.mjs) teklif, mobil görünüm ve sınıfı sınar. |
-| M7-02 · T05, T20, T94, T95, T112 | [Kabul ve kayıtlı zarf](../../../../src/messaging/submission.ts), [erişim](../../../../src/messaging/commercial.ts), [işçi](../../../../src/delivery/worker.ts) ve [SES](../../../../src/delivery/ses/send.ts) aynı niyeti taşır. [Ürün](../../../integrations/subscriptions.md) alıcı tercihlerini saklar. Yeni alıcı listesi veya tercih tablosu yok. | Doğrudan içerik, şablon, toplu 422/202, özgün anahtar, yanıtsız kabul, iptal, belirsiz sonuç, geç teslimat ve tekrarlı kanıt. Ürün GET ve POST davranışı örnek bellekte sınanır. Bağlantı ve belirteç loglanmaz. |
+| M7-02 · T05, T20, T94, T95, T112 | [Kabul ve kayıtlı zarf](../../../../src/messaging/submission.ts), [erişim](../../../../src/messaging/commercial.ts), [işçi](../../../../src/delivery/worker.ts) ve [SES](../../../../src/delivery/ses/send.ts) aynı niyeti taşır. [Ürün](../../../integrations/subscriptions.md) alıcı tercihlerini saklar. Yeni alıcı listesi veya tercih tablosu yok. | Doğrudan içerik, şablon, toplu 422/202, özgün anahtar, yanıtsız kabul, iptal, belirsiz sonuç, geç teslimat ve tekrarlı kanıt. Ürün GET ve POST davranışı örnek bellekte sınanır. Ürünün belirteçleri ve bağlantıları günlüklerden çıkardığı sahada ayrıca doğrulanır. |
 | M7-03 · T11, T16, T72, T79, T97, T113 | [Kapasite](../../../../src/access/domains.ts), [kuyruk](../../../../src/storage/dispatch.ts), [son aktarım denetimi](../../../../src/storage/store.ts) ve [rapor](../../../../src/staff/usage.ts). İşlemsel alan ve ticari kapsam ayrıdır. Aynı proje ve ortamda teknik şikâyet engeli korunur. | Aynı veritabanında ticari kuyruk sürerken kısa ömürlü kimlik iletileri ve bağımsız duraklatma. Kapsam bazında maliyet, iptal, geç geri bildirim ve teslimat sayımları. |
 
 ## Ölçüm ve sınırlar
 
-İlk uygulama `e57473f` ve iki düzeltme turu ayrı test kümeleri kullandı. [T113 ölçümü](../../../../test/commercial.test.ts) için `pnpm test` çıktısındaki `claimP95ms` kaydına bakın. Her aşamada 30 saniye geçerli 12 kimlik iletisinin kabulden işçi seçimine kadar geçen süresi ölçülür. Yerel örneklem saha gecikme garantisi vermez.
+İlk uygulama `e57473f` ve iki düzeltme turu ayrı test kümeleri kullandı. [T113 ölçümü](../../../../test/commercial.test.ts) için `pnpm test` çıktısındaki `claimP95ms` kaydına bakın. Her aşamada 30 saniye geçerli 12 kimlik iletisinin kabul tamamlandıktan sonra başlatılan `claim()` çağrısı ölçülür. Bu örneklemde en yakın sıra p95, 12 ölçümün en büyüğüdür. Yerel örneklem saha gecikme garantisi vermez.
 
 ## Yayın ve dönüş
 
@@ -48,7 +48,7 @@ M4, M4f-10 ve M6-06 saha kanıtları, gerçek üründe kalıcı tercih ve kesint
 | `pnpm verify` | Biçim, TypeScript, belgeler, sözleşme üretimi, 367 servis testi ve 10 araç testi geçti. |
 | [Yerel test ortamı](../../../../scripts/local.mjs) | 7 entegrasyon testi, yalıtılmış Keycloak ile OIDC ve sanal WebAuthn, yönetim panelinde altı rol, davet, oturum iptali, iki dil ve mobil ekran geçti. Eski panelin sentetik senaryoları ve 216 çevrimdışı prototip yerleşimi geçti. |
 | [Panel ölçümü](../../../../scripts/portal-check.mjs) | 10.000 uygulama kaydı ve 10.000 kişilik dizin üzerinde 20 eşzamanlı oturum ile 1.000’er sorguda uygulama listesi p95 128,61 ms, üye listesi p95 25,88 ms. |
-| [Tarayıcı kısa provası](../../../../scripts/portal-perf.mjs) | 390, 768, 1440 piksel, TR ve EN, ilk ve tekrar yükleme, grup başına 3 ölçüm. 4 kat işlemci yavaşlatması ve 100 ms ağ gecikmesinde grupların en yüksek p75 değerleri LCP 1.388 ms, yerleşim kayması 0,0431 altında, etkileşim 72 ms, sihirbaz 348,12 ms altında. Saha ölçümü ayrıca gerekir. |
+| [Tarayıcı kısa provası](../../../../scripts/portal-perf.mjs) | 390, 768, 1440 piksel, TR ve EN, ilk ve tekrar yükleme, grup başına 3 ölçüm için `node scripts/local.mjs portal-perf --smoke` kullanıldı. Tam çalışma 30 ölçüm alır. 4 kat işlemci yavaşlatması ve 100 ms ağ gecikmesinde grupların en yüksek p75 değerleri LCP 1388 ms, yerleşim kayması 0,0431 altında, etkileşim 72 ms, sihirbaz 348,12 ms altında. Saha ölçümü ayrıca gerekir. |
 | Konsol ve işletim | 320, 390 ve 1440 pikselde API konsolu, sentetik SES, Prometheus kuralları ve yalıtılmış geri yükleme geçti. Geri yükleme provasında v2 anlık kopyası doğrulandı ve aktarım kilitli kaldı. |
 | [Yayın provası](../../../engineering/delivery.md) | Temiz koddan 92 paketle yeniden üretim, 50 geçersiz varyantın reddi ve ayrı doğrulamada aynı paket özeti. Geçici test anahtarları kullanıldı. |
 
@@ -75,19 +75,19 @@ M4, M4f-10 ve M6-06 saha kanıtları, gerçek üründe kalıcı tercih ve kesint
 - Yetki ve maliyet alarmlarında yeni alıcı, şablon veya sertifika etiketi yoktur. Mevcut kapsam metrikleri, paneldeki 423 ve bağımsız dış defter birlikte okunur. İki başlık ve URL’nin korunması yerel zarf testidir. Canlı posta kutusu veya tüm günlüklerin redaksiyon onayı değildir.
 - Alıcı tercih sunucusu, belirteç üretimi ve uzun vadeli tercih saklama ürün sorumluluğundadır. HodeConnect bu URL’yi çağırmaz. İstemci gösterimi için gönderilebilir sabit bir ticari adres eklenmedi. [Sözleşme örneği](../../../../contracts/v2.openapi.json) yalnız sentetik veri içerir.
 - [Üç deneme](../../../../src/messages/transitions.ts) politikası ve ileti son tarihi korunur. Sürenin ötesinde yeniden deneme ve belirsiz sonucu otomatik gönderme yoktur. İşçi son işlemden sonra başlayan aktarımı geri alamaz.
-- SonarCloud ana dalında 77 eski bildirim incelendi. 50 kayıt yayımlanmış PostgreSQL geçişlerini PL/SQL olarak yorumlayan tekrar ve satır sonu kurallarıdır. Geçiş özetleri korunur. Dört IP kaydı özel ağ sözleşmesi ve yalıtılmış örneklere aittir. İki `tabindex` kaydırılabilir yanıt ve rehberin klavyeyle erişimini sağlar. [Personel JSON testi](../../../../test/staff-wire.ts) tarih ve tanımsız alanların JSON aktarımını özellikle sınar. Kalan 20 kayıt için koşul, kalıp ve işlev ayrımları uygulandı. Ana dal analizi birleştirmeden sonra güncellenir.
+- SonarCloud ana dalında 77 eski bildirim incelendi. 50 kayıt yayımlanmış PostgreSQL geçişlerini PL/SQL olarak yorumlayan tekrar ve satır sonu kurallarıdır. Geçiş özetleri korunur. Dört IP kaydı özel ağ sözleşmesi ve yalıtılmış örneklere aittir. İki `tabindex` kaydırılabilir yanıt ve rehberin klavyeyle erişimini sağlar. Bir kayıt [personel JSON testi](../../../../test/staff-wire.ts) içindir. Bu test tarih ve tanımsız alanların JSON aktarımını özellikle sınar. Kalan 20 kayıt için koşul, kalıp ve işlev ayrımları uygulandı. Ana dal analizi birleştirmeden sonra güncellenir.
 
 **Tarihsel paket** · `f44e1baf52b1d4e64b7ea4d7080d797b6647b5f4` için REST v2, personel sözleşmesi ve yerel paket özetleri yukarıdaki `5f0e9fc` değerleriyle aynıydı. Git tar arşivi `1c4ac4b74e0e1a87b843bc076cccd4dd14294cad7b09e62bd8e5347846353e98`, SQL `ca5f0b7aa45e49614b5284ccd7766e3520218c6c74eba4ca22d8b5efcc7d472a`, yerel linux/amd64 imajı `e01f0ee495241f91e4ec1bf2716778919fa50409b49198b7a35850391a412758`. Kayıt deposuna yayın yapılmadı. Dağıtım ve iki ürünün CI sabitlemeleri için seçilen yeni commit’i yeniden ölçün.
 
 **29 Aralık 2026 · Düzeltmelerin yerel doğrulaması** · macOS arm64, Node 22.23.1 ve yalıtılmış PostgreSQL 16 üzerinde `pnpm verify` ile 370 servis ve 10 araç testi geçti. Yedi entegrasyon testi, TR/EN portalında altı rol ve 423 akışı, API konsolu, sentetik SES, Prometheus kuralları ve şifreli geri yükleme provası geçti. Kimlik iletilerinin kuyruktan alınma p95 süresi tek yerel koşuda başlangıçta 28,1 ms, yük altında 122,5 ms, ticari duraklatmada 29,0 ms ölçüldü. Üretim kapasitesi için hedef ortam deneyi gerekir. Güncel adayın sözleşme ve paket özetleri [PR 10](https://github.com/HodeTech/HodeConnect/pull/10) üzerinde revizyonla eşleştirilir.
 
-**29 Aralık 2026 · M7-01…03 · SonarCloud ikinci kontrolü** · `fa45dd8` üzerinde ilk on kayıt kapanırken dokuz yeni uyarı çıktı. [Personel sözleşmesi üreticisi](../../../../scripts/staff-contract.mjs) koşullu JSON Schema alanlarını tek nesnede kurar. İki OpenAPI çıktısının özeti değişmedi. [Örnek denetimi](../../../../checks/contract.py) yinelenen başlığı reddeder. [İşçi](../../../../src/delivery/worker.ts) seçilen sağlayıcıyı her seferinde denetler. [Son zaman kontrolü](../../../../src/storage/store.ts) geçersiz ölçümü ve eşitliği reddeder. [Panelde](../../../../staff/applications.js) taslak başlangıcı ile inceleme yetkisi ayrı okunabilir. Hatalı ticari yapılandırmalar için [test](../../../../test/commercial.test.ts) beklenen ret nedenini de arar. `pnpm verify` yeniden geçti. Saha ve geri dönüş şartları korunur.
+**29 Aralık 2026 · M7-01…03 · SonarCloud ikinci kontrolü** · `fa45dd8` üzerinde ilk on kayıt kapanırken dokuz yeni uyarı çıktı. [Personel sözleşmesi üreticisi](../../../../scripts/staff-contract.mjs) koşullu JSON Schema alanlarını tek nesnede kurar. `fa45dd8` iki OpenAPI çıktısını da değiştirdi. Sonraki `9da1376` bu iki özeti korudu. [Örnek denetimi](../../../../checks/contract.py) yinelenen başlığı reddeder. [İşçi](../../../../src/delivery/worker.ts) seçilen sağlayıcıyı her seferinde denetler. [Son zaman kontrolü](../../../../src/storage/store.ts) geçersiz ölçümü ve eşitliği reddeder. [Panelde](../../../../staff/applications.js) taslak başlangıcı ile inceleme yetkisi ayrı okunabilir. Hatalı ticari yapılandırmalar için [test](../../../../test/commercial.test.ts) beklenen ret nedenini de arar. `pnpm verify` yeniden geçti. Saha ve geri dönüş şartları korunur.
 
 ### Aday doğrulaması
 
 29 Aralık 2026 · M7-01…03 · Codex. [`9da1376`](https://github.com/HodeTech/HodeConnect/commit/9da1376f4f4bfede720a54622b8383c47cd14f7a) için SonarCloud PR kalite kapısı geçti. Açık bulgu ve incelenecek güvenlik kaydı kalmadı. İki dilde 390, 768 ve 1440 piksel tarayıcı deneyi, altı rol, yedi entegrasyon testi, sentetik SES, Prometheus ve şifreli geri yükleme yeniden geçti. Linux amd64 yerel paketi iki kez aynı özeti verdi. 52 olumsuz senaryo reddedildi.
 
-| `9da1376` yerel prova | SHA-256 |
+| `9da1376` tarihsel yerel prova | SHA-256 |
 | --- | --- |
 | REST v2 · 2.2.0 | `5a84fc3387a08ee4d40dae5ffa5dd1fd83333408f4f0cbd89c699fa7d19be8dc` |
 | Personel · 1.6.0 | `4971b9cb89ea2f68ab6eaa463b0b8c0d24d0dbcbeaa42b7d3bbb280d18e92ffb` |
@@ -102,3 +102,45 @@ Bu revizyonda PR karşılaştırması doküman kontrolünü geçti. Önceki gön
 [İşçi işlemi](../../../../src/storage/transaction.ts) aynı birincilde ve aynı bağda tek bir duraklatma veya yetki iptalinin [önceki tanığını](../../../../src/access/control.ts) doğrular. Yalnız mevcut denemenin [sonucunu kaydetme veya gönderilmemiş rezervasyonunu bırakma](../../../../src/storage/store.ts) bu yolu kullanır. İşçi yeni iş alamaz. API, kuyruk ve son aktarım denetimleri önceki tanıkla açılmaz. Sözleşme ve şema değişmedi. Birincil, bağ ya da birden çok kontrol değiştiyse [kapalı durumda uzlaştırma](../../../runbooks/commercial.md#tanığı-uzlaştırma) gerekir. Geri dönüşte duraklatmayı koruyun ve önce devam eden aktarım sonuçlarını dış kayıtla karşılaştırın.
 
 Düzeltme sonrasında aynı senaryo tek sağlayıcı çağrısını, kayıtlı kabul kimliğini ve zamanını, tek borcu, diğer işin rezervasyon iadesini ve yeni aktarımın engellendiğini doğruladı. macOS arm64, Node 22.23.1 ve PostgreSQL 16 üzerinde `pnpm verify` ile 370 servis ve 10 araç testi geçti. İki doküman karşılaştırması da geçti. Canlı sağlayıcı yanıtı kullanılmadı.
+
+### PR 10 ikinci inceleme
+
+30 Aralık 2026 · M7-01…03 · Codex. [İncelenen sürüm](https://github.com/HodeTech/HodeConnect/commit/9934296e79026261438a9f811d4de6dd2d40b79f) için geçmiş kontrol kaydı aşağıdadır. Tablo yeni dağıtım adayı için kullanılamaz.
+
+**Bu düzeltmenin sözleşmeleri.** REST v2 2.2.0 için SHA-256 `528aba2c816d1f8cc69c2824cf0f762e6697afaec1f63dee4e574f11db2e95b8`, personel 1.6.0 için `61deb333ab996c4e17984e61c5eb065e7a64b8e6d9c886ab44c05c0ec196f8ee`. [PR 10](https://github.com/HodeTech/HodeConnect/pull/10) açıklamasındaki arşiv, paket, SQL ve imaj özetlerini yalnız belirtilen tam revizyonda kullanın. [CI ve SonarCloud](https://github.com/HodeTech/HodeConnect/pull/10/checks) sonucu aynı revizyonda doğrulanana kadar beklemededir. Birleşen revizyonda temiz derleme ve sabitleme tekrarlanır.
+
+| `9934296` geçmiş kanıt | SHA-256 |
+| --- | --- |
+| REST v2 · 2.2.0 | `5a84fc3387a08ee4d40dae5ffa5dd1fd83333408f4f0cbd89c699fa7d19be8dc` |
+| Personel · 1.6.0 | `4971b9cb89ea2f68ab6eaa463b0b8c0d24d0dbcbeaa42b7d3bbb280d18e92ffb` |
+| Git tar arşivi | `324eb2be9b6771fc0977bff152b8e52fa8e47a13d988c1ba274d4aa6aed1cda5` |
+| Paket | `043d5488d3c4801dc0170044adbde58fc8ad94e29e57d9883e677d23c4cfb01c` |
+| SQL | `ca5f0b7aa45e49614b5284ccd7766e3520218c6c74eba4ca22d8b5efcc7d472a` |
+| linux/amd64 | `50972a3bb761cadb9f907c4eabb84e2798c6e81667d4ec84dd70c07bae4a5458` |
+
+**M7-01.** [Kurulum envanteri](../../../../src/staff/work.ts) sonraki nesil için yedek kimlik içerebilir. [Panel](../../../../staff/applications.js) etkin yazıcı için güncel çiftleri, veritabanı süresini ve üç yaşam döngüsü hakkını arar. Kilitli taslağı korur, eksik kurulumu seçilmemiş haktan ayırır. [Personel sözleşmesi](../../../../scripts/staff-contract.mjs) ortam ve rota eşlemesini, kapalı oluşturmayı ve yayın haklarını ayırır. JSON Schema iki dinamik kapsamın eşitliğini karşılaştıramaz. Kurulu hedef için boş listeyi sunucu reddeder. [Sağlayıcı kanıtında](../../../../src/access/provider.ts) SES havuz tavanı tüm rotalarda denetlenir. [Ticari rotalarda](../../../../src/staff/providers.ts) duraklatmayı gölgeleyen ikinci bir bekletme yazılamaz.
+
+**M7-02.** [İlk düzeltme](#duraklatma-sırasında-sonuç-kaydı) tek duraklatmada sonucu zaten koruyordu. [İşi alan işçi](../../../../src/storage/store.ts) aynı denemenin bellekteki özgün kaydını bir kez kullanabilir. Kopya, başka işçi, yeni bağ, tam durdurma veya ikinci değişiklik bu istisnayı kullanamaz. [Kabul](../../../../src/messaging/submission.ts) tüm rotalarda kota sonrası süreyi yeniler. [SES beklemesi](../../../../src/delivery/ses/send.ts) sayısal ve mutlak tarihi aynı ufukla sınırlar. [Kurtarma](../../../../scripts/restore.mjs) ticari durumu imzalı karşılaştırmaya katar. [Bakım sırasını](../../../runbooks/commercial.md#tanığı-uzlaştırma) izleyin.
+
+**M7-03.** [İşçi ölçümü](../../../../src/observability/diagnostics.ts) ve [HTTP sayacı](../../../../src/observability/metrics.ts) ayrı alarmlara bağlandı. [Kural testleri](../../../../observability/prometheus/rules.test.yml) tazelik, süre, kapalı kurulum, eksik ölçüm ve iki hata bütçesi penceresini ayırır. [Operasyon rehberi](../../../runbooks/observability.md#ticari-erişim-ve-gecikme) bağımsız kanıtı tanımlar.
+
+| Kabul | Yerel doğrulama ve sınırı |
+| --- | --- |
+| T05 | [İptal yarışında](../../../../test/commercial.test.ts) kalıcı bayrak ve belirsiz sonuç korunur. |
+| T09 | [Kapsam ve roller](../../../../test/private.test.ts) ile [panel](../../../../scripts/portal-check.mjs) ayrı denetlenir. |
+| T11 | Ticari rezervasyon sürerken kimlik iletisine yer kalır. |
+| T16 | Basınç altında seçim süresi ölçülür. Hedef yük ve süreç kaybı kanıtı sahada gerekir. |
+| T19 | [SES kapasitesi](../../../../test/provider.test.ts) ve eksik ticari kanıt erişimi keser. |
+| T20 | GET ve tekrarlı POST ürün benzetimidir. Gerçek tercih kanıtı ürün sahibindedir. |
+| T72 | [Kesin ret](../../../../test/ses-mailbox.test.ts), belirsizlik ve geç sonuç ayrı sonuçlanır. |
+| T79 | Ticari kuralın uyarı ve uygulama kipleri makbuz erişimini korur. |
+| T94 | Kaybolan yanıt özgün anahtarla sorgulanır. Geç teslimat yeniden gönderilmez. |
+| T95 | [Sentetik taşıma](../../../../test/commercial.test.ts) iki başlığı sınar. Gerçek ortak DKIM kanıtı açık. |
+| T97 | Ticari kural ve ortak sağlayıcı payı ayrı sınanır. |
+| T111 | İmzalı denetim ve etkin nesiller, sertifika iptali ve güncel haklar doğrulanır. |
+| T112 | Duraklatmada tek aktarım, makbuz, borç ve diğer denemenin iadesi ayrı doğrulanır. |
+| T113 | İşçi seçimi, kapsam bazlı sayımlar ve [alarmlar](../../../../checks/observability.py) sentetiktir. |
+
+**Yerel doğrulama.** `pnpm verify` ile 370 servis ve 10 araç testi, 7 entegrasyon testi, üç genişlikte API konsolu, altı rolle TR/EN paneli, sentetik SES, Prometheus kuralları, gözlem kesintisi ve şifreli geri yükleme provaları geçti. [Personel komutu](../../../../src/staff/applications.ts) gerçek panel rolü ve veritabanı saatiyle `check`, `active` ve duraklatılmış durumda hem kayıt hem yayın için `423 publication` döndürdü. Süresi bitmiş bağın denetimi birim düzeyindedir.
+
+**Yayın ve dönüş.** Tek PostgreSQL örneğini paylaşan testler en fazla altı dosyayı paralel çalıştırır. 90 saniyelik sınır korunur. macOS arm64, Node 22 ve yalıtılmış PostgreSQL 16 kullanılır. [İki sözleşmeyi](../../../integrations/compatibility.md) seçilen revizyonla yeniden sabitleyin. Şema değişmez. Ürün CI, saha yükü, gerçek DKIM, tercih, sağlayıcı ve bağımsız yayın onayı açık. Ticari akış oluştuysa [uyumlu ileri düzeltme](../../../engineering/delivery.md#m7--rest-v2-220-and-staff-160) gerekir. Tanığı veya geçmişi geri yazmayın.

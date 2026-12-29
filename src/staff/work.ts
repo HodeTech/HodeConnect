@@ -265,10 +265,7 @@ export class Work {
     const head = state.head;
     if (
       state.stopped ||
-      (head &&
-        (!head.matches ||
-          head.mode !== "active" ||
-          +head.expires <= Date.now()))
+      (head && (!head.matches || head.mode !== "active" || !head.unexpired))
     )
       return closed;
     const live = (token: string | undefined) => {
@@ -294,6 +291,8 @@ export class Work {
   preview() {
     return providerPreview(this.app, this.proof?.());
   }
+  // Installation inventory includes eligible spares for the next proposal.
+  // Live rights additionally require a current bound key and certificate.
   async entitlements() {
     const db = await this.data.connect();
     try {

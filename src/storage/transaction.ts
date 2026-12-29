@@ -240,7 +240,21 @@ export class Transactions {
     readonly deployment?: { role: Exclude<Runtime, "combined">; epoch: number },
   ) {}
   private primary?: string;
-  private changed = false;
+  private changed: "access" | "primary" | undefined;
+  private reconcile(app: App): never {
+    if (this.changed === "access" && commercial(app.route)) {
+      const blocked = new Problem(
+        503,
+        "unavailable",
+        undefined,
+        30,
+        "commercial",
+      );
+      blocked.message = "Reconcile access before restart";
+      throw blocked;
+    }
+    throw new Error("Primary or access changed, reconcile before restart");
+  }
   private readonly verified = new WeakSet<PoolClient>();
   private async confirmConnection(
     db: PoolClient,
@@ -256,8 +270,8 @@ export class Transactions {
       return;
     const finishOnly =
       finishing && this.deployment.role === "worker" && commercial(app.route);
-    if (this.changed && !finishOnly)
-      throw new Error("Reconcile access before restart");
+    if (this.changed && (!finishOnly || this.changed === "primary"))
+      this.reconcile(app);
     // A warm connection can outlive both a pause and a resume. The scope
     // gate serializes this check with control and publication changes.
     if (this.verified.has(db) && !commercial(app.route)) return;
@@ -276,7 +290,7 @@ export class Transactions {
       witness !== expected &&
       (await canFinishAttempt(db, s, expected))
     ) {
-      this.changed = true;
+      this.changed = "access";
       return;
     }
     await this.checkRenewal(db, app, s, row?.server, witness, expected);
@@ -286,8 +300,9 @@ export class Transactions {
       witness !== expectedWitness(app) ||
       this.changed
     ) {
-      this.changed = true;
-      throw new Error("Primary or access changed, reconcile before restart");
+      this.changed =
+        row?.server && row.server === this.primary ? "access" : "primary";
+      this.reconcile(app);
     }
     this.primary = row.server;
     this.verified.add(db);

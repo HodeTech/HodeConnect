@@ -1,5 +1,9 @@
 import { commercial } from "../access/commercial.js";
-import type { DispatchResult, ProviderPort } from "../../contracts/provider.js";
+import type {
+  DispatchResult,
+  ProviderPort,
+  RenderedMail,
+} from "../../contracts/provider.js";
 import type { App } from "../access/registry.js";
 import type { Store } from "../storage/store.js";
 import type { Observability } from "../observability/metrics.js";
@@ -19,10 +23,10 @@ function availableAccess(fence: Awaited<ReturnType<Store["fence"]>>) {
   if (remaining <= 0) throw new Error("Expired dispatch policy");
   return remaining;
 }
-async function releaseUnsent(store: Store, app: App, attemptId: string) {
+async function releaseUnsent(store: Store, app: App, mail: RenderedMail) {
   // Only this caller knows that sendOnce has never started.
   try {
-    await store.releaseUnsent(app, attemptId);
+    await store.releaseUnsent(app, mail);
   } catch {
     // Keep an unresolved hold for recovery if the database is unavailable.
     console.error("Unable to release unsent attempt");
@@ -102,7 +106,7 @@ export async function dispatch(
     fence = await store.fence(app, mail.attemptId);
     access = availableAccess(fence);
   } catch (error) {
-    await releaseUnsent(store, app, mail.attemptId);
+    await releaseUnsent(store, app, job);
     throw error;
   }
   const remaining = fence
@@ -137,6 +141,6 @@ export async function dispatch(
       result.receiptId,
       rehearsal.feedback(store.clock()),
     );
-  } else await store.settle(app, mail, result);
+  } else await store.settle(app, job, result);
   return true;
 }

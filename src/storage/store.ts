@@ -450,8 +450,25 @@ export class Store extends Transactions {
       };
     });
   }
-  releaseUnsent(app: App, attempt: string) {
-    return this.run(app, (t) => releaseUnsent(t, attempt), "finishAttempt");
+  // Only the worker holding the original claim can cross one control change.
+  // Bare attempt IDs still require the current witness (e.g. normal recovery).
+  private readonly claims = new WeakMap<
+    RenderedMail,
+    { app: App; attempt: string }
+  >();
+  private finishMode(app: App, mail: RenderedMail) {
+    const owner = this.claims.get(mail);
+    if (owner?.app !== app || owner.attempt !== mail.attemptId) return false;
+    this.claims.delete(mail);
+    return "finishAttempt" as const;
+  }
+  releaseUnsent(app: App, claim: string | RenderedMail) {
+    const attempt = typeof claim === "string" ? claim : claim.attemptId;
+    return this.run(
+      app,
+      (t) => releaseUnsent(t, attempt),
+      typeof claim !== "string" && this.finishMode(app, claim),
+    );
   }
   async settleSink(app: App, mail: RenderedMail, receiptId: string) {
     if (app.route.type !== "sink") throw new Error("Local confirmation only");
@@ -504,7 +521,16 @@ export class Store extends Transactions {
         revoked++;
         continue;
       }
-      if (!item || !("deferred" in item)) return item;
+      if (!item || !("deferred" in item)) {
+        if (
+          item &&
+          this.deployment?.role === "worker" &&
+          app.route.type === "ses-production" &&
+          app.route.commercial
+        )
+          this.claims.set(item, { app, attempt: item.attemptId });
+        return item;
+      }
       skipped.push(item.deferred);
       if (target === undefined && item.position && skipped.length === scanLimit)
         this.continuation.set(app, item.position);
@@ -512,10 +538,11 @@ export class Store extends Transactions {
     return undefined;
   }
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
+    const attempt = mail.attemptId;
     return this.run(
       app,
-      (t) => settle(t, mail.attemptId, result),
-      "finishAttempt",
+      (t) => settle(t, attempt, result),
+      this.finishMode(app, mail),
     );
   }
   async settleRehearsal(

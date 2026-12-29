@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -268,6 +269,13 @@ function validateConnection(
   }
 }
 export function validateProviders(app: App, config: Configuration) {
+  if (
+    commercial(app.route) &&
+    (config.primary !== "primary" ||
+      config.zoho ||
+      config.overrides.some((x) => x.use !== "primary"))
+  )
+    throw new Denied(422, "route");
   const list = app.messaging!.senders;
   const seen = new Set<string>();
   validateConnection(app, config, seen);

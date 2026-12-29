@@ -78,6 +78,11 @@ async function observe(pool, app, vault, id, tags = []) {
       [s],
     );
     assert(stream && stream.key_check === streamVerifier(vault, app));
+    if (app.route.commercial)
+      assert.equal(
+        stream.key_check,
+        vault.tag(s, "key-check", "v1-commercial"),
+      );
     assert.equal(stream.safety, true);
     const isolated =
       (await db.query("select current_user as login")).rows[0].login ===
@@ -348,7 +353,6 @@ function checkDiagnostics() {
     );
   }
 }
-// A separate synthetic product keeps the v1 loss ledger and its expected gap unchanged.
 async function seedCommercial(store, operator) {
   const address = "sender@news.example.org";
   const [app] = registry([
@@ -407,6 +411,7 @@ async function seedCommercial(store, operator) {
   return { app, id: credentialId(key.sha256) };
 }
 
+// A separate synthetic product keeps the v1 loss ledger and its expected gap unchanged.
 async function seedMessaging(store, operator) {
   const address = "notices@example.org",
     expiresAt = iso(Date.now() + 3600000);
@@ -1132,6 +1137,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       consentAtReview: await consent(admin),
       backupDigest: digest(backup),
       messagingDigest,
+      newsBefore,
       observedAt: Date.now(),
       before,
       after,
@@ -1312,8 +1318,9 @@ export async function restoreDrill({ container, admin, env, signal }) {
     phase = "commercial stream and paused queue";
     assert.deepEqual(
       await observe(reader, news.app, vault, news.id),
-      newsBefore,
+      audit.load().newsBefore,
     );
+    // The same stream must reject an ordinary sink verifier.
     await assert.rejects(
       observe(reader, { ...news.app, route: { type: "sink" } }, vault, news.id),
       { code: "ERR_ASSERTION" },
@@ -1380,6 +1387,15 @@ export async function restoreDrill({ container, admin, env, signal }) {
     });
     try {
       const recovered = new Store(recoveryPool, vault);
+      const { snapshot } =
+        await import("../dist/src/observability/diagnostics.js");
+      const held = await snapshot(recoveryPool, news.app);
+      assert(held.paused && held.commercialExpected && !held.commercialReady);
+      assert.equal(await recovered.claim(news.app), undefined);
+      assert.deepEqual(
+        await observe(reader, news.app, vault, news.id),
+        reference.newsBefore,
+      );
       assert.equal((await recovered.get(caller, first.id)).state, "queued");
       for (const [action, expected] of [
         ["disable", 2],

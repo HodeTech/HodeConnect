@@ -11,7 +11,7 @@
       "415": "Gövdeyi UTF-8 ve application/json ile gönderin.",
       "422": "İşaretli alanı, gönderici seçimini, dosya veya şablonun hazır olduğunu doğrulayın.",
       "429": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
-      "503": "Retry-After süresini bekleyin. Ticari yaşam döngüsü beklemesinde bu süre 30 saniyedir. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin."
+      "503": "Varsa Retry-After süresini bekleyin. Ticari yaşam döngüsü beklemesinde bu süre 30 saniyedir. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin."
     },
     "authorization": "Sunucu kapsam ve yetki başlıklarını ekler. Ürün bağlantısında kendi kapsamınız ve mTLS zorunludur.",
     "trace": "Sorunları X-Request-Id ile izleyin. Alıcıları veya içeriği günlüğe yazmayın.",

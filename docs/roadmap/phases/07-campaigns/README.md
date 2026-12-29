@@ -32,3 +32,5 @@
 **Durdurma ve dönüş.** Ürün yeni dalgaları durdurur, HodeConnect ticari akışı duraklatır. Bağımsız durdurma için ayrı ticari uygulama kapsamını kullanın. Açık niyetler ve geri bildirim uzlaştırılmadan tekrar başlamayın. Vazgeçmeyi genel adres engeline dönüştürmeyin. Mevcut teknik engellerin kapsamını daraltmayın.
 
 [Yol haritası](../../README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Değişiklik kaydı](../../../engineering/change-template.md)
+
+30 Aralık 2026 · M7-01…03 · [İkinci PR incelemesi ve 14 senaryonun izleri](implementation.md#pr-10-ikinci-inceleme). Erişim, deneme sahipliği, panel, ölçüm ve kurtarma yerelde incelendi. Ürün ve saha onayları açık.

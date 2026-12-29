@@ -8,7 +8,7 @@ import {
   rmSync,
   readFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
@@ -63,6 +63,9 @@ function childArguments() {
   return [
     "--test",
     "--test-timeout=90000",
+    // All test files share one disposable PostgreSQL instance.
+    "--test-concurrency=" +
+      Math.max(1, Math.min(6, availableParallelism() - 1)),
     ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js",
   ];
 }

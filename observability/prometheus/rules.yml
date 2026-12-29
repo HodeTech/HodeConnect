@@ -97,11 +97,17 @@ groups:
       - alert: HodeConnectCommercialHold
         expr: |
           (hodeconnect_commercial_ready == 0)
+            and on (job,instance,service_id) (hodeconnect_commercial_expected == 1)
             and on (job,instance,service_id) (hodeconnect_paused == 0)
             and on (job,instance,service_id) hodeconnect:snapshot:fresh
         for: 1m
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Check commercial lifecycle access, witness and queue before resuming."}
+      - alert: HodeConnectCommercialRequests
+        expr: sum by (service_id) (increase(hodeconnect_http_requests_total{status="503",reason="commercial"}[5m])) > 0
+        for: 1m
+        labels: {severity: warning, owner: backend}
+        annotations: {summary: "Check commercial API access and reconcile the pinned witness."}
       - alert: HodeConnectServerErrors
         expr: |
           (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!~"paused|commercial",status=~"5.."}[5m]))

@@ -105,18 +105,22 @@ function transport(r: SesRoute, session?: Session): ManagedSend {
   const send: Send = (cmd, signal) => client.send(cmd, { abortSignal: signal });
   return Object.assign(send, { close: () => client.destroy() });
 }
-function retryDelay(error: SESv2ServiceException) {
-  const raw = error.$response?.headers?.["retry-after"];
+function retryDelay(error: SESv2ServiceException, now: number) {
+  const value = Object.entries(error.$response?.headers ?? {}).find(
+    ([key]) => key.toLowerCase() === "retry-after",
+  )?.[1];
+  const raw = typeof value === "string" ? value.trim() : undefined;
   if (typeof raw !== "string" || raw.length > 64) return undefined;
   if (/^\d+$/.test(raw)) return Math.min(Number(raw), horizonSeconds);
   const date = new Date(raw);
   if (!Number.isFinite(+date) || date.toUTCString() !== raw) return undefined;
-  return Math.max(0, Math.ceil((+date - Date.now()) / 1000));
+  return Math.min(horizonSeconds, Math.max(0, Math.ceil((+date - now) / 1000)));
 }
 // A later rejection cannot disprove an earlier handoff. Only a recognized
 // client response with one attempt and a request id settles a refusal.
 function refusal(
   error: unknown,
+  now: number,
 ): Extract<DispatchResult, { outcome: "not_accepted" }> | undefined {
   if (
     !(error instanceof SESv2ServiceException) ||
@@ -130,7 +134,7 @@ function refusal(
     $metadata: { httpStatusCode: status },
   } = error;
   if (status === 429 && name === "TooManyRequestsException") {
-    const retryAfterSeconds = retryDelay(error);
+    const retryAfterSeconds = retryDelay(error, now);
     return {
       outcome: "not_accepted",
       reason: "throttled",
@@ -334,7 +338,7 @@ export class SesTransport implements ProviderPort {
       const receiptId = (await this.send(cmd, signal)).MessageId;
       if (receiptId) return { outcome: "accepted", receiptId };
     } catch (error) {
-      const rejected = refusal(error);
+      const rejected = refusal(error, now);
       if (
         (this.route.type === "ses-test" || this.route.type === "ses-sandbox") &&
         rejected?.reason === "permission"

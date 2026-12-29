@@ -741,7 +741,12 @@ async function run() {
     };
     const rotation = {
       enabled: true,
-      head: { mode: "active", matches: true, expires: staged.expiresAt },
+      head: {
+        mode: "active",
+        matches: true,
+        unexpired: true,
+        expires: staged.expiresAt,
+      },
       keys: [
         { ...staged, id: "current", revoked: true },
         { ...staged, id: "standby" },
@@ -755,7 +760,38 @@ async function run() {
     assert.equal(effectiveRights(rotation, Date.now()).size, 0);
     rotation.peers.push({ key: "standby" });
     assert.ok(effectiveRights(rotation, Date.now()).has("messages.cancel"));
+    const combinedRights = [
+      "messages.write",
+      "messages.read",
+      "messages.cancel",
+      "events.read",
+    ];
+    const granted = {
+      ...rotation,
+      keys: combinedRights.map((scope) => ({
+        ...staged,
+        id: scope,
+        scopes: [scope],
+      })),
+      peers: combinedRights.map((key) => ({ key })),
+    };
+    assert.ok(
+      effectiveRights(granted, Date.now(), false, true).has("messages.write"),
+    );
+    for (const id of combinedRights.slice(1)) {
+      const partial = {
+        ...granted,
+        peers: granted.peers.filter((x) => x.key !== id),
+      };
+      assert.ok(
+        !effectiveRights(partial, Date.now(), false, true).has(
+          "messages.write",
+        ),
+      );
+      assert.ok(effectiveRights(partial, Date.now()).has("messages.write"));
+    }
     for (const head of [
+      { ...rotation.head, unexpired: false },
       undefined,
       { ...rotation.head, mode: "check" },
       { ...rotation.head, matches: false },
@@ -1370,7 +1406,13 @@ async function run() {
         .getByText(/Duraklatmak ayar kilidini açmaz/)
         .first()
         .waitFor();
+      assert.ok(
+        await admin
+          .getByRole("button", { name: "Yayın talebi kaydet", exact: true })
+          .isDisabled(),
+      );
       work.entitlements = original;
+      await click(admin, "Kilidi yeniden kontrol et");
       await admin
         .getByRole("button", { name: "Yayın talebi kaydet", exact: true })
         .click();
@@ -1387,6 +1429,22 @@ async function run() {
         await admin.getByLabel("Sınıf", { exact: true }).inputValue(),
         "marketing",
       );
+      await admin.setViewportSize({ width: 320, height: 900 });
+      await click(admin, "Önizle");
+      await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();
+      assert.ok(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      for (const action of ["Taslağı kaydet", "Yayımla"]) {
+        await admin.getByRole("button", { name: action, exact: true }).click();
+        await admin.fill("#confirm [name=scope]", newsScope);
+        await admin.fill("#confirm [name=reason]", "LAB-719");
+        await click(admin, "Onayla");
+      }
+      await admin.getByText("Yayında", { exact: true }).first().waitFor();
+      await admin.setViewportSize({ width: 1440, height: 900 });
       for (const { app: product } of products) {
         await click(admin, "Ürün değiştir");
         await choose(product.project);
@@ -1602,6 +1660,8 @@ async function run() {
         exact: true,
       });
       assert.ok(await edit.isDisabled());
+      await edit.focus();
+      assert.ok(await edit.evaluate((node) => document.activeElement === node));
       assert.equal(
         await edit.getAttribute("aria-describedby"),
         "settings-hold",
@@ -1618,7 +1678,7 @@ async function run() {
         await tab.innerText(),
         /Zoho|test kimliği|test identity/,
       );
-      assert.equal((await tab.locator("option[value=hold]").count()) > 0, true);
+      assert.equal(await tab.locator("option[value=hold]").count(), 0);
       assert.equal(await tab.locator('option[value="zoho"]').count(), 0);
       assert.equal(await tab.locator(".provider-days").count(), 1);
     }

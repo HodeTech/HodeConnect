@@ -1030,7 +1030,7 @@ async function start() {
   for (const item of data.senders)
     sender.add(
       new Option(
-        item.profile + " · " + item.address,
+        item.profile + " · " + item.address + " · " + item.class,
         JSON.stringify({ profile: item.profile, address: item.address }),
       ),
     );

@@ -385,7 +385,9 @@ async function recheck(
   // A shared restriction can hold the transaction past a credential or
   // envelope deadline. Charge this admission to the period after that wait.
   t.now =
-    t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
+    t.epoch !== undefined || clock === Date.now
+      ? await primaryTime(t.db, clock)
+      : new Date(clock());
   verifyAccess(c, t.now);
   if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil)
     throw new Problem(503, "unavailable", undefined, 30, "commercial");
@@ -475,18 +477,16 @@ async function verifyAdmissionTime(
   clock: () => number,
   end: Date,
 ) {
-  if (t.commercialUntil !== undefined) {
-    // A quota read can wait past the signed grant or a lifecycle key.
-    const now =
-      t.epoch !== undefined
-        ? await primaryTime(t.db, clock)
-        : new Date(clock());
-    if (+now >= t.commercialUntil)
-      throw new Problem(503, "unavailable", undefined, 30, "commercial");
-    t.now = now;
-    verifyAccess(c, now);
-    if (now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
-  }
+  // Quota reads can outlive a grant, credential or message in any scope.
+  const now =
+    t.epoch !== undefined || clock === Date.now
+      ? await primaryTime(t.db, clock)
+      : new Date(clock());
+  if (t.commercialUntil !== undefined && +now >= t.commercialUntil)
+    throw new Problem(503, "unavailable", undefined, 30, "commercial");
+  t.now = now;
+  verifyAccess(c, now);
+  if (now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
 }
 
 export async function submitV2(

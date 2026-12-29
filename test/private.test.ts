@@ -1771,6 +1771,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   };
   app.capacity = {
     ...syntheticCapacity,
+    provider: { ...syntheticCapacity.provider, day: 49000, second: 13 },
     application: { ...syntheticCapacity.application, day: 100, second: 10 },
   };
   const name = scope(app);
@@ -2234,6 +2235,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   for (const x of [other, limited]) {
     x.capacity!.application.monthlyMicros = 1000;
     x.capacity!.application.concurrent = 10;
+    x.capacity!.provider.second = 20; // Isolate the separate Zoho pool check.
     x.zoho!.provider = { ...x.zoho!.provider, second: 12 };
   }
   assert.throws(() => assertAllocations([other, limited]), /provider\/second/);

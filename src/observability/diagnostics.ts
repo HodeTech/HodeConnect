@@ -1,5 +1,5 @@
 import { commercial } from "../access/commercial.js";
-import { expectedWitness } from "../access/binding.js";
+import { binding, expectedWitness } from "../access/binding.js";
 import { commercialDeadline } from "../messaging/commercial.js";
 import { stoppedSql, accessWitness } from "../access/control.js";
 import { observeConnectionLoss } from "../access/database.js";
@@ -66,8 +66,16 @@ export async function snapshot(pool: Pool, app: App) {
       const current =
         app.environment !== "production" ||
         (await accessWitness(db, s)) === expectedWitness(app);
-      data.commercialReady = !!(
+      const installed = binding(app);
+      data.commercialExpected =
         app.enabled &&
+        (installed
+          ? installed.policy.mode === "active"
+          : app.environment === "development" &&
+            app.route.type === "sink" &&
+            !app.workload);
+      data.commercialReady = !!(
+        data.commercialExpected &&
         !data.paused &&
         current &&
         until > data.observed * 1000

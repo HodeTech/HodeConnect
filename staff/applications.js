@@ -13,13 +13,27 @@ function validNow(peer, now) {
 }
 // Installed inventory can include rotation spares. Only the current
 // signed pairs qualify for live access. The local demo has no signed head.
-export function effectiveRights(status, now, local = false) {
+const commercialRights = [
+  "messages.write",
+  "messages.read",
+  "messages.cancel",
+  "events.read",
+];
+export function effectiveRights(
+  status,
+  now,
+  local = false,
+  commercial = false,
+) {
   const head = status.head;
   const current = head
-    ? head.matches && head.mode === "active" && Date.parse(head.expires) > now
+    ? head.matches &&
+      head.mode === "active" &&
+      head.unexpired === true &&
+      Date.parse(head.expires) > now
     : local && !status.peers.length;
   if (!status.enabled || status.stopped || !current) return new Set();
-  return new Set(
+  const active = new Set(
     status.keys
       .filter(
         (key) =>
@@ -38,6 +52,9 @@ export function effectiveRights(status, now, local = false) {
       .flatMap((key) => key.scopes)
       .filter((scope) => !status.paused || scope !== "messages.write"),
   );
+  if (commercial && commercialRights.some((right) => !active.has(right)))
+    active.delete("messages.write");
+  return active;
 }
 function keyState(key, delta) {
   if (key.revoked) return "revoked";
@@ -142,12 +159,6 @@ export async function applications(ui, user, controls, navigate, appView) {
     "events.read": t("Teslimat olaylarını oku", "Read delivery events"),
     "templates.manage": t("Şablonları yönet", "Manage templates"),
   };
-  const commercialRights = [
-    "messages.write",
-    "messages.read",
-    "messages.cancel",
-    "events.read",
-  ];
   const commercialHint = t(
     "Ticari e-posta için ayrı uygulama ve gönderici alan adı kullanın. Ürün izni doğrular ve her alıcı için tek tıkla ayrılma bağlantısı sağlar. Gönderme, durum, iptal ve olay okuma yetkileri birlikte gerekir.",
     "Use a separate application and sender domain for commercial mail. The product checks consent and supplies a one-click link per recipient. Send, status, cancellation and event access are all required.",
@@ -199,14 +210,14 @@ export async function applications(ui, user, controls, navigate, appView) {
   }
   root.append(heading);
   const head = status?.head;
-  const publicationLocked = user.commercial && head?.unexpired;
-  const publicationHold = t(
-    "Ticari bağ denetimde veya etkin. Duraklatmak ayar kilidini açmaz. Gönderimi duraklatın, iptalleri uzlaştırın ve planlı bakımda bağın süresi dolunca durumu yenileyin.",
-    "A check or active commercial binding locks settings until expiry, even while paused. Pause sending, reconcile cancellations and refresh after expiry during planned maintenance.",
-  );
+  const publicationLocked = user.commercial && head && head.unexpired !== false;
+  const publicationHold = ui.errorMessage({
+    status: 423,
+    field: "publication",
+  });
   function guardEdit(button, parent, id) {
     if (!publicationLocked) return;
-    button.disabled = true;
+    button.setAttribute("aria-disabled", "true");
     const reason = hint(publicationHold);
     reason.id = id;
     button.setAttribute("aria-describedby", id);
@@ -338,6 +349,8 @@ export async function applications(ui, user, controls, navigate, appView) {
       currentOnly: true,
     });
     if (
+      (user.commercial &&
+        (await command("controls")).head?.unexpired !== head?.unexpired) ||
       page.controlRevision !== status.revision ||
       page.generation !== head?.generation
     ) {
@@ -399,6 +412,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     const current =
       head &&
       status.enabled &&
+      head.unexpired === true &&
       head.matches &&
       Date.parse(head.expires) > now &&
       !status.stopped;
@@ -1072,6 +1086,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           status,
           now,
           env === "development" && user.provider === "sink",
+          true,
         );
         const missing = commercialRights.filter((k) => !active.has(k));
         if (missing.length)
@@ -1102,7 +1117,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       card.append(
         hint(
           t(
-            "İzni geri çekilen işleri anahtarıyla iptal edin. Tüm ticari kuyruğu bekletmek için bu uygulamanın Genel bakış sekmesinden gönderimi duraklatın.",
+            "İzni geri çekilen niyetleri özgün anahtarla iptal edin. Tüm ticari kuyruğu bekletmek için bu uygulamanın Genel bakış sekmesinden gönderimi duraklatın.",
             "Cancel withdrawn intents by key. To hold the commercial queue, pause sending in this application’s Overview tab.",
           ),
         ),
@@ -1139,8 +1154,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         hint(
           inv.routes.includes("sink")
             ? t(
-                "İki yerel rota da gerçek posta göndermez. DNS kaydı gerekmez.",
-                "Both local routes are offline. No DNS records are required.",
+                "Yerel rotalar gerçek posta göndermez. DNS kaydı gerekmez.",
+                "Local routes are offline. No DNS records are required.",
               )
             : t(
                 "DKIM, DMARC, MAIL FROM ve SPF ile birlikte yanıt kutusunu doğrulayın. Üretimde null MX için yanıtsız gönderim ayrıca onaylanabilir. DNS değişikliği alan adı sahibine aittir.",
@@ -1190,6 +1205,10 @@ export async function applications(ui, user, controls, navigate, appView) {
                           one_click: t(
                             "Tek tıkla ayrılma kanıtı eksik",
                             "One-click proof missing",
+                          ),
+                          provider_policy: t(
+                            "Sağlayıcı kanıtı, rota, olay veya tahsis uyumsuz.",
+                            "Check provider evidence, route, events and allocation.",
                           ),
                           provider_capacity: t(
                             "Ortak havuz sağlayıcının kullanılabilir kotasını aşıyor",
@@ -2045,7 +2064,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       rights: [
         ...new Set([
           ...(dedicated ? commercialRights : []),
-          ...(s.keys.length ? s.keys : inv.keys),
+          ...(dedicated || !s.keys.length ? inv.keys : s.keys),
         ]),
       ],
     });
@@ -2336,6 +2355,8 @@ export async function applications(ui, user, controls, navigate, appView) {
     }
     async function saveFailed(error) {
       if (error.status === 423 && error.field === "publication") {
+        held = true;
+        step(3);
         notice(publicationHold, true);
         return;
       }
@@ -2350,6 +2371,16 @@ export async function applications(ui, user, controls, navigate, appView) {
         else if (installed && ["copies", "grants"].includes(error.field))
           page = 1;
         step(page);
+        if (error.field === "route") {
+          notice(
+            t(
+              "Ortamın rotasını, sağlayıcı doğrulamasını ve kapasiteyi kontrol edin. Ticari gönderim için geliştirmede yerel rota, üretimde SES gerekir.",
+              "Check environment route, provider evidence and capacity. Commercial mail requires a development sink or production SES.",
+            ),
+            true,
+          );
+          return;
+        }
         if (error.field === "provision") {
           step(installed ? 1 : 2);
           notice(
@@ -2379,8 +2410,10 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (![409, 412].includes(error.status)) throw error;
       await compareLatest();
     }
+    let held = false;
     let invalidSetup = false;
     function readyForSave(submit) {
+      if (held) return false;
       if (!form.reportValidity()) return false;
       if (invalidSetup) {
         step(installed ? 1 : 2);
@@ -2521,10 +2554,13 @@ export async function applications(ui, user, controls, navigate, appView) {
         form.append(l);
       }
     }
-    const commercialRoute = {
+    const requiredRoute = {
       development: "sink",
       production: "ses-production",
     }[env];
+    const commercialRoute = inv.routes.includes(requiredRoute)
+      ? requiredRoute
+      : undefined;
     function provisioning() {
       form.append(
         h(t("Kurulum talebi", "Setup request")),
@@ -2653,6 +2689,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         const input = el("input");
         input.type = "checkbox";
         input.checked = plan.rights.includes(k);
+        input.value = k;
         options.push(input);
         input.onchange = () => {
           plan.rights = input.checked
@@ -2723,7 +2760,10 @@ export async function applications(ui, user, controls, navigate, appView) {
           seen.add(k);
         });
         const permissionError = routeError ? "" : problem;
-        options[0].setCustomValidity(
+        for (const option of options) option.setCustomValidity("");
+        const problemField =
+          options.find((option) => option.value === missing[0]) ?? options[0];
+        problemField.setCustomValidity(
           plan.rights.length
             ? permissionError
             : t("En az bir işlem seçin.", "Select at least one operation."),
@@ -2913,13 +2953,19 @@ export async function applications(ui, user, controls, navigate, appView) {
         (!s.provision || commercialRights.some((k) => !s.keys.includes(k)))
       ) {
         next.disabled = true;
+        const absent = commercialRights.filter((k) => !inv.keys.includes(k));
         form.append(
           el(
             "p",
-            t(
-              "İçerik ve gönderici adımında ticari profilleri belirtin. Yetkiler ve bütçe adımında gönderme, durum, iptal ve olay okuma haklarını seçin.",
-              "List commercial profiles under Content and sender. Select send, status, cancellation and event permissions under Rights and budget.",
-            ),
+            absent.length
+              ? t(
+                  "Etkin kimlik eksik. İmzalı bakımda bu yetkileri kurup durumu yenileyin · ",
+                  "No active credential. Provision these rights during signed maintenance and refresh · ",
+                ) + absent.map((k) => rights[k]).join(", ")
+              : t(
+                  "İçerik ve gönderici adımında ticari profilleri belirtin. Yetkiler ve bütçe adımında gönderme, durum, iptal ve olay okuma haklarını seçin.",
+                  "List commercial profiles under Content and sender. Select send, status, cancellation and event permissions under Rights and budget.",
+                ),
             "attention",
           ),
         );
@@ -3021,7 +3067,31 @@ export async function applications(ui, user, controls, navigate, appView) {
       const foot = box("app-actions app-foot");
       if (i)
         foot.append(button(t("Geri", "Back"), () => step(order[index - 1])));
-      foot.append(button(t("Taslak kaydet", "Save draft"), () => save(false)));
+      const draftButton = button(t("Taslak kaydet", "Save draft"), () =>
+        save(false),
+      );
+      draftButton.disabled = held;
+      foot.append(draftButton);
+      if (held) {
+        form.append(hint(publicationHold));
+        foot.append(
+          button(
+            t("Kilidi yeniden kontrol et", "Recheck publication lock"),
+            async () => {
+              const fresh = await command("controls");
+              if (fresh.head && fresh.head.unexpired !== false)
+                return notice(publicationHold, true);
+              if (
+                fresh.revision !== status.revision ||
+                fresh.head?.generation !== head?.generation
+              )
+                return notice(stale, true);
+              held = false;
+              step(i);
+            },
+          ),
+        );
+      }
       const finalLabel = installed
         ? t("Yayın talebi kaydet", "Request publication")
         : t("Kapalı oluştur", "Create closed");
@@ -3031,6 +3101,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         "primary",
       );
       checkSubmission(i, next);
+      if (held && i === 3) next.disabled = true;
       next.type = "submit";
       foot.append(next);
       form.append(foot);

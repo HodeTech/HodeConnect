@@ -408,7 +408,9 @@ function deliveryBytes(
 }
 async function checkAfterQuota(t: Tx, app: App, r: Job, clock: () => number) {
   t.now =
-    t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
+    t.epoch !== undefined || clock === Date.now
+      ? await primaryTime(t.db, clock)
+      : new Date(clock());
   if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil) return;
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
