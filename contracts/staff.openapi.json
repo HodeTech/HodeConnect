@@ -345,9 +345,8 @@
             ],
             "content": {
               "subject": "Update",
-              "text": "Read the latest update."
+              "text": "News. Unsubscribe at https://example.org/out/unique-test-token"
             },
-            "expiresAt": "2030-01-01T00:00:00Z",
             "unsubscribe": {
               "url": "https://example.org/out/unique-test-token",
               "oneClick": true

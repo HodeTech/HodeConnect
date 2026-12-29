@@ -427,6 +427,7 @@ async function reserveMail(
     return { revoked: true };
   }
   if (!(await lockCapacity(t, app, limits, clock))) return;
+  if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil) return;
   const position: Position = {
     priority: r.priority,
     due: r.order_due,

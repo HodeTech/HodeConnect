@@ -1187,6 +1187,16 @@ export function studio(ui, user) {
     const save = async () => {
       const definition = parse(source);
       if (!definition) return;
+      if (Boolean(user.commercial) !== (definition.class === "marketing")) {
+        advanced.open = true;
+        return ui.invalidField(
+          source,
+          t(
+            "Şablon sınıfı uygulamanın ticari gönderim ayarıyla eşleşmiyor.",
+            "The template class must match this application's commercial sending setting.",
+          ),
+        );
+      }
       if (
         revision &&
         (definition.key !== d.key ||

@@ -8,6 +8,12 @@ import type { Tx } from "../storage/transaction.js";
 // reader. Only the current, signed generation can keep the lifecycle open.
 export async function commercialReady(t: Tx, app: App) {
   if (!commercial(app.route)) return true;
+  // Revocations serialize on the scope lock. Cache the deadline only
+  // for this transaction so lock waits can recheck it without another read.
+  t.commercialUntil ??= await commercialDeadline(t, app);
+  return t.commercialUntil > +t.now;
+}
+async function commercialDeadline(t: Tx, app: App) {
   const active = binding(app);
   if (
     active
@@ -16,7 +22,7 @@ export async function commercialReady(t: Tx, app: App) {
         app.route.type !== "sink" ||
         app.environment !== "development"
   )
-    return false;
+    return 0;
   const leaf = active?.leaf;
   const pairs = leaf && [leaf, ...(leaf.extra ?? [])];
   const ids = app.credentials.flatMap((key) => {
@@ -38,12 +44,16 @@ export async function commercialReady(t: Tx, app: App) {
     [t.s, ids.flatMap((x) => x.identifiers)],
   );
   const revoked = new Set(result.rows.map((r) => r.credential_id));
-  return lifecycleRights.every((right) =>
-    ids.some(
-      (k) =>
-        k.right === right &&
-        k.expires > +t.now &&
-        !k.identifiers.some((id) => revoked.has(id)),
-    ),
+  const through = new Map<string, number>();
+  for (const key of ids) {
+    if (key.right && !key.identifiers.some((id) => revoked.has(id)))
+      through.set(
+        key.right,
+        Math.max(through.get(key.right) ?? 0, key.expires),
+      );
+  }
+  return Math.min(
+    leaf ? Date.parse(leaf.expires) : Infinity,
+    ...lifecycleRights.map((right) => through.get(right) ?? 0),
   );
 }

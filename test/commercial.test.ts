@@ -1,7 +1,22 @@
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { certificates } from "./tls-fixture.js";
+import {
+  scoped,
+  stageRequest,
+  vault as privateVault,
+} from "./private-fixture.js";
+import { intakeHeartbeat } from "../src/storage/gate.js";
+import { generateKeyPairSync, sign, X509Certificate } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
-import { verifyBinding } from "../src/access/binding.js";
+import {
+  installBinding,
+  followRenewals,
+  publishBinding,
+} from "../src/access/binding.js";
 import { fingerprint } from "../src/platform/plan.js";
 import { createMailClient } from "../scripts/integration/email.js";
 import { server } from "../src/api/http.js";
@@ -9,7 +24,7 @@ import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { Pool } from "pg";
 import { commercialRights } from "../src/access/commercial.js";
-import { control, credentialId } from "../src/access/control.js";
+import { control, certificateId, credentialId } from "../src/access/control.js";
 import {
   registry,
   randomToken,
@@ -234,14 +249,46 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
   );
 });
 
-test("M7-01/02 | activation proof must cover this SES route, use and reputation", (t) => {
+function productionFixture(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "hc-commercial-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  certificates(dir);
+  const client = new X509Certificate(readFileSync(join(dir, "client.pem")));
+  // A second certificate on the cancellation slot needs its own proof.
+  const cancel = new X509Certificate(
+    execFileSync(
+      "/usr/bin/openssl",
+      [
+        "x509",
+        "-req",
+        "-in",
+        "client.csr",
+        "-CA",
+        "ca.pem",
+        "-CAkey",
+        "ca-key.pem",
+        "-set_serial",
+        "4",
+        "-days",
+        "1",
+        "-extfile",
+        "test.cnf",
+        "-extensions",
+        "client",
+      ],
+      { cwd: dir, stdio: ["ignore", "pipe", "ignore"] },
+    ),
+  );
+  const der = client.raw.toString("base64");
   const app = fixture(t);
   const domain = "news.hc-fixture.org";
   const production = edit(app, (a) => {
     a.environment = "production";
-    a.workload = digest(randomToken());
+    a.nextWorkload = cancel.fingerprint256.replaceAll(":", "").toLowerCase();
+    a.workload = client.fingerprint256.replaceAll(":", "").toLowerCase();
     a.capacity = {
       ...syntheticCapacity,
+      provider: { ...syntheticCapacity.provider, day: 1000, second: 13 },
       application: { ...syntheticCapacity.application, day: 100, second: 10 },
     };
     a.from.alerts = a.messaging!.senders[0]!.address = "news@" + domain;
@@ -318,15 +365,23 @@ test("M7-01/02 | activation proof must cover this SES route, use and reputation"
     sign(null, Buffer.from(canonicalize(value)), pair.privateKey).toString(
       "base64url",
     );
-  function verify(provider: unknown, spec: unknown = grant(production)) {
-    const request = {
-      spec,
-      generation: crypto.randomUUID(),
-      operation: crypto.randomUUID(),
-    };
+  const request = {
+    spec: grant(production),
+    generation: crypto.randomUUID(),
+    operation: crypto.randomUUID(),
+  };
+  function issue(
+    provider: unknown,
+    spec: unknown = request.spec,
+    generation = 2,
+    clients = [der, cancel.raw.toString("base64")],
+    at = now,
+  ) {
+    const proposalRequest = { ...request, spec };
     const policy = {
+      clientCertificates: clients,
       provider,
-      request,
+      request: proposalRequest,
       epoch: 1,
       trust: digest("ca"),
       issuer: pin(issuer),
@@ -336,39 +391,110 @@ test("M7-01/02 | activation proof must cover this SES route, use and reputation"
         scope: scope(production),
         phase: "requested",
         revision: 1,
-        ...request,
+        ...proposalRequest,
       }),
       registry: fingerprint(production),
-      mode: "active",
-      validUntil: new Date(now + 60000).toISOString(),
+      mode: generation === 1 ? "check" : "active",
+      validUntil: new Date(at + 60000).toISOString(),
     };
-    const pairs = production.credentials
-      .slice(0, 4)
-      .map((k) => ({ certificate: production.workload, credential: k.sha256 }));
+    const pairs = production.credentials.slice(0, 4).map((k) => ({
+      certificate:
+        k.scopes[0] === "messages.cancel"
+          ? production.nextWorkload
+          : production.workload,
+      credential: k.sha256,
+    }));
     const leaf = {
       policy: fingerprint(policy),
-      generation: 1,
-      notBefore: new Date(now).toISOString(),
+      generation,
+      notBefore: new Date(at).toISOString(),
       expires: policy.validUntil,
       ...pairs[0],
       extra: pairs.slice(1),
     };
-    return verifyBinding(
-      production,
-      {
-        policy,
-        approval: signed(owner, policy),
-        leaf,
-        signature: signed(issuer, leaf),
-      },
+    return {
+      policy,
+      approval: signed(owner, policy),
+      leaf,
+      signature: signed(issuer, leaf),
+    };
+  }
+  function install(
+    target: App,
+    file: ReturnType<typeof issue>,
+    time = Date.now(),
+  ) {
+    const binding = installBinding(
+      target,
+      file,
       pem(owner),
       pem(issuer),
       1,
-      policy.trust,
-      { now, expectedRoot: pin(owner) },
+      file.policy.trust,
+      { now: time, expectedRoot: pin(owner) },
     );
+    return binding;
   }
+  return {
+    production,
+    request,
+    proof,
+    now,
+    issue,
+    install,
+    client,
+    follow: (a: App, read: () => unknown) =>
+      followRenewals(a, read, pem(owner), pem(issuer)),
+  };
+}
+test("M7-01/02 | activation proof must cover this SES route, use and reputation", (t) => {
+  const { production, proof, issue, install, client, now } =
+    productionFixture(t);
+  const verify = (provider: unknown, spec?: unknown) =>
+    install(production, issue(provider, spec));
   assert.equal(verify(proof).policy.mode, "active");
+  assert.throws(
+    () =>
+      install(
+        production,
+        issue(proof, undefined, 2, [client.raw.toString("base64")]),
+      ),
+    /Missing commercial client certificate/,
+  );
+  const expired = Date.parse(client.validTo) - 30000;
+  assert.throws(
+    () =>
+      install(
+        production,
+        issue(undefined, undefined, 1, undefined, expired),
+        expired,
+      ),
+    /commercial client certificate/,
+  );
+  assert.throws(
+    () =>
+      install(
+        production,
+        issue(
+          { ...proof, observed: new Date(expired).toISOString() },
+          undefined,
+          3,
+          undefined,
+          expired,
+        ),
+        expired,
+      ),
+    /commercial client certificate/,
+  );
+  assert.throws(
+    () => install(production, issue(proof, undefined, 2, [])),
+    /clientCertificates/,
+  );
+  for (const change of [{ second: 13 }, { used: 49000 }])
+    assert.equal(
+      providerPreview(production, { ...proof, ...change }, now)?.ceiling.second,
+      0,
+    );
   assert.throws(
     () => verify(proof, { ...grant(production), provision: undefined }),
     /Unapproved/,
@@ -389,8 +515,11 @@ test("M7-01/02 | activation proof must cover this SES route, use and reputation"
       0,
     );
   assert.equal(
-    providerPreview(production, { ...proof, route: leaseRoute(app) }, now)
-      ?.ceiling.day,
+    providerPreview(
+      production,
+      { ...proof, route: leaseRoute(fixture(t)) },
+      now,
+    )?.ceiling.day,
     0,
   );
 });
@@ -414,6 +543,14 @@ test("M7-02 | marketing templates require the same one-click envelope and exact 
     },
     translations: { en: { subject: "{{title}}", text: "{{title}}" } },
   };
+  await assert.rejects(
+    store.editV2(manager, {
+      action: "draft",
+      revision: 0,
+      definition: { ...definition, class: "notification" },
+    }),
+    { status: 403 },
+  );
   await store.editV2(manager, { action: "draft", revision: 0, definition });
   await store.editV2(manager, {
     action: "publish",
@@ -787,4 +924,221 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
   const caps = await client.capabilities();
   assert.deepEqual(caps.senders, []);
   assert.equal(caps.oneClickOrigins, undefined);
+});
+
+test("M7-01 | a drained scope cannot change traffic family or inherit its history", async (t) => {
+  const store = new Store(pool, vault);
+  for (const marketing of [true, false]) {
+    const app = fixture(t, marketing);
+    await store.ready(app);
+    const key = randomToken();
+    const receipt = await store.submitV2(
+      caller(app),
+      marketing ? mail : body,
+      key,
+    );
+    assert.ok(await dispatch(store, app, new Sink()));
+    const next = edit(fixture(t, !marketing), (a) => {
+      a.app = app.app;
+      a.messaging!.revision++;
+    });
+    await assert.rejects(store.ready(next), /Master key mismatch/);
+    await assert.rejects(
+      store.events(caller(next, "events.read"), undefined, 10),
+      /Master key mismatch/,
+    );
+    assert.deepEqual(
+      await store.lookupV2(caller(app, "messages.read"), key, false),
+      receipt,
+    );
+  }
+});
+
+test("M7-03 | unsupported provider does not consume rolling reservations", async (t) => {
+  const app = fixture(t),
+    store = new Store(pool, vault);
+  await store.ready(app);
+  await store.submitV2(caller(app), mail, randomToken());
+  const sink = new (class extends Sink {
+    override readonly features = {
+      ...new Sink().features,
+      supportsOneClickUnsubscribe: false,
+    };
+  })();
+  for (let i = 0; i < 3; i++)
+    await assert.rejects(dispatch(store, app, sink), /Unsupported commercial/);
+  assert.deepEqual(
+    await scoped(pool, app, "select 1 from hm_ledger where scope=$1", [
+      scope(app),
+    ]),
+    [],
+  );
+  assert.ok(await dispatch(store, app, new Sink()));
+});
+
+test("M7-01/02 | signed commercial pause requires independent reconciliation on fresh role connections", async (t) => {
+  const {
+    production: app,
+    request,
+    issue,
+    proof,
+    install,
+    follow,
+  } = productionFixture(t);
+  const name = scope(app);
+  const before = process.env.HC_ACCESS_WITNESS;
+  t.after(() => {
+    if (before === undefined) delete process.env.HC_ACCESS_WITNESS;
+    else process.env.HC_ACCESS_WITNESS = before;
+  });
+  function lab(role: string) {
+    const url = new URL(process.env[role ? "HC_" + role + "_DB" : "HC_DB"]!);
+    assert.equal(url.hostname, "127.0.0.1");
+    url.pathname = "/commercial_lab";
+    const db = new Pool({ connectionString: url.toString(), maxUses: 1 });
+    t.after(() => db.end());
+    return db;
+  }
+  const api = lab("API"),
+    platform = lab("PLATFORM"),
+    controls = lab("CONTROL"),
+    worker = lab("WORKER");
+  const witness = (head: unknown, revision: string | null = null) =>
+    fingerprint({ scope: name, head, revision, stopped: null });
+  process.env.HC_ACCESS_WITNESS = witness(null);
+  const start = (role: "api" | "worker" = "api") =>
+    new Store(
+      role === "api" ? api : worker,
+      privateVault,
+      Date.now,
+      undefined,
+      { role, epoch: 1 },
+    );
+  await start().ready(app, true);
+  const { event } = await stageRequest(
+    app,
+    request,
+    lab("PANEL"),
+    lab("SYNC"),
+    lab(""),
+  );
+  await lab("ARCHIVE").query("insert into staff.archived(seq) values($1)", [
+    event.seq,
+  ]);
+  async function publish(file: ReturnType<typeof issue>) {
+    const b = install(app, file);
+    await publishBinding(platform, app);
+    const head = [b.leaf.generation, b.digest, "0"];
+    process.env.HC_ACCESS_WITNESS = witness(head);
+    return head;
+  }
+  const product = (right: Right) => ({
+    ...caller(app, right),
+    peer: right === "messages.cancel" ? app.nextWorkload! : app.workload!,
+  });
+  const writer = product("messages.write");
+  await publish(issue(undefined, undefined, 1));
+  const check = start();
+  assert.deepEqual((await check.describeV2(writer)).senders, []);
+  for (const right of commercialRights) {
+    const who = product(right);
+    await scoped(
+      controls,
+      app,
+      "insert into hm_probe(scope,generation,credential,certificate) values($1,1,$2,$3)",
+      [name, credentialId(who.key.sha256), certificateId(who.peer)],
+    );
+    const probe = await check.probe(who, "pending", false);
+    await check.probe(who, probe.id, false);
+  }
+  const file = issue(proof);
+  const head = await publish(file);
+  follow(app, () => file);
+  const write = start();
+  await write.ready(app);
+  const send = start("worker");
+  await send.ready(app);
+  await scoped(
+    platform,
+    app,
+    "select * from hm_lease(1,$1,clock_timestamp()+interval '60 seconds',true)",
+    [leaseRoute(app)],
+  );
+  await intakeHeartbeat(lab("INBOX"), app, 1, true);
+  const id = randomToken();
+  const content = { ...mail, to: [{ address: "local@hc-fixture.org" }] };
+  const receipt = await write.submitV2(writer, content, id);
+  const paused = await control(
+    controls,
+    [app],
+    ["pause", name, "0", "LAB-732"],
+  );
+  await assert.rejects(write.describeV2(writer), /reconcile/i);
+  const expected = witness(head, "1");
+  assert.equal(paused.witness, expected);
+  process.env.HC_ACCESS_WITNESS = expected;
+  await assert.rejects(write.describeV2(writer), /reconcile/i);
+  // The controller verifies the expected head and control revision before
+  // re-pinning. Use independent API and worker instances after the restart.
+  const next = structuredClone(app);
+  install(next, file);
+  follow(next, () => file);
+  const after = start(),
+    jobs = start("worker");
+  await after.ready(next);
+  await jobs.ready(next);
+  const client = (right: Right) => ({
+    ...caller(next, right),
+    peer: right === "messages.cancel" ? next.nextWorkload! : next.workload!,
+  });
+  assert.deepEqual(
+    (await after.describeV2(client("messages.write"))).senders,
+    [],
+  );
+  await assert.rejects(
+    after.submitV2(client("messages.write"), content, randomToken()),
+    { status: 503 },
+  );
+  assert.equal(await jobs.claim(next), undefined);
+  const cancelled = await after.lookupV2(client("messages.cancel"), id, true);
+  assert.equal(cancelled.results[0].state, "cancelled");
+  assert.equal(
+    (await after.get(client("messages.read"), receipt.recipients[0].messageId))
+      .state,
+    "cancelled",
+  );
+  assert.equal(
+    (await after.events(client("events.read"), undefined, 10)).items.at(-1)
+      ?.message.state,
+    "cancelled",
+  );
+});
+
+test("M7-03 | an occupied commercial slot leaves reserved identity capacity", async (t) => {
+  const store = new Store(pool, vault);
+  const app = (commercial: boolean) =>
+    edit(fixture(t, commercial), (a) => {
+      a.capacity = {
+        ...syntheticCapacity,
+        provider: {
+          ...syntheticCapacity.provider,
+          concurrent: 2,
+          second: 2,
+          authSlots: 1,
+        },
+      };
+    });
+  const news = app(true),
+    auth = app(false);
+  for (const a of [news, auth]) await store.ready(a);
+  for (let i = 0; i < 2; i++)
+    await store.submitV2(caller(news), mail, randomToken());
+  await store.submitV2(caller(auth), body, randomToken());
+  const reserved = await store.claim(news);
+  assert.ok(reserved);
+  assert.equal(await store.claim(news), undefined);
+  const login = await store.claim(auth);
+  assert.equal(login?.purpose, "authentication");
+  await store.releaseUnsent(news, reserved.attemptId);
+  await store.releaseUnsent(auth, login!.attemptId);
 });

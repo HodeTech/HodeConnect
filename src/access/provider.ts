@@ -187,6 +187,15 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
       if (!p.oneClickVerified) errors.push("one_click");
       if (!p.commercialApproved) errors.push("commercial");
       if (!p.reputationIsolated) errors.push("reputation");
+      // A single scope's proof can omit neighbouring allocations. The
+      // jointly enforced pool must itself fit the observed account quota.
+      const pool = app.capacity?.provider;
+      if (
+        !pool ||
+        pool.second + p.reserveSecond > p.second ||
+        pool.day + p.reserveDay + p.used > p.day
+      )
+        errors.push("provider_capacity");
     }
     const records = [
       ...d.selectors.map((x) => ({

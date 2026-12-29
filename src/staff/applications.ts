@@ -136,9 +136,11 @@ export function validatePolicy(
   const inv = inventory(app, access);
   if (
     installed &&
-    submit &&
-    commercial(app.route) &&
-    !commercialProposal(app, spec)
+    ((spec.provision &&
+      spec.provision.senders.some(
+        (s) => (s.class === "marketing") !== commercial(app.route),
+      )) ||
+      (submit && !commercialProposal(app, spec)))
   )
     throw new Denied(422, "provision");
   if (

@@ -1,3 +1,4 @@
+import { fingerprint } from "../src/platform/plan.js";
 import { after } from "node:test";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -82,4 +83,56 @@ export async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
     `select * from hm_lease($1,$2,clock_timestamp()+make_interval(secs=>$3),$4)`,
     [epoch, leaseRoute(app), seconds, enabled],
   );
+}
+
+// One independent database per signed publication rehearsal.
+export async function stageRequest(
+  app: App,
+  request: { generation: string; operation: string; spec: unknown },
+  panel: Pool,
+  sync: Pool,
+  combined: Pool,
+) {
+  const name = scope(app);
+  const actor = (
+    await sync.query(
+      "insert into staff.person(issuer,subject,label,factor) values ('lab','admin','Admin',1) returning id",
+    )
+  ).rows[0].id;
+  await sync.query(
+    "insert into staff.install(issuer,generation,synced,sequence) values ('lab',$1,clock_timestamp(),1)",
+    [request.generation],
+  );
+  await combined.query("update staff.install set readonly=false");
+  await scoped(
+    panel,
+    app,
+    "insert into staff.application(scope,anchor,creator,revision,phase) values($1,$1,$2,1,'requested')",
+    [name, actor],
+  );
+  await scoped(
+    panel,
+    app,
+    "insert into staff.operation(id,actor,scope,fingerprint,state) values($1,$2,$3,'lab','applied')",
+    [request.operation, actor, name],
+  );
+  await scoped(
+    panel,
+    app,
+    "insert into staff.proposal(scope,revision,generation,operation,spec,phase,digest) values($1,1,$2,$3,$4,'requested',$5)",
+    [
+      name,
+      request.generation,
+      request.operation,
+      request.spec,
+      fingerprint({ scope: name, phase: "requested", revision: 1, ...request }),
+    ],
+  );
+  const [event] = await scoped(
+    panel,
+    app,
+    "insert into staff.event(role,scope,action,target,reason,operation,outcome) values('admin',$1,'applicationSave','app','lab',$2,'applied') returning seq",
+    [name, request.operation],
+  );
+  return { actor, event };
 }

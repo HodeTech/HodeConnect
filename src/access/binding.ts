@@ -1,5 +1,5 @@
 import { accessWitness, credentialId, certificateId } from "./control.js";
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey, verify, X509Certificate } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import {
   matchesProvision,
   commercialProposal,
 } from "./proposal.js";
+import { commercial } from "./commercial.js";
 import { eligible, evidence } from "./provider.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const counter = z.int().positive().max(2147483647);
@@ -32,6 +33,11 @@ const policy = z.strictObject({
     .strictObject({ operation: z.uuid(), generation: z.uuid(), spec: proposal })
     .optional(),
   provider: evidence.optional(),
+  clientCertificates: z
+    .array(z.string().max(16384).base64())
+    .min(1)
+    .max(2)
+    .optional(),
   trust: hash,
 });
 import { verifyPrivileges } from "./database.js";
@@ -156,6 +162,31 @@ function verifySlot(
     throw new Error("Review the provider workload");
   return key;
 }
+// Only public DER leaves are accepted. A past successful probe does not
+// guarantee that the cancellation client can connect until the next renewal.
+function verifyCommercialClients(b: z.infer<typeof record>) {
+  const clients = new Set(
+    [b.leaf, ...(b.leaf.extra ?? [])].map((p) => p.certificate),
+  );
+  for (const der of b.policy.clientCertificates ?? []) {
+    const cert = new X509Certificate(Buffer.from(der, "base64"));
+    const start = Date.parse(cert.validFrom),
+      end = Date.parse(cert.validTo);
+    if (
+      cert.ca ||
+      !cert.keyUsage?.includes("1.3.6.1.5.5.7.3.2") ||
+      cert.raw.toString("base64") !== der ||
+      !clients.delete(cert.fingerprint256.replaceAll(":", "").toLowerCase()) ||
+      !(
+        start <= Date.parse(b.leaf.notBefore) &&
+        end >= Date.parse(b.leaf.expires) &&
+        end - start <= 86400000
+      )
+    )
+      throw new Error("Invalid commercial client certificate");
+  }
+  if (clients.size) throw new Error("Missing commercial client certificate");
+}
 function verifySlots(
   app: App,
   l: Binding["leaf"],
@@ -242,6 +273,9 @@ export function verifyBinding(
     throw new Error("Binding mismatch");
   verifyRequest(app, p, now, end);
   verifySlots(app, l, p.request, end);
+  if (commercial(app.route)) verifyCommercialClients(r);
+  else if (p.clientCertificates)
+    throw new Error("Unexpected client certificates");
   if (
     l.previous &&
     ((app.route.type === "ses-production" && p.mode === "active") ||

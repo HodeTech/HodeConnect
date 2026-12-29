@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { effectiveRights } from "../staff/applications.js";
 import {
   readFileSync,
   existsSync,
@@ -733,6 +734,25 @@ async function run() {
     return;
   }
   async function checkBrowser() {
+    const staged = {
+      scopes: ["messages.cancel"],
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    };
+    const rotation = {
+      head: { mode: "active" },
+      keys: [
+        { ...staged, id: "current", revoked: true },
+        { ...staged, id: "standby" },
+        { ...staged, id: "previous" },
+      ],
+      peers: [
+        { key: "current", revoked: true },
+        { key: "previous", until: staged.expiresAt },
+      ],
+    };
+    assert.equal(effectiveRights(rotation, Date.now()).size, 0);
+    rotation.peers.push({ key: "standby" });
+    assert.ok(effectiveRights(rotation, Date.now()).has("messages.cancel"));
     const executablePath = [
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
       "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
@@ -903,7 +923,13 @@ async function run() {
         dropped = false,
         checked = false;
       await admin.route("**/staff/v1/command", async (route) => {
-        const action = route.request().postDataJSON().command.action;
+        const { action, subject } = route.request().postDataJSON().command;
+        // Preserve the later lost-response drill for the ordinary app.
+        if (
+          action === "applicationSave" &&
+          subject?.split("/")[1] === "newsletter"
+        )
+          return route.continue();
         if (action === "profile" && profileFailure) {
           profileFailure = false;
           await route.fulfill({ status: 503, json: { error: 503 } });
@@ -1263,6 +1289,41 @@ async function run() {
           .locator(".app-content")
           .screenshot({ path: ".local/portal-commercial.png" });
       await admin.setViewportSize({ width: 1440, height: 900 });
+      await click(admin, "Genel bakış");
+      await click(admin, "Ayarları düzenle");
+      for (const name of ["purpose", "team", "backup"])
+        await admin.fill("#view [name=" + name + "]", "Operations");
+      await click(admin, "İleri");
+      assert.equal(
+        await admin.locator("[name=new-class]").inputValue(),
+        "marketing",
+      );
+      assert.equal(await admin.locator("[name=new-class] option").count(), 1);
+      await click(admin, "İleri");
+      for (const right of [
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        "events.read",
+      ])
+        await admin
+          .locator("label.permission")
+          .filter({ hasText: right })
+          .click();
+      await click(admin, "İleri");
+      await admin
+        .getByRole("button", { name: "Yayın talebi kaydet", exact: true })
+        .click();
+      await admin.fill(
+        "#confirm [name=scope]",
+        full(applications.find((x) => x.app.project === "newsletter").app),
+      );
+      await admin.fill("#confirm [name=reason]", "LAB-717");
+      await click(admin, "Onayla");
+      await admin
+        .getByText("Yayın bekliyor", { exact: true })
+        .first()
+        .waitFor();
       await admin.locator('nav [data-name="studio"]').click();
       await click(admin, "Yeni şablon");
       assert.equal(

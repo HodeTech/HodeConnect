@@ -378,6 +378,8 @@ async function recheck(
   t.now =
     t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
   verifyAccess(c, t.now);
+  if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil)
+    throw new Problem(503, "unavailable", undefined, 30);
   const { due, end } = timing(t, c, q);
   if (+end !== +preparedEnd) {
     if (q.attachments) await files(t, c, vault, q.attachments, end);

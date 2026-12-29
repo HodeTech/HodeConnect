@@ -266,6 +266,7 @@ async function prepare(port) {
     await createRoles(admin);
     if (process.argv[2] === "test") {
       await admin.query("create database lease_lab template postgres");
+      await admin.query("create database commercial_lab template postgres");
     }
   } finally {
     await admin.end();

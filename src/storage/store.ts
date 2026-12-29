@@ -427,6 +427,8 @@ export class Store extends Transactions {
         ],
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
+      if (t.commercialUntil !== undefined && this.clock() >= t.commercialUntil)
+        throw new Problem(503, "unavailable");
       const expires = binding(app)?.leaf.expires;
       if (t.epoch === undefined && !expires) return;
       if (t.epoch !== undefined) await verifyGate(t, app, t.epoch, attempt);

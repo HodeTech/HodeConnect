@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import {
   binding,
   bound,
@@ -58,6 +59,7 @@ export interface Tx {
   epoch?: number;
   committed: Transition[];
   replay: boolean;
+  commercialUntil?: number;
   activity?: "api" | "feed";
 }
 
@@ -306,7 +308,13 @@ export class Transactions {
   ) {
     await beginScopedTransaction(db, s, read);
     await this.confirmConnection(db, app, s);
-    const check = this.vault.tag(s, "key-check", "v1");
+    // The immutable stream verifier binds the entire history (including
+    // read-only and intake connections) to its original traffic family.
+    const check = this.vault.tag(
+      s,
+      "key-check",
+      commercial(app.route) ? "v1-commercial" : "v1",
+    );
     if (!read && (!this.deployment || this.deployment.role === "api"))
       await this.initializeStream(db, app, s, check, initializeOnly);
     return readStream(db, s, app, check, read);

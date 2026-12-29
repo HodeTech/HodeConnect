@@ -56,6 +56,7 @@ import {
   services,
   scoped,
   gate,
+  stageRequest,
 } from "./private-fixture.js";
 const tokens = new Map<App, string>();
 function fixture(name: string, ses = false) {
@@ -1867,49 +1868,16 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   const panel = lab("PANEL"),
     sync = lab("SYNC"),
     archive = lab("ARCHIVE");
-  const actor = (
-    await sync.query(
-      "insert into staff.person(issuer,subject,label,factor) values ('lab','admin','Admin',1) returning id",
-    )
-  ).rows[0].id;
-  await sync.query(
-    "insert into staff.install(issuer,generation,synced,sequence) values ('lab',$1,clock_timestamp(),1)",
-    [request.generation],
-  );
   const combined = new Pool({
     connectionString: process.env.HC_DB!.replace(/postgres$/, "lease_lab"),
   });
   t.after(() => combined.end());
-  await combined.query("update staff.install set readonly=false");
-  await scoped(
-    panel,
+  const { actor, event } = await stageRequest(
     app,
-    "insert into staff.application(scope,anchor,creator,revision,phase) values($1,$1,$2,1,'requested')",
-    [name, actor],
-  );
-  await scoped(
+    request,
     panel,
-    app,
-    "insert into staff.operation(id,actor,scope,fingerprint,state) values($1,$2,$3,'lab','applied')",
-    [request.operation, actor, name],
-  );
-  await scoped(
-    panel,
-    app,
-    "insert into staff.proposal(scope,revision,generation,operation,spec,phase,digest) values($1,1,$2,$3,$4,'requested',$5)",
-    [
-      name,
-      request.generation,
-      request.operation,
-      request.spec,
-      fingerprint({ scope: name, phase: "requested", revision: 1, ...request }),
-    ],
-  );
-  const [event] = await scoped(
-    panel,
-    app,
-    "insert into staff.event(role,scope,action,target,reason,operation,outcome) values('admin',$1,'applicationSave','app','lab',$2,'applied') returning seq",
-    [name, request.operation],
+    sync,
+    combined,
   );
   const base = Date.now() - 15000,
     trust = digest("ca");

@@ -4,6 +4,8 @@
 
 ### 29 December 2026 · M7 local implementation
 
+- M7-01…03 review · Pin the traffic family and client certificate lifetime, check provider headroom before handoff, and rehearse cancellation after a signed control change.
+
 - M7-01 · [Explicit commercial scope](docs/decisions/0024-commercial.md), profile discovery, staff setup and template class. REST v2 2.2.0 and staff 1.6.0. No schema migration.
 - M7-02 · [One recipient and one-click headers](docs/integrations/subscriptions.md) per intent, including batch items. Products own consent, withdrawal and cancellation.
 - M7-03 · [Separate traffic and spend](docs/runbooks/commercial.md) with scoped pause, shared safety and provider ceilings. Synthetic tests only. No live grant or provider qualification.

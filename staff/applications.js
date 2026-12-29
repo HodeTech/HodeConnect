@@ -11,6 +11,28 @@ function certificateState(peer, now) {
 function validNow(peer, now) {
   return ["valid", "renew", "unknown"].includes(certificateState(peer, now));
 }
+// Installed inventory can include rotation spares. Only the current
+// signed pairs qualify for live access. The local demo has no signed head.
+export function effectiveRights(status, now) {
+  return new Set(
+    status.keys
+      .filter(
+        (key) =>
+          !key.revoked &&
+          !key.notificationRelay &&
+          Date.parse(key.expiresAt) > now &&
+          (!status.head ||
+            status.peers.some(
+              (peer) =>
+                peer.key === key.id &&
+                !peer.until &&
+                !peer.revoked &&
+                validNow(peer, now),
+            )),
+      )
+      .flatMap((key) => key.scopes),
+  );
+}
 function keyState(key, delta) {
   if (key.revoked) return "revoked";
   if (delta <= 0) return "expired";
@@ -1006,7 +1028,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         hint(commercialHint),
       );
       if (user.role === "admin") {
-        const missing = commercialRights.filter((k) => !inv.keys.includes(k));
+        const active = effectiveRights(status, now);
+        const missing = commercialRights.filter((k) => !active.has(k));
         if (missing.length)
           card.append(
             el(
@@ -1123,6 +1146,10 @@ export async function applications(ui, user, controls, navigate, appView) {
                           one_click: t(
                             "Tek tıkla ayrılma kanıtı eksik",
                             "One-click proof missing",
+                          ),
+                          provider_capacity: t(
+                            "Ortak havuz sağlayıcının kullanılabilir kotasını aşıyor",
+                            "Shared capacity exceeds the available provider quota",
                           ),
                           reputation: t(
                             "İtibar ayrımı doğrulanmadı",
@@ -1403,8 +1430,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         "Review the active connection. Saved requests take effect after signed installation.",
       ),
       keys: t(
-        "Yetkileri ve süreleri karşılaştırın. İptal işlemi yalnız seçilen anahtarı etkiler.",
-        "Compare rights and expiry. Revocation applies to the selected key only.",
+        "Yetkileri ve süreleri karşılaştırın. İptal öncesinde bağlı işlemleri kontrol edin.",
+        "Compare rights and expiry. Review dependent operations before revoking a key.",
       ),
       certificates: t(
         "Sertifikayı değiştirmeden önce bağlı anahtarları kontrol edin.",
@@ -1943,6 +1970,23 @@ export async function applications(ui, user, controls, navigate, appView) {
       return String(value);
     };
     const copiesAllowed = () => installed && !!inv.messaging?.copies;
+    const dedicated = installed && user.commercial;
+    const installedPlan = () => ({
+      senders: (inv.messaging?.senders ?? []).map(
+        ({ profile, address, class: kind }) => ({
+          profile,
+          address,
+          class: kind,
+        }),
+      ),
+      rights: [
+        ...new Set([
+          ...(dedicated ? commercialRights : []),
+          ...(s.keys.length ? s.keys : inv.keys),
+        ]),
+      ],
+    });
+    if (dedicated && !s.provision) s.provision = installedPlan();
 
     let slug = item?.scope.split("/")[2] ?? (installed ? user.app : "");
     const subject = () =>
@@ -2366,7 +2410,8 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (s.provision) {
         form.append(
           button(t("Kurulu ayarları kullan", "Use installed settings"), () => {
-            delete s.provision;
+            if (dedicated) s.provision = installedPlan();
+            else delete s.provision;
             invalidSetup = false;
             setDirty(true);
             step(1);
@@ -2376,21 +2421,12 @@ export async function applications(ui, user, controls, navigate, appView) {
       } else {
         form.append(
           button(t("Kurulum değişikliği öner", "Propose setup changes"), () => {
-            s.provision = {
-              senders: currentSenders.map(
-                ({ profile, address, class: kind }) => ({
-                  profile,
-                  address,
-                  class: kind,
-                }),
-              ),
-              rights: [...(s.keys.length ? s.keys : inv.keys)],
-            };
+            s.provision = installedPlan();
             if (!s.provision.senders.length)
               s.provision.senders.push({
                 profile: "",
                 address: "",
-                class: "notification",
+                class: dedicated ? "marketing" : "notification",
               });
             setDirty(true);
             step(1);
@@ -2443,7 +2479,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           profile: "",
           address: "",
           class:
-            s.provision.senders[0]?.class === "marketing"
+            dedicated || s.provision.senders[0]?.class === "marketing"
               ? "marketing"
               : "notification",
         });
@@ -2496,7 +2532,9 @@ export async function applications(ui, user, controls, navigate, appView) {
           t("Teslimat sınıfı", "Delivery class"),
           "class",
           select(
-            Object.entries(deliveryClasses),
+            Object.entries(deliveryClasses).filter(
+              ([kind]) => !installed || (kind === "marketing") === !!dedicated,
+            ),
             t("Teslimat sınıfı", "Delivery class"),
           ),
         );
@@ -2766,7 +2804,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (
         i === 3 &&
         installed &&
-        user.commercial &&
+        dedicated &&
         (!s.provision || commercialRights.some((k) => !s.keys.includes(k)))
       ) {
         next.disabled = true;
@@ -2774,8 +2812,8 @@ export async function applications(ui, user, controls, navigate, appView) {
           el(
             "p",
             t(
-              "Kurulum değişikliği öner adımında ticari profilleri açıkça belirtin. Gönderme, durum, iptal ve olay okuma haklarını seçin.",
-              "Use Propose setup changes to list commercial senders explicitly. Select send, status, cancellation and event permissions.",
+              "İçerik ve gönderici adımında ticari profilleri belirtin. Gönderme, durum, iptal ve olay okuma haklarını seçin.",
+              "List commercial profiles under Content and sender. Select send, status, cancellation and event permissions.",
             ),
             "attention",
           ),

@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { ItemForbidden, Problem } from "../messages/model.js";
@@ -220,8 +221,9 @@ function checkPublication(
     throw new Problem(409, "contract_changed");
   if (
     (action === "publish" || action === "draft") &&
-    ((action === "publish" &&
-      !access(c).senders.some((s) => s.class === def.class)) ||
+    (commercial(c.app.route) !== (def.class === "marketing") ||
+      (action === "publish" &&
+        !access(c).senders.some((s) => s.class === def.class)) ||
       def.profiles?.some(
         (p) =>
           !access(c).senders.some(

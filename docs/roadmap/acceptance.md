@@ -641,3 +641,5 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 | M7-03 · T113 | Ticari duraklatma sırasında işlemsel akış ve geç kanıt sürdü. Ayrı tahminler ve üç gecikme örneklemi kaydedildi. | Hedef ortamda bağımsız durdurma, kapasite, sağlayıcı ve bütçe hedefleri |
 
 M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları](../runbooks/commercial.md) tamamlanmadan gerçek trafik açılmaz.
+
+**29 Aralık · ilk inceleme · M7-01…03, T111–113.** İki farklı açık istemci sertifikasıyla süre aşımını, iptal kimliğinin eksik kanıtını ve [ayrı veritabanı rolleriyle](../../test/commercial.test.ts) duraklatma sonrasında yeni bağlantıyı sınadık. Eski tanık reddedildi, doğrulanmış yeniden başlatmadan sonra iptal ve olay okuma sürdü. İşçi desteklemediği ticari rota için kapasite tüketmedi. Aynı kimlikte trafik türünün değiştirilmesi iki yönde de reddedildi.
