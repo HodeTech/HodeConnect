@@ -4,9 +4,11 @@
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
-[Decision 0022](decisions/0022-provider-portability.md) defines the M5 provider boundary and [qualification checks](runbooks/zoho.md).
+[Decision 0023](decisions/0023-service-mail.md) separates M6 batch admission and signed event notifications from the existing single submission and pull paths.
 
-[Decision 0021](decisions/0021-transport-boundary.md) applies the PR #7 boundary to M5–M8. Product teams own business decisions and tests. [T102–116](roadmap/acceptance.md#ortak-taşıma-kabulü) specify the planned transport checks.
+[PR #8](roadmap/acceptance.md#pr-8-merge) delivered the three M5 tasks for local use. [Decision 0022](decisions/0022-provider-portability.md) defines the provider boundary. [Live qualification](runbooks/zoho.md) remains open.
+
+[Decision 0021](decisions/0021-transport-boundary.md) applies the PR #7 boundary to M5–M8. Product teams own business decisions and tests. [T102–116](roadmap/acceptance.md#ortak-taşıma-kabulü) specify the transport checks for those phases.
 
 [Decision 0020](decisions/0020-product-fleet.md) defines [M4f](roadmap/phases/04f-fleet/README.md) for multiple products, workload identities, provider renewals and signed installation. [PR #7](roadmap/acceptance.md#pr-7-merge) merged M4e and M4f. [Product installation](runbooks/product-release.md) and permission to send require separate decisions.
 
@@ -27,7 +29,7 @@ The phase tracker owns live execution status. This page preserves the original d
 | D01 | Confirmed | Prioritize a single REST API, documented parameters, event consumption, security and replaceable providers. Build UI and usage reports later. | A separate product must run independently. |
 | D02 | Confirmed | HodeTech internal product backends first, with an organization boundary for possible future customers. | External customer, sender ownership or billing requirements appear. |
 | D03 | Pilot choice | SES v2 first, Zoho second. Keep an offline fake for all deterministic tests. | Regional approval, data location, policy or support prevents use. |
-| D04 | Implemented locally | A [REST v2 submission](integrations/v2.md) has one intent and one delivery per recipient. A request key survives credential rotation. | [M6-03](roadmap/phases/06-service-mail/README.md) considers independent items with their own keys and results. |
+| D04 | Implemented locally | A [REST v2 submission](integrations/v2.md) has one intent and one delivery per recipient. A request key survives credential rotation. | [M6-03](roadmap/phases/06-service-mail/README.md) preserves independent item keys and results. Reopen if a cross-item atomic guarantee becomes necessary. |
 | D05 | Implemented locally | PostgreSQL coordinates jobs and an ordered pull feed. Each subscriber owns a checkpoint. API and workers can run separately. | Measured queue lag, contention or recovery needs justify extra infrastructure. |
 | D06 | Implemented locally | No automatic replay after an ambiguous handoff. Keep original bindings until evidence resolves. | A provider supplies an enforceable, independently tested guarantee covering the complete retry window. |
 | D07 | Planned boundary | Products own campaigns, recipient preferences and conversations. M7 and M8 cover authorized transport and routing. | A new channel, data flow or stronger cancellation guarantee is needed. |

@@ -41,7 +41,9 @@ export function matchesProvision(app: App, desired: z.infer<typeof provision>) {
       ),
     ) &&
     desired.rights.every((r) =>
-      app.credentials.some((c) => c.apiVersion === 2 && c.scopes.includes(r)),
+      app.credentials.some(
+        (c) => c.apiVersion === 2 && !c.notifications && c.scopes.includes(r),
+      ),
     )
   );
 }

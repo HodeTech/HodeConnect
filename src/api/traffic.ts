@@ -12,6 +12,31 @@ export class Traffic {
     private readonly rate: number,
     private readonly concurrent: number,
   ) {}
+  private capacity(id: string, extra: number, now: number) {
+    const bucket = this.buckets.get(id);
+    if (bucket) this.refresh(bucket, now);
+    if (!bucket?.active || bucket.used + extra > this.rate)
+      throw new Problem(429, "throttled", undefined, 1);
+    return bucket;
+  }
+  charge(
+    id: string,
+    extra: number,
+    keys: Traffic,
+    key: string,
+    now = performance.now(),
+  ) {
+    const source = this.capacity(id, extra, now);
+    const credential = keys.capacity(key, extra, now);
+    source.used += extra;
+    credential.used += extra;
+  }
+  private refresh(bucket: { start: number; used: number }, now: number) {
+    if (now - bucket.start >= 1000) {
+      bucket.start = now;
+      bucket.used = 0;
+    }
+  }
   acquire(id: string, now = performance.now()) {
     let b = this.buckets.get(id);
     if (!b) {
@@ -25,10 +50,7 @@ export class Traffic {
       b = { start: now, used: 0, active: 0 };
       this.buckets.set(id, b);
     }
-    if (now - b.start >= 1000) {
-      b.start = now;
-      b.used = 0;
-    }
+    this.refresh(b, now);
     if (b.active >= this.concurrent || b.used >= this.rate)
       throw new Problem(429, "throttled", undefined, 1);
     b.used++;

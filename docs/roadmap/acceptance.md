@@ -590,3 +590,29 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 28 Aralık 2026 · Codex · M5-03 · T28 ve T104. `c444b56` sonrası [panel ve raporlama](phases/05-portability/implementation.md#yönetim-paneli) için sentetik kapsam karşılaştırması, adres ve mesaj kimliği araması, şablon önizleme, finans ve yetki sınırları yerel provaya eklendi. Canlı geçiş kanıtı ve üretim onayı bekleniyor.
 
 28 Aralık 2026 · Codex · M5-01, M5-02 ve M5-03 · T06–08, T10, T15, T18–19, T28, T84, T92 ve T102–104. [PR 8 yerel incelemesi](phases/05-portability/implementation.md#pr-8) `3bb378f` üzerindeki adres bekletme, sabit test zarfı, işlem kurtarma, arama, sertifika ve veritabanı geçişini kapsar. `a4995e3` ardından arama sınırı ve denetim kaydı da sınanır. Aynı adresi kullanan 129 profil için iki eşleşme beklenir. Yerel denemeler gerçek Zoho yeterliliğini veya üretim onayını değiştirmez.
+
+## PR 8 merge
+
+**28 Aralık 2026 · İnceleyen Codex · M5-01, M5-02, M5-03 · T06–08, T10, T15, T18–19, T28, T84, T92, T102–104.** [PR #8](https://github.com/HodeTech/HodeConnect/pull/8) 15 commit ve 122 dosyayla saat 09.12 TSİ’de `main` dalına alındı. [`c628fbf`](https://github.com/HodeTech/HodeConnect/commit/c628fbf8f6398e2333836811a6086f427d29affa) ile `9deb48a` aynı Git ağacını içeriyor. [Görevler](phases/05-portability/README.md) yerel kabulü tamamladı.
+
+| Denetim | Kayıt |
+| --- | --- |
+| GitHub Actions · Ubuntu 24.04 | [development](https://github.com/HodeTech/HodeConnect/actions/runs/52188007950) ve [PR #8](https://github.com/HodeTech/HodeConnect/actions/runs/52188011059) geçti. [main](https://github.com/HodeTech/HodeConnect/actions/runs/52237461306) üzerinde de ağ ve sunucu şablonları, tarayıcı, geri yükleme, sentetik yük, izleme ve temiz yayın paketi doğrulandı. |
+| SonarCloud · M2-09, M4e-17 | [PR](https://github.com/HodeTech/HodeConnect/runs/161381271425) ve [main](https://github.com/HodeTech/HodeConnect/runs/161539459307) kalite kapıları geçti. PR’da 65 kayıttan [6 SQL tekrarı](phases/05-portability/implementation.md#pr-8) kaldı. [Ana dalda](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main) 77 bakım kaydı görüldü. Bunların 49’u S1192, 13’ü S3776, 15’i diğer kurallar. Hata, güvenlik açığı ve güvenlik inceleme noktası sayıları sıfır. PR ve ana dal sayıları toplanmaz. |
+| Yerel · M5-01…03 | [326 hizmet ve 10 araç testi](phases/05-portability/implementation.md#pr-8), panel ve geri yükleme provaları geçti. [Birleşmiş sürümün imajı, SQL paketi ve kaynak özetleri](phases/05-portability/implementation.md#birleşmiş-sürüm) kaydedildi. |
+| Saha · M4f-03, 04 · T88–89 | [Panel ve etkinleştirme](phases/04f-fleet/step2.md) ile [PR #8 paket özetleri](phases/05-portability/implementation.md#birleşmiş-sürüm) ayrı kanıtlardır. Etkinleştirme ve bağımsız yayın kararı açık. |
+| Ürünler · M4f-15, 16 · T100–101 | [Yalıtılmış kopyalarda](phases/04f-fleet/step6.md#pr-8-uyumluluğu) 7 portal testi ve 30 Türkçe ve İngilizce örnek geçti. Ürün depolarında kalıcı güncelleme ve ürün CI’ları açık. |
+
+**Kabul kararı.** M5 için `local` kaydı geliştirmeyi ve sentetik doğrulamayı kapsar. [M4 ve M4f çıkış koşulları, sağlayıcı onayı, gerçek olay ve geçiş kanıtları](phases/05-portability/README.md#saha-kabulü) açık. [Son kayıtlı yönetim yayını](#pr-6-merge-and-manual-management) bu birleşmeyle değişmedi. Ürün erişimi veya gönderim açılmadı.
+
+## M6 yerel doğrulama
+
+28 Aralık 2026 · Codex · M6-01, M6-02, M6-03, M6-06 · T105–107 ve T109. [Adım 1](phases/06-service-mail/implementation.md) iki bağımsız kapsam, ürün verisinden bağımsız içerik, kısa ömür, çakışma, kota, iptal ve kayıp makbuzu sınar. [API konsolu](../integrations/batch.md) yerel prova içindir. [Kesintili yazım ve tekrar](phases/06-service-mail/implementation.md#adım-1-inceleme) T107 için denendi. M4 üretim kabulü açık.
+
+28 Aralık 2026 · Codex · M6-04 · T108. [Bağımsız bildirim deneyinde](phases/06-service-mail/implementation.md) yerel mTLS hedefi imzayı doğrulayıp ilk yanıtı kaybetti. İşçi aynı olayı anahtar değişiminden sonra yeniden teslim etti. Denetim modunda bildirim yetkisi kapalı. Ürün okuyucusunun iptal edildiği durumda işçi ayrı gösterildi. Alıcıda kalıcı tekilleştirme, geciken onay sırasında ayrı ürün anahtarıyla çekme ve yeni nesilde önceki iki işlemin tekrar uygulanmadığı doğrulandı. Hedef ortam kanıtı açık.
+
+29 Aralık 2026 · Codex · [PR #9 yerel incelemesi](phases/06-service-mail/implementation.md#pr-9) · M6-03, M6-04 ve M6-06 · T107–109. Kaynak ve anahtar hızı, ara yetki kaybı, imzalı keşif, kısmi yanıt, imleç değişimi, işçi iptali ve yerel kurtarma sınanır. M2-05 ve M6-04 için platform sorumlusu geçmiş mTLS durum farkını hedef ortamda tekrar kontrol eder. M6-08 · T110 [kapsam kararı](phases/06-service-mail/README.md) ile planlı kalır. Aynı aday ve ortam için ürün CI’ları ve saha onayı beklenir.
+
+29 Aralık 2026 · Codex · M6-04 · T108. [Denetim, etkinleştirme ve iptal](phases/06-service-mail/implementation.md#t108--yerel-keşif-ve-iptal) yerel HTTPS ve ayrı sertifikalarla geçti. Üretim onayı verilmedi.
+
+29 Aralık 2026 · Codex · M6-03, M6-04, M6-06 · T107–109. [PR #9 ikinci incelemesi](phases/06-service-mail/implementation.md#pr-9-ikinci-inceleme) ve [hedef ön kontrolü](../integrations/notifications.md) için yerel kanıt eklendi. T107 ve T109 tarayıcıda bağlantı kesintisinden sonra tüm özgün sorgu anahtarlarının korunmasını ve kendiliğinden gönderim yapılmamasını kapsar. İki tüketici aynı aday revizyon ve ortamda doğrulanmalı. Saha yayını ve bağımsız onay açık kalır.

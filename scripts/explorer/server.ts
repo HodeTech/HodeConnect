@@ -15,6 +15,7 @@ export function allowed(method: string, path: string) {
   if (method === "GET")
     return (
       path === "/v2/capabilities" ||
+      path === "/v2/extensions" ||
       /^\/v2\/(?:events|templates)(?:\?[A-Za-z0-9_.~*=&%+-]*)?$/.test(path) ||
       /^\/v2\/templates\/[a-z][a-z0-9_-]{0,63}\/[1-9]\d{0,9}$/.test(path) ||
       /^\/v2\/messages\/msg_[A-Za-z0-9_-]{16,64}(?:\/delivery)?$/.test(path)
@@ -23,6 +24,7 @@ export function allowed(method: string, path: string) {
     method === "POST" &&
     ([
       "/v2/messages",
+      "/v2/submissions/batch",
       "/v2/messages/validate",
       "/v2/submissions/lookup",
       "/v2/submissions/cancel",
@@ -125,6 +127,26 @@ export function createExplorer(
       ],
     ],
     [
+      "/scripts/integration/results.js",
+      [
+        "text/javascript",
+        readFileSync(
+          new URL("../integration/results.js", import.meta.url),
+          "utf8",
+        ),
+      ],
+    ],
+    [
+      "/src/shared/batch.js",
+      [
+        "text/javascript",
+        readFileSync(
+          new URL("../../src/shared/batch.js", import.meta.url),
+          "utf8",
+        ),
+      ],
+    ],
+    [
       "/app.js",
       [
         "text/javascript",
@@ -214,6 +236,8 @@ export function createExplorer(
       if (!body) return stop(413, "oversized");
       headers["content-type"] = format;
       const intent = req.headers["idempotency-key"];
+      if (path === "/v2/submissions/batch" && intent !== undefined)
+        return stop(400, "bad_request");
       if (path === "/v2/messages" && typeof intent === "string")
         headers["idempotency-key"] = intent;
     } else if (

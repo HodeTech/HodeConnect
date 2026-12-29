@@ -1,5 +1,7 @@
 # HodeConnect uygulama entegrasyon standardı
 
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
 ## 1. Başlangıç
 
 [Bağlantı ve yetkileri](network.md) kur, [e-posta örneğini](email.md) sentetik ortamda çalıştır. [HTTP sözleşmesinde](v2.md) yer alan `/v2` yollarını kullan. Ürün sunucusu gönderim, durum, iptal ve olay süreçlerini kendi sorumluluklarıyla eşler. Tarayıcı HodeConnect kimliği taşımaz.
@@ -106,7 +108,7 @@ işçi
 
 ## 7. Olayları tüket ve kesintiden dön
 
-Ürüne gelen bir webhook açman gerekmez. Ürünün işçisi özel API’yi okur. [Kayıt modeli, işlem sözde kodu ve kurtarma örneklerini](events.md) uygula.
+Çekme için dinleyici gerekmez. [İmzalı bildirim](notifications.md) seçilirse ayrıca özel mTLS dinleyicisi gerekir. Ürünün işçisi özel API’yi okur. [Kayıt modeli, işlem sözde kodu ve kurtarma örneklerini](events.md) uygula.
 
 1. İlk `GET /v2/events?limit=50` çağrısında `after` kullanma. Sonraki sayfada `after` değerini önceki `nextCursor` ile URL parametresi olarak kodla. `limit` 1–100 aralığındadır. Boş sayfanın imlecini de kaydet ve tekrar okumadan önce bekle.
 2. `items` içindeki `eventId`, `kind`, `recordedAt` ve `message` alanlarını doğrula. Mesaj eşlemesi henüz kaydedilmediyse olayı güvenli biçimde beklet ve eşleme geldiğinde uzlaştır. Kayıtsız bir olayı sessizce atlayıp imleci ilerletme.

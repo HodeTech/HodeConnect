@@ -1,4 +1,4 @@
-rule_files: [rules.yml, host.rules.yml]
+rule_files: [rules.yml, host.rules.yml, notifications.rules.yml]
 evaluation_interval: 5s
 group_eval_order: [hodeconnect.aggregate, hodeconnect.alerts]
 tests:
@@ -442,6 +442,56 @@ tests:
           - exp_labels: {reason: quota, severity: warning, owner: backend}
             exp_annotations: {summary: "Check admission limits and caller retry behavior."}
 
+  - name: batch item quota refusals under HTTP success
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_batch_items_total{status="429",reason="quota"}'
+        values: '0+1x80'
+      - series: 'hodeconnect_http_requests_total{status="200",reason="normal",operation="batch"}'
+        values: '0+0x80'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HodeConnectRequestRejections
+        exp_alerts:
+          - exp_labels: {reason: quota, severity: warning, owner: backend}
+            exp_annotations: {summary: "Check admission limits and caller retry behavior."}
+
+  - name: batch item throttled refusals under HTTP success
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_batch_items_total{status="429",reason="throttled"}'
+        values: '0+1x80'
+      - series: 'hodeconnect_http_requests_total{status="200",reason="normal",operation="batch"}'
+        values: '0+0x80'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HodeConnectRequestRejections
+        exp_alerts:
+          - exp_labels: {reason: throttled, severity: warning, owner: backend}
+            exp_annotations: {summary: "Check admission limits and caller retry behavior."}
+
+  - name: combined request and item rejections with identical labels recover
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_batch_items_total{status="429",reason="quota"}'
+        values: '0+0x20 20+0x130'
+      - series: 'hodeconnect_http_requests_total{status="429",reason="quota"}'
+        values: '0+0x20 20+0x130'
+      - series: 'hodeconnect_http_requests_total{status="429",reason="throttled"}'
+        values: '0+0x20 29+0x130'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HodeConnectRequestRejections
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HodeConnectRequestRejections
+        exp_alerts:
+          - exp_labels: {reason: quota, severity: warning, owner: backend}
+            exp_annotations: {summary: "Check admission limits and caller retry behavior."}
+      - eval_time: 9m
+        alertname: HodeConnectRequestRejections
+        exp_alerts: []
+
   - name: external host evidence absent
     alert_rule_test:
       - eval_time: 2m
@@ -655,4 +705,55 @@ tests:
             exp_annotations: {summary: "Verify the signed provider renewal on both processes."}
       - eval_time: 25s
         alertname: HodeConnectBindingExpiring
+        exp_alerts: []
+
+  - name: external notification observer checks each enrolled worker
+    interval: 5s
+    input_series:
+      - series: 'hc_notify_expected{relay="a"}'
+        values: '1+0x25'
+      - series: 'hc_notify_heartbeat_seconds{relay="a"}'
+        values: '0+0x19 100+5x5'
+      - series: 'hc_notify_fault{relay="a"}'
+        values: '0+0x20 1 0+0x3'
+      - series: 'hc_notify_lag_seconds{relay="a"}'
+        values: '0+0x21 86400 0+0x2'
+      - series: 'hc_notify_expiry_seconds{relay="a"}'
+        values: '9000+0x22 7200 9000 9000'
+      - series: 'hc_notify_expected{relay="b"}'
+        values: '0+0x23 1 0'
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: HodeConnectNotificationWorker
+        exp_alerts: []
+      - eval_time: 95s
+        alertname: HodeConnectNotificationWorker
+        exp_alerts:
+          - exp_labels: {relay: a, severity: critical, owner: platform}
+            exp_annotations: {summary: "Check relay health, lag, credentials and independent product polling."}
+      - eval_time: 100s
+        alertname: HodeConnectNotificationWorker
+        exp_alerts: []
+      - eval_time: 105s
+        alertname: HodeConnectNotificationWorker
+        exp_alerts:
+          - exp_labels: {relay: a, severity: critical, owner: platform}
+            exp_annotations: {summary: "Check relay health, lag, credentials and independent product polling."}
+      - eval_time: 110s
+        alertname: HodeConnectNotificationWorker
+        exp_alerts:
+          - exp_labels: {relay: a, severity: critical, owner: platform}
+            exp_annotations: {summary: "Check relay health, lag, credentials and independent product polling."}
+      - eval_time: 115s
+        alertname: HodeConnectNotificationWorker
+        exp_alerts:
+          - exp_labels: {relay: a, severity: critical, owner: platform}
+            exp_annotations: {summary: "Check relay health, lag, credentials and independent product polling."}
+      - eval_time: 120s
+        alertname: HodeConnectNotificationWorker
+        exp_alerts:
+          - exp_labels: {relay: b, severity: critical, owner: platform}
+            exp_annotations: {summary: "Check relay health, lag, credentials and independent product polling."}
+      - eval_time: 125s
+        alertname: HodeConnectNotificationWorker
         exp_alerts: []

@@ -138,6 +138,8 @@ const application = z.strictObject({
     .array(
       z.strictObject({
         apiVersion: z.literal(2).optional(),
+        batch: z.literal(true).optional(),
+        notifications: pin.optional(),
         profiles: z.array(profileName).nonempty().optional(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
         scopes: z.array(z.enum(rights)).min(1),
@@ -236,6 +238,20 @@ function validateDelivery(a: App, unique: (value: string) => void) {
 
 function validateCredential(a: App, c: App["credentials"][number]) {
   if (
+    c.notifications &&
+    (c.apiVersion !== 2 ||
+      c.scopes.length !== 1 ||
+      c.scopes[0] !== "events.read")
+  )
+    throw new Error("Notifications require an isolated v2 reader");
+  if (
+    c.batch &&
+    (c.apiVersion !== 2 ||
+      !c.scopes.includes("messages.write") ||
+      a.deliveryTest?.credential === c.sha256)
+  )
+    throw new Error("Batch requires a v2 writer");
+  if (
     c.profiles &&
     (c.apiVersion !== 2 ||
       c.scopes.length !== 1 ||
@@ -314,6 +330,23 @@ function validateProviders(a: App, unique: (value: string) => void) {
       throw new Error("Missing delivery test credential");
   }
 }
+function validateReadersAndLimits(a: App) {
+  if (
+    a.credentials.some((c) => !c.apiVersion) &&
+    (!a.limitPerMinute || !a.recipientLimitPerHour)
+  )
+    throw new Error("v1 needs explicit limits");
+  if (
+    a.credentials.some((k) => k.notifications) &&
+    !a.credentials.some(
+      (k) =>
+        k.apiVersion === 2 &&
+        !k.notifications &&
+        k.scopes.includes("events.read"),
+    )
+  )
+    throw new Error("Notification relay needs an independent product reader");
+}
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   if (apps.length !== 1 && apps.some((a) => a.environment === "production"))
@@ -328,11 +361,7 @@ export function registry(input: unknown): App[] {
     unique(scope(a));
     assertSettings(a);
     validateProviders(a, unique);
-    if (
-      a.credentials.some((c) => !c.apiVersion) &&
-      (!a.limitPerMinute || !a.recipientLimitPerHour)
-    )
-      throw new Error("v1 needs explicit limits");
+    validateReadersAndLimits(a);
     if (a.workload) unique(a.workload);
     if (a.nextWorkload) {
       if (a.route.type !== "ses-production" || !a.workload)

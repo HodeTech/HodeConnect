@@ -1,5 +1,7 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
 Ürün arka ucu yalnız [REST v2](v2.md) kullanır. Önce ağ yolunu, ardından istemci sertifikasını, API anahtarını ve ilgili işlem yetkisini doğrula.
 
 [Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
@@ -40,7 +42,9 @@
 | Tünel içi | Ürün `10.238.20.2/32` → API `10.238.20.1/32` | Yalnız TCP 443 ve bu bağlantının yanıtları. Diğer özel ağlara geçiş yok |
 | Makine içi | HodeConnect HAProxy → kendi `127.0.0.1:3100` dinleyicisi | TCP geçişi. TLS, API sürecinde sonlanır. Ürün istemcisi doğrudan 3100’e bağlanmaz |
 | Ürün yardımcı hizmetleri | Ürün işçisi → kendi onaylı DNS, zaman ve kimlik teslim hizmetleri | Yerel altyapı politikasındaki hedeflerle sınırla. Bunlar HodeConnect personel ve yönetim yollarını gerektirmez |
-| Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v2/events` ile çekilir. Üründe webhook veya yeni bir genel giriş portu gerekmez |
+| Bildirim kaynağı | Ayrı işçi → atanmış özel API | Onaylı ürün eşi üzerinden TLS 1.3 ve ayrı `events.read` anahtarıyla `GET /v2/events` ve `GET /v2/extensions`. Ürün okuyucusu ayrı çalışır. |
+| İsteğe bağlı bildirim | Ayrı işçi → onaylı ürün dinleyicisi | Yalnız `HEAD` ve `POST /hodeconnect/events`. [mTLS, özel IP ve imza](notifications.md). Ürün isteği hedef belirlemez |
+| Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v2/events` ile çekilir. Çekme için üründe dinleyici gerekmez. İsteğe bağlı bildirim yalnız özel IPv4 ve `.internal` hedefi kullanır. Genel giriş açmayın |
 
 **Kurulum sırası**
 
@@ -67,7 +71,7 @@
 
 **Her imzalı uygulama anahtarı tek hak taşır.** Aynı kapsamda yazıcı `messages.write`, durum okuyucusu `messages.read`, olay tüketicisi `events.read`, gerekirse iptal işçisi `messages.cancel` alır. v2 şablon yönetimi etkinse bu iş için ayrıca `templates.manage` gerekir. Her süreç için yalnız gereken dosyaları bağla. `messages.write` ile normal durum sorgulanamaz. `events.read` ile eksik mesaj görünümü onarılamaz. Bu durumda yetkili durum okuyucusuna iş ver. Yerel demodaki birleşik yetkileri canlıya taşıma.
 
-[Bağlama kodu](../../src/access/binding.ts) her işlem anahtarı için hangi sertifikanın kullanılacağını belirler. Bir erişim bağında en fazla beş güncel anahtar ve sertifika çifti bulunur. Birden çok gönderici profili aynı yazıcı kimliğini paylaşabilir. Ayrı yazıcı kimlikleri kullanırsanız her biri bir yer tutar. İstenen her hakkın güncel bir eşleşmesi olmalıdır. `sink` dışındaki rotalarda bu sertifikanın parmak izi incelenmiş `app.workload` veya onaylı geçiş sırasında `app.nextWorkload` ile eşleşmelidir. Yeni parmak izi de ilgili işlem kimliğine imzalı olarak bağlanır. İki farklı dönemin anahtar ve sertifikalarını karıştırmayın. Tek kapsamda farklı haklara ait anahtarların aynı onaylı iş yükü sertifikasına bağlanması mümkündür. Rastgele başka bir sertifika ve anahtarı birleştirme. Kimlikleri ürünler veya ortamlar arasında paylaşma.
+[Bağlama kodu](../../src/access/binding.ts) her işlem anahtarı için hangi sertifikanın kullanılacağını belirler. Bir erişim bağında en fazla beş güncel ürün anahtarı ve sertifika çifti bulunur. Toplam altı çift sınırı içinde ilave yer yalnız [bildirim işçisine](notifications.md) ayrılır. İşçi kullanılırsa ürünün kendi `events.read` çifti de aynı bağda olmalıdır. Birden çok gönderici profili aynı yazıcı kimliğini paylaşabilir. Ayrı yazıcı kimlikleri kullanırsanız her biri bir yer tutar. İstenen her hakkın güncel bir eşleşmesi olmalıdır. `sink` dışındaki rotalarda bu sertifikanın parmak izi incelenmiş `app.workload` veya onaylı geçiş sırasında `app.nextWorkload` ile eşleşmelidir. Yeni parmak izi de ilgili işlem kimliğine imzalı olarak bağlanır. İki farklı dönemin anahtar ve sertifikalarını karıştırmayın. Tek kapsamda farklı haklara ait anahtarların aynı onaylı iş yükü sertifikasına bağlanması mümkündür. Rastgele başka bir sertifika ve anahtarı birleştirme. Kimlikleri ürünler veya ortamlar arasında paylaşma.
 
 ## 4. Ürün ortamında yapılandırma
 

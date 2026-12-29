@@ -1,6 +1,8 @@
 # Entegrasyonu izleme ve alarm standardı
 
-**[v2](v2.md) ölçümleri.** Kabul sayısını alıcı sayısından ayırın. Kayıp yanıtta makbuz sorgusunu, bekleyen iptali ve her alıcının son durumunu izleyin. Sunucu tarafında doğrulama `validate`, dosya `asset`, makbuz ve teslimat kanıtı sorguları `status` ve niyet iptali `cancel` olarak gruplanır. Ham URL, içerik, alıcı, anahtar ve şablon değişkenlerini etiketlemeyin.
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
+**[v2](v2.md) ölçümleri.** Kabul sayısını alıcı sayısından ayırın. Kayıp yanıtta makbuz sorgusunu, bekleyen iptali ve her alıcının son durumunu izleyin. Ek izinler `extensions`, toplu istekler `batch` olarak kaydedilir. HTTP koduna ek olarak her öğenin sonucunu izleyin. Sunucu tarafında doğrulama `validate`, dosya `asset`, makbuz ve teslimat kanıtı sorguları `status` ve niyet iptali `cancel` olarak gruplanır. Ham URL, içerik, alıcı, anahtar ve şablon değişkenlerini etiketlemeyin.
 
 [Başlangıç](README.md) · [Hata ve kesinti yönetimi](operations.md) · [Olay tüketimi](events.md) · [Platformun gözlemlenebilirlik sözleşmesi](../engineering/observability.md)
 
@@ -114,3 +116,7 @@ Dönem raporunda kapsamı, zamanı, profili, doğrudan içerik için tür ve sü
 ## Etkin üretim bağlantısının süresi
 
 Platform ekibi [bağ yenileme alarmını](../runbooks/observability.md#bindingexpiring) API ve işçi için ayrı izler. Ürün tarafı kesinti sırasında yeni işi bekletir, durumunu bilmediği başvuruları aynı kimlikle [uzlaştırır](operations.md). Bağ süresinin dolması, kabul edilmiş bir e-postanın iptal edildiğini göstermez.
+
+### Toplu gönderim ve isteğe bağlı bildirim
+
+HTTP durumunu ve [öğe sonuçlarını](batch.md) ayrı sayın. 200 içinde kota reddi olabilir. İstek düzeyinde 429 hiçbir öğe üretmeyebilir. Kayıp yanıtta uzlaştırılmamış anahtarların sayısını izleyin. [Bildirim](notifications.md) alan üründe son kalıcı kayıt, yinelenen olay ve imza retlerini izleyin. Ürünün son başarılı çekmesini ayrıca ölçün. Alıcı, anahtar, imza, olay kimliği veya gövdeyi metrik etiketi yapmayın.

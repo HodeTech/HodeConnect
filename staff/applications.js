@@ -326,6 +326,16 @@ export async function applications(ui, user, controls, navigate, appView) {
     return Math.min(now + 30000, ...timestamps);
   }
   function renderDetails() {
+    const credentialLabel = (id) => {
+      const key = status.keys.find((k) => k.id === id);
+      let use = "";
+      if (key?.notificationRelay)
+        use = t("Bildirim işçisi", "Notification relay");
+      else if (key?.batch) use = t("Toplu gönderim", "Batch submission");
+      else if (key?.scopes.includes("events.read"))
+        use = t("Ürün okuyucusu", "Product reader");
+      return [id.slice(0, 12), use].filter(Boolean).join(" · ");
+    };
     if (!panel || !status) return renderList();
     const detail = box("stack");
     root.append(detail);
@@ -563,7 +573,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           el("code", peer.certificate),
           ...linked.map((x) =>
             hint(
-              x.key.slice(0, 12) +
+              credentialLabel(x.key) +
                 " · " +
                 (x.revoked ? t("İptal", "Revoked") : t("Bağlı", "Linked")),
             ),
@@ -611,7 +621,7 @@ export async function applications(ui, user, controls, navigate, appView) {
                 : last.deadline;
             checks.append(
               hint(
-                key.id.slice(0, 12) +
+                credentialLabel(key.id) +
                   " · " +
                   t("Sonraki denetim", "Next check") +
                   " · " +
@@ -632,7 +642,7 @@ export async function applications(ui, user, controls, navigate, appView) {
                   .filter(Boolean)
                   .join(" · ") +
                 " · " +
-                key.id.slice(0, 12),
+                credentialLabel(key.id),
               t(
                 "Seçili kimlik için tek kullanımlık denetim açılır. Sonucu görmek için durumu yenileyin.",
                 "Opens a single-use check for this identity. Refresh status to see the result.",
@@ -716,7 +726,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         checks.append(
           box(
             "stack",
-            el("strong", result + " · " + item.credential.slice(0, 12)),
+            el("strong", result + " · " + credentialLabel(item.credential)),
             hint(item.id + " · " + time(item.completed ?? item.deadline)),
           ),
         );
@@ -762,7 +772,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           [
             item.ticket,
             "r" + item.revision,
-            item.credential_id?.slice(0, 12) ?? user.app,
+            item.credential_id ? credentialLabel(item.credential_id) : user.app,
           ].join(" · "),
         );
       for (const release of status.releases)
@@ -781,7 +791,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         addEvent(
           check.issued,
           t("Bağlantı denetimi", "Connection check"),
-          check.credential.slice(0, 12) +
+          credentialLabel(check.credential) +
             " · " +
             (check.completed
               ? time(check.completed)
@@ -1159,6 +1169,14 @@ export async function applications(ui, user, controls, navigate, appView) {
         "app-grid",
         lastCheck,
         fact(t("API anahtarı", "API keys"), status.keys.length),
+        ...(status.keys.some((k) => k.notificationRelay)
+          ? [
+              fact(
+                t("Bildirim işçisi anahtarı", "Relay keys"),
+                status.keys.filter((k) => k.notificationRelay).length,
+              ),
+            ]
+          : []),
         fact(t("Sertifika", "Certificates"), seen.size),
       ),
     );

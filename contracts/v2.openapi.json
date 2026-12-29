@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect email",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB)."
   },
   "security": [
@@ -1846,6 +1846,392 @@
       "Cursor": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]{16,512}$(?![\\s\\S])"
+      },
+      "Batch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "message"
+              ],
+              "properties": {
+                "key": {
+                  "$ref": "#/components/schemas/IntentKey"
+                },
+                "message": {
+                  "description": "Supply a Submission. A present value is checked per item, including null or malformed content (422). Omitting message rejects the whole envelope (400).",
+                  "x-hodeconnect-item-schema": {
+                    "$ref": "#/components/schemas/Submission"
+                  }
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Unique keys per list. Invalid message content fails just that item. Each submission retains its original atomic recipient set."
+          }
+        }
+      },
+      "IntentKey": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])",
+        "description": "One durable intent key per item. Preserve the original key and message for reconciliation and bounded retries."
+      },
+      "BatchResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "index",
+                    "status",
+                    "receipt"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 7
+                    },
+                    "status": {
+                      "const": 202
+                    },
+                    "receipt": {
+                      "$ref": "#/components/schemas/Receipt"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "index",
+                    "status",
+                    "code"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 7
+                    },
+                    "status": {
+                      "enum": [
+                        403,
+                        409,
+                        413,
+                        422,
+                        429
+                      ]
+                    },
+                    "code": {
+                      "enum": [
+                        "forbidden",
+                        "conflict",
+                        "cancelled",
+                        "oversized",
+                        "invalid_message",
+                        "invalid_asset",
+                        "asset_unavailable",
+                        "template_unavailable",
+                        "sender_unavailable",
+                        "locale_unavailable",
+                        "quota_request_too_large",
+                        "quota_exceeded",
+                        "throttled"
+                      ]
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 403
+                        },
+                        "code": {
+                          "enum": [
+                            "forbidden"
+                          ]
+                        }
+                      },
+                      "not": {
+                        "required": [
+                          "retryAfter"
+                        ]
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 409
+                        },
+                        "code": {
+                          "enum": [
+                            "conflict",
+                            "cancelled"
+                          ]
+                        }
+                      },
+                      "not": {
+                        "required": [
+                          "retryAfter"
+                        ]
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 413
+                        },
+                        "code": {
+                          "enum": [
+                            "oversized"
+                          ]
+                        }
+                      },
+                      "not": {
+                        "required": [
+                          "retryAfter"
+                        ]
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 422
+                        },
+                        "code": {
+                          "enum": [
+                            "invalid_message",
+                            "invalid_asset",
+                            "asset_unavailable",
+                            "template_unavailable",
+                            "sender_unavailable",
+                            "locale_unavailable",
+                            "quota_request_too_large"
+                          ]
+                        }
+                      },
+                      "not": {
+                        "required": [
+                          "retryAfter"
+                        ]
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 429
+                        },
+                        "code": {
+                          "enum": [
+                            "quota_exceeded",
+                            "throttled"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "retryAfter"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "One result per input in order, indexed from zero. A 202 receipt confirms admission only. Reconcile each original key on a missing or invalid response."
+          }
+        }
+      },
+      "Extensions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "notifications",
+          "scope",
+          "batch"
+        ],
+        "properties": {
+          "notifications": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$(?![\\s\\S])"
+              }
+            ],
+            "description": "Approved notification plan digest for a dedicated events.read credential. Null unless configured."
+          },
+          "scope": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+          },
+          "batch": {
+            "description": "Null unless this writer may submit a batch. maxBytes applies to the entire UTF-8 body.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "maxItems",
+                  "maxBytes"
+                ],
+                "properties": {
+                  "maxItems": {
+                    "const": 8
+                  },
+                  "maxBytes": {
+                    "const": 32768
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$(?![\\s\\S])"
+          },
+          "subscription": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$(?![\\s\\S])"
+          },
+          "generation": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$(?![\\s\\S])"
+          },
+          "version": {
+            "type": "number",
+            "const": 1
+          },
+          "keyId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$(?![\\s\\S])"
+          },
+          "issuedAt": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "event": {
+            "type": "object",
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "pattern": "^evt_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "admission",
+                  "dispatch",
+                  "feedback",
+                  "cancellation",
+                  "expiry",
+                  "policy",
+                  "reconciliation"
+                ]
+              },
+              "message": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "scheduled",
+                      "queued",
+                      "dispatching",
+                      "retry_wait",
+                      "unknown",
+                      "submitted",
+                      "delayed",
+                      "delivered",
+                      "bounced",
+                      "complained",
+                      "suppressed",
+                      "failed",
+                      "expired",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "revision",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "eventId",
+              "recordedAt",
+              "kind",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope",
+          "subscription",
+          "generation",
+          "version",
+          "keyId",
+          "issuedAt",
+          "event"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -1887,21 +2273,6 @@
       },
       "Error403": {
         "description": "Kapsam, bağlantı modu ve işlem yetkisini kontrol edin.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem"
-            }
-          }
-        },
-        "headers": {
-          "X-Request-Id": {
-            "$ref": "#/components/headers/RequestId"
-          }
-        }
-      },
-      "Error404": {
-        "description": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
         "content": {
           "application/json": {
             "schema": {
@@ -1958,6 +2329,21 @@
               "type": "integer",
               "minimum": 1
             }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         }
       },
@@ -3018,6 +3404,276 @@
             }
           }
         }
+      }
+    },
+    "/v2/extensions": {
+      "get": {
+        "operationId": "extensions",
+        "description": "Bu anahtarın ek izinlerini kontrol edin. batch alanı null ise tekil gönderimi kullanın. Gereken yetki: Geçerli kimlik.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Extensions"
+                },
+                "example": {
+                  "scope": "example/mail/backend/development",
+                  "batch": {
+                    "maxItems": 8,
+                    "maxBytes": 32768
+                  },
+                  "notifications": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ek yetenekler",
+        "x-hodeconnect-console": {
+          "hint": "Bu anahtarın ek izinlerini kontrol edin. batch alanı null ise tekil gönderimi kullanın.",
+          "permission": "Geçerli kimlik",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/submissions/batch": {
+      "post": {
+        "operationId": "batch",
+        "description": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                },
+                "example": {
+                  "results": [
+                    {
+                      "index": 0,
+                      "status": 202,
+                      "receipt": {
+                        "id": "sub_aaaaaaaaaaaaaaaaaaaaaaaa",
+                        "acceptedAt": "2030-02-03T10:00:00Z",
+                        "expiresAt": "2030-02-03T10:10:00Z",
+                        "selection": {
+                          "mode": "direct",
+                          "senderProfile": "alerts",
+                          "policyRevision": 1
+                        },
+                        "recipients": [
+                          {
+                            "role": "to",
+                            "index": 0,
+                            "messageId": "msg_abcdefghijklmn0123456789",
+                            "state": "queued",
+                            "revision": 1
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "status": 422,
+                      "field": "/to",
+                      "code": "invalid_message"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Batch"
+              },
+              "examples": {
+                "pair": {
+                  "summary": "İki ayrı içerik",
+                  "value": {
+                    "items": [
+                      {
+                        "key": "demo_batch_item_00",
+                        "message": {
+                          "to": [
+                            {
+                              "address": "reader@example.org"
+                            }
+                          ],
+                          "content": {
+                            "subject": "Kayıt hazır",
+                            "text": "Kayıt hazır"
+                          }
+                        }
+                      },
+                      {
+                        "key": "demo_batch_item_01",
+                        "message": {
+                          "to": [
+                            {
+                              "address": "reader@example.org"
+                            }
+                          ],
+                          "content": {
+                            "subject": "Your report is ready",
+                            "text": "Your report is ready"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Bağımsız mesajlar gönder",
+        "x-hodeconnect-console": {
+          "hint": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
+          "permission": "messages.write",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          },
+          "examples": {
+            "pair": "İki ayrı içerik"
+          }
+        },
+        "x-forbidden-headers": [
+          "Idempotency-Key"
+        ]
       }
     },
     "/v2/messages": {
@@ -4210,5 +4866,127 @@
       "İstekten önce body.reference gibi var olan bir alanı {{uuid}} ile değiştirin.",
       "Yanıtta expect ile durum kontrolü yapın. save ile saklanan değerler sekme kapandığında silinir."
     ]
+  },
+  "webhooks": {
+    "deliveryEvent": {
+      "head": {
+        "operationId": "preflightNotification",
+        "summary": "Confirm acceptance of the relay certificate without delivering an event",
+        "description": "HEAD /hodeconnect/events over the same mutually authenticated TLS connection policy as POST. Return the SHA-256 digest of the authorized peer leaf certificate (DER) from the TLS stack. Do not enqueue work.",
+        "security": [
+          {
+            "clientCertificate": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Client certificate accepted",
+            "headers": {
+              "X-HodeConnect-Client-SHA256": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$(?![\\s\\S])"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Client certificate refused"
+          },
+          "default": {
+            "description": "Preflight failed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "receiveNotification",
+        "x-hodeconnect-signature": {
+          "path": "/hodeconnect/events",
+          "algorithm": "Ed25519",
+          "encoding": "base64url-unpadded",
+          "prefixUtf8": "HodeConnect notifications/1\nPOST /hodeconnect/events\n",
+          "payload": "original-body-bytes",
+          "keyId": "SHA-256 SPKI DER lowercase hex",
+          "issuedAt": "Unix seconds",
+          "skewSeconds": 300,
+          "maxBytes": 4096,
+          "vector": {
+            "publicKeySpkiBase64": "MCowBQYDK2VwAyEAwU/ytkAzjz/Uh+4i9cwK6pHC5vTaqc5dAZj31g2cM9c=",
+            "rawBody": "{\"scope\":\"example/mail/backend/development\",\"subscription\":\"delivery\",\"generation\":\"bfe3d700-c049-4efe-b80e-a09c110d2507\",\"version\":1,\"keyId\":\"fcd4d54aee0a0a430c8ebaffe744a2b8acfce10c0f699da02057892b32041e04\",\"issuedAt\":1896343200,\"event\":{\"eventId\":\"evt_0123456789abcdefghijklmn\",\"recordedAt\":\"2030-02-03T10:00:00Z\",\"kind\":\"admission\",\"message\":{\"id\":\"msg_abcdefghijklmn0123456789\",\"revision\":1,\"state\":\"queued\"}}}",
+            "signature": "ZO128tcHBz-rda2Lm_9N6ZVxYidjLtcSm4hedjV7ZjM7lXtRMy18TI4qSQ8wN-Q1TWDu1-CtkYwLEtL_iGcnDw"
+          }
+        },
+        "summary": "Optional signed event notification",
+        "description": "POST /hodeconnect/events on the approved product endpoint only. Verify Ed25519 over the documented context and original bytes, then deduplicate and persist before acknowledging. Pull is authoritative.",
+        "security": [
+          {
+            "clientCertificate": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{86}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notification"
+              },
+              "example": {
+                "scope": "example/mail/backend/development",
+                "subscription": "delivery",
+                "generation": "bfe3d700-c049-4efe-b80e-a09c110d2507",
+                "version": 1,
+                "keyId": "fcd4d54aee0a0a430c8ebaffe744a2b8acfce10c0f699da02057892b32041e04",
+                "issuedAt": 1896343200,
+                "event": {
+                  "eventId": "evt_0123456789abcdefghijklmn",
+                  "recordedAt": "2030-02-03T10:00:00Z",
+                  "kind": "admission",
+                  "message": {
+                    "id": "msg_abcdefghijklmn0123456789",
+                    "revision": 1,
+                    "state": "queued"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Persisted or already processed"
+          },
+          "400": {
+            "description": "Malformed notification"
+          },
+          "403": {
+            "description": "Identity or signature refused"
+          },
+          "413": {
+            "description": "Notification exceeds size limit"
+          },
+          "429": {
+            "description": "Temporary refusal"
+          },
+          "503": {
+            "description": "Temporary inability to persist the notification"
+          },
+          "default": {
+            "description": "Delivery not acknowledged"
+          }
+        }
+      }
+    }
   }
 }

@@ -500,7 +500,8 @@ export class Transactions {
         if (!app.enabled || (right && !key.scopes.includes(right)))
           throw new Problem(403, "forbidden");
         const result = await action(t, state.paused);
-        if (result !== null)
+        // The relay is independent of the product's own feed reader.
+        if (result !== null && !key.notifications)
           t.activity = right === "events.read" ? "feed" : "api";
         return result;
       },

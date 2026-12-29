@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
-import { Problem } from "../messages/model.js";
+import { ItemForbidden, Problem } from "../messages/model.js";
 import { features } from "../delivery/features.js";
 import { opaque, type Vault } from "../access/vault.js";
 import type { Caller } from "../access/registry.js";
@@ -333,7 +333,7 @@ export async function published(
   r: z.output<typeof ref>,
   sender: { profile: string; class: string },
 ) {
-  if (!access(c).managed) throw new Problem(403, "forbidden");
+  if (!access(c).managed) throw new ItemForbidden();
   parse(version, r.contractVersion);
   const row = (
     await t.db.query<Row>(
@@ -352,7 +352,7 @@ export async function published(
     d.class !== sender.class ||
     (d.profiles && !d.profiles.includes(sender.profile))
   )
-    throw new Problem(403, "forbidden");
+    throw new ItemForbidden();
   const body = compose(d, r);
   return {
     body,
@@ -454,7 +454,7 @@ export async function files(
   refs: z.output<typeof attachments>,
   expires: Date,
 ) {
-  if (!access(c).assets) throw new Problem(403, "forbidden");
+  if (!access(c).assets) throw new ItemForbidden();
   const rows = (
     await t.db.query(
       // Do not move an oversized batch of encrypted assets into the API.

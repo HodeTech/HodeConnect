@@ -314,6 +314,7 @@ export class Work {
           .filter(
             (x) =>
               x.scopes.length === 1 &&
+              !x.notificationRelay &&
               (!this.app.deliveryTest ||
                 credentialId(this.app.deliveryTest.credential) !== x.id) &&
               !x.revoked &&

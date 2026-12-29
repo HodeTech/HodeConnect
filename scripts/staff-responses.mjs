@@ -349,7 +349,20 @@ const controls = object(
     keys: array(
       object(
         { id: digest, expiresAt: time, scopes: array(str), revoked: bool },
-        { profiles: array(str), apiVersion: { const: 2 } },
+        {
+          profiles: array(str),
+          apiVersion: { const: 2 },
+          batch: {
+            const: true,
+            description:
+              "Writer configured for independent submissions. Check active access through extensions.",
+          },
+          notificationRelay: {
+            const: true,
+            description:
+              "Dedicated notification worker. Excluded from product activity.",
+          },
+        },
       ),
     ),
   },

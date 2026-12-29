@@ -1,3 +1,5 @@
+import { batchItems, validBatch } from "./scripts/integration/results.js";
+import { maxBytes } from "./src/shared/batch.js";
 import { openGuide } from "./guide.js";
 import { setupForms } from "./forms.js";
 const el = (id) => document.getElementById(id);
@@ -27,11 +29,15 @@ let disconnectedReason = "",
   lastSubmittedKey,
   originalExample,
   sent,
+  pendingBatch,
+  batchResponse,
   timer;
 const history = [];
 const drafts = new Map();
 const requestHint = () => "JSON · Yalnızca örnek veri kullan";
-const bodyLimit = () => (active?.id === "library" ? 544 : 32);
+const bodyLimit = () => (active?.id === "library" ? 544 : maxBytes / 1024);
+const uncertainBatch =
+  "Sonuç belirsiz. Sayfayı kapatmadan önce gövdeyi ve anahtarları koruyun. Her anahtarı ayrı sorgulayın.";
 const submission = () => active.id === "submit";
 const hasBody = () => !!active?.requestBody;
 const events = () => active.id === "events";
@@ -46,6 +52,12 @@ function notice(message) {
 }
 function warn(message = "") {
   if (disconnectedReason) message = disconnectedReason;
+  if (
+    active?.id === "batch" &&
+    pendingBatch &&
+    !message.includes(uncertainBatch)
+  )
+    message = [message, uncertainBatch].filter(Boolean).join(" ");
   el("alert").hidden = !message;
   el("alert").textContent = message;
 }
@@ -88,9 +100,8 @@ function showResponse(id) {
         ),
       );
     }
-  } else {
-    showJSON(result, json(id === "meta" ? last.headers : last.data));
-  }
+  } else if (last.invalidBatch && id !== "meta") result.textContent = last.data;
+  else showJSON(result, json(id === "meta" ? last.headers : last.data));
   result.scrollTop = 0;
 }
 function tab(group, id) {
@@ -140,6 +151,11 @@ function example() {
   );
   if (active.id === "lookup" || active.id === "cancelSubmission")
     body.key = lastSubmittedKey || body.key;
+  if (active.id === "batch")
+    for (const item of body.items) {
+      item.key = crypto.randomUUID();
+      item.message.expiresAt = stamp(Date.now() + 600000);
+    }
   if (body.to) body.expiresAt = stamp(Date.now() + 600000);
   return json(body);
 }
@@ -174,6 +190,10 @@ function newRequest() {
   el("media").dispatchEvent(new Event("input"));
   initial = example();
   sent = false;
+  if (active.id === "batch") {
+    pendingBatch = undefined;
+    batchResponse = undefined;
+  }
   el("json").value = initial;
   syncSender();
   el("json").scrollTop = el("json").scrollLeft = 0;
@@ -261,6 +281,25 @@ function markCurrentOperation(id) {
     else item.removeAttribute("aria-current");
   }
 }
+function restoreDraft(id) {
+  el("example").replaceChildren();
+  for (const [name, label] of Object.entries(
+    active["x-hodeconnect-console"].examples,
+  ))
+    el("example").add(new Option(label, name));
+  const saved = drafts.get(id);
+  if (
+    saved &&
+    ((id !== "lookup" && id !== "cancelSubmission") ||
+      saved.value !== saved.initial)
+  ) {
+    ({ initial, sent, originalExample } = saved);
+    el("example").value = originalExample;
+    el("json").value = saved.value;
+    syncSender();
+    lines();
+  } else newRequest();
+}
 function select(id) {
   if (busy) return;
   if (hasBody())
@@ -288,37 +327,26 @@ function select(id) {
   el("intentFields").hidden = !submission();
   el("templateDetail").hidden = id !== "template";
   el("templateFilters").hidden = id !== "templates";
-  if (hasBody()) {
-    el("example").replaceChildren();
-    for (const [name, label] of Object.entries(
-      active["x-hodeconnect-console"].examples,
-    ))
-      el("example").add(new Option(label, name));
-    const saved = drafts.get(id);
-    if (
-      saved &&
-      ((id !== "lookup" && id !== "cancelSubmission") ||
-        saved.value !== saved.initial)
-    ) {
-      ({ initial, sent, originalExample } = saved);
-      el("example").value = originalExample;
-      el("json").value = saved.value;
-      syncSender();
-      lines();
-    } else newRequest();
-  }
+  if (hasBody()) restoreDraft(id);
+
   el("forId").hidden = !hasId();
-  el("forCaps").hidden = id !== "capabilities";
+  el("forCaps").hidden = !["capabilities", "extensions"].includes(id);
+  el("forCaps").querySelector("p").textContent =
+    id === "extensions"
+      ? "Bu anahtarın toplu gönderim ve olay bildirimi izinlerini sorgulayın."
+      : "Gönderici profillerini, şablonları, yetkileri ve kullanım sınırlarını görmek için isteği gönder.";
   el("forTemplates").hidden = id !== "templates";
   el("forEvents").hidden = !events();
-  const submissionHint = sent
-    ? "Aynı istek aynı mesajı döndürür"
-    : requestHint();
+  let submissionHint = sent ? "Aynı istek aynı mesajı döndürür" : requestHint();
+  if (id === "batch")
+    submissionHint = "Her öğenin anahtarı kendi gövdesindedir";
   el("requestNote").textContent = hasBody() ? submissionHint : "Gövdesiz istek";
   route();
   tab("inputTabs", "params");
   schema();
   resetResponse();
+  if (id === "batch" && batchResponse) return show(batchResponse);
+  if (id === "batch") recoveryActions();
   warn();
 }
 function action(label, work) {
@@ -401,6 +429,7 @@ function showError(status, data, headers) {
       ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
       : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.";
   }
+  if (active.id === "batch" && pendingBatch) help = uncertainBatch;
   if (status < 400) return warn();
   let message = help ?? "İstek tamamlanamadı.";
   if (data.code) message += " · " + data.code;
@@ -409,6 +438,87 @@ function showError(status, data, headers) {
   if (headers["retry-after"])
     message += " " + headers["retry-after"] + " saniye bekle.";
   warn(message);
+}
+function inspectBatch(raw, body, status) {
+  const items = batchItems(body);
+  const keys = items.map((x) => x.key);
+  try {
+    const data = JSON.parse(raw);
+    if (
+      status === 200 &&
+      data &&
+      Object.keys(data).length === 1 &&
+      validBatch(data.results, items)
+    )
+      return { data, keys, invalidBatch: false };
+    if (status >= 400 && typeof data?.code === "string")
+      return { data, keys, invalidBatch: false };
+  } catch {
+    /* Display the untrusted response as text only. */
+  }
+  return { data: raw, keys, invalidBatch: true };
+}
+function lookupItem(key) {
+  select("lookup");
+  el("json").value = json({ key });
+  lines();
+  el("run").focus();
+}
+function lookupAction(key, index) {
+  const short = key.length > 28 ? key.slice(0, 10) + "…" + key.slice(-8) : key;
+  const lookup = action(index + 1 + ". " + short + " · Sorgula", () =>
+    lookupItem(key),
+  );
+  lookup.title = key;
+  lookup.setAttribute("aria-label", index + 1 + ". öğeyi sorgula " + key);
+  lookup.classList.add("batch-key");
+}
+function recoveryActions() {
+  if (pendingBatch)
+    batchItems(pendingBatch).forEach((item, index) =>
+      lookupAction(item.key, index),
+    );
+}
+function showBatch(entry) {
+  const { status, data } = entry;
+  if (status !== 200) return recoveryActions();
+
+  const accepted = data.results.filter((r) => r.status === 202).length;
+  el("status").textContent =
+    accepted + " / " + data.results.length + " kabul edildi";
+  for (const result of data.results) {
+    const key = entry.keys[result.index];
+    const title = result.index + 1 + ". öğe · ";
+    if (result.receipt) {
+      const open = action(
+        title + result.receipt.recipients.length + " alıcı",
+        () => {
+          el("actions").replaceChildren();
+          messageActions(result.receipt);
+          action("Tüm öğelere dön", () => {
+            show(entry);
+            el("actions").querySelectorAll(".batch-key")[result.index].focus();
+          }).focus();
+        },
+      );
+      open.title = key;
+    } else {
+      el("actions").append(
+        node(
+          "span",
+          [
+            title + result.code,
+            result.field,
+            result.retryAfter && result.retryAfter + " sn bekleyin",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          "tag failed",
+        ),
+      );
+    }
+    lookupAction(key, result.index);
+  }
 }
 function show(entry) {
   last = entry;
@@ -433,10 +543,20 @@ function show(entry) {
   }
   tab("outputTabs", "body");
   el("status").textContent =
-    data.state ??
-    data.code ??
+    data?.state ??
+    data?.code ??
     (events() ? data.items?.length + " olay" : "Başarılı");
   el("actions").replaceChildren();
+  if (entry.invalidBatch) {
+    recoveryActions();
+    el("status").textContent = "Yanıt doğrulanamadı";
+    el("metrics").firstChild.className = "tag failed";
+    warn(
+      "HTTP yanıtı eksik veya sözleşmeyle uyuşmuyor. İstek kimliğini ve yanıtı inceleyin.",
+    );
+    return;
+  }
+  if (active.id === "batch") showBatch(entry);
   if (status === 200 && active.id === "templates") {
     showTemplates(data.templates);
     el("params").scrollTop = 0;
@@ -463,7 +583,8 @@ function displayHistory() {
       node(
         "span",
         entry.status,
-        "tag " + (entry.status < 300 ? "success" : "failed"),
+        "tag " +
+          (entry.status < 300 && !entry.invalidBatch ? "success" : "failed"),
       ),
       node("span", ops.get(entry.op).summary),
       node("time", time(entry.at)),
@@ -481,22 +602,21 @@ async function request(path, options = {}) {
     signal: AbortSignal.timeout(10000),
   });
 }
-function applyRules(followup) {
-  if (submission()) {
-    if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
-      tab("inputTabs", "headers");
-      el("intent").focus();
-      return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
-    }
-
-    if (new Blob([el("json").value]).size > bodyLimit() * 1024)
-      return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
-    if (
-      !sent &&
-      forms.canRefresh(el("intent").value, el("json").value, initial)
-    )
-      el("json").value = initial = example();
+function prepareSubmission() {
+  if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
+    tab("inputTabs", "headers");
+    el("intent").focus();
+    return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
   }
+
+  if (new Blob([el("json").value]).size > bodyLimit() * 1024)
+    return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
+  if (!sent && forms.canRefresh(el("intent").value, el("json").value, initial))
+    el("json").value = initial = example();
+  return true;
+}
+function applyRules(followup) {
+  if (submission() && !prepareSubmission()) return;
   let applied;
   try {
     let pin;
@@ -512,7 +632,8 @@ function applyRules(followup) {
       );
     }
   } catch (error) {
-    tab("inputTabs", "scripts");
+    tab("inputTabs", error.bodyError ? "params" : "scripts");
+    if (error.bodyError) el("json").focus();
     return warn(error.message);
   }
   return applied;
@@ -573,6 +694,16 @@ function requestOptions() {
       "Content-Type": el("media").value,
       ...(submission() && { "Idempotency-Key": el("intent").value }),
     };
+    if (
+      active.id === "batch" &&
+      pendingBatch &&
+      options.body !== pendingBatch
+    ) {
+      el("json").value = pendingBatch;
+      return warn(
+        "Belirsiz isteğin özgün gövdesi geri yüklendi. Betiği ve öğeleri kontrol edin. Farklı gönderim için yeni istek oluşturun.",
+      );
+    }
     if (submission()) {
       lastSubmittedKey = el("intent").value;
       sent = true;
@@ -604,15 +735,80 @@ function prepareSend(followup) {
   if (!options) {
     if (hasBody()) {
       applied.undo();
-      el("json").value = prior;
+      el("json").value = (active.id === "batch" && pendingBatch) || prior;
       initial = original;
       lines();
       route();
     }
     return;
   }
+  if (active.id === "batch") {
+    sent = true;
+    batchResponse = undefined;
+    el("requestNote").textContent = "Her öğenin anahtarı kendi gövdesindedir";
+  }
   applied.commit();
   return { applied, options };
+}
+function recordResponse(response, raw, ms, options, applied, previous) {
+  const isBatch = active.id === "batch";
+  const { data, keys, invalidBatch } = isBatch
+    ? inspectBatch(raw, options.body, response.status)
+    : { data: JSON.parse(raw) };
+  if (isBatch && !invalidBatch) {
+    if (response.status === 200) pendingBatch = undefined;
+    else if ([400, 413, 415, 429].includes(response.status))
+      pendingBatch = previous;
+  }
+  const headers = Object.fromEntries(
+    [...response.headers].filter(([name]) =>
+      ["location", "retry-after", "x-request-id", "content-type"].includes(
+        name,
+      ),
+    ),
+  );
+
+  const entry = {
+    invalidBatch,
+    keys,
+    checks: invalidBatch
+      ? []
+      : forms.check(applied.program, {
+          status: response.status,
+          body: data,
+          headers,
+        }),
+    status: response.status,
+    ms,
+    data,
+    headers,
+    size: new Blob([raw]).size,
+  };
+  if (isBatch) batchResponse = entry;
+  show(entry);
+  history.unshift({
+    op: active.id,
+    invalidBatch,
+    status: response.status,
+    at: Date.now(),
+  });
+  history.length = Math.min(history.length, 6);
+  displayHistory();
+}
+function showNetworkFailure(isBatch) {
+  signalConnection(false);
+  el("emptyTitle").textContent = "Yanıt alınamadı";
+  el("emptyHint").textContent = "Yerel konsol bağlantısını kontrol et.";
+  el("status").textContent = "Bağlantı hatası";
+  if (isBatch) {
+    recoveryActions();
+    warn(uncertainBatch);
+  } else
+    warn(
+      submission()
+        ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için konsol bağlantısını kontrol et."
+        : "İstek sonucu bilinmiyor. Konsol bağlantısını kontrol edip sayfayı yenile.",
+    );
 }
 async function sendRequest(followup) {
   if (!connected || busy || !active) return;
@@ -620,6 +816,9 @@ async function sendRequest(followup) {
   const prepared = prepareSend(followup);
   if (!prepared) return;
   const { applied, options } = prepared;
+  const isBatch = active.id === "batch";
+  const previous = pendingBatch;
+  if (isBatch) pendingBatch = options.body;
   busy = true;
   resetResponse();
   const controls = document.querySelectorAll(
@@ -633,30 +832,7 @@ async function sendRequest(followup) {
     const response = await request(route(), options);
     const raw = await response.text();
     const ms = Math.round(performance.now() - start);
-    const data = JSON.parse(raw);
-    const headers = Object.fromEntries(
-      [...response.headers].filter(([name]) =>
-        ["location", "retry-after", "x-request-id", "content-type"].includes(
-          name,
-        ),
-      ),
-    );
-
-    show({
-      checks: forms.check(applied.program, {
-        status: response.status,
-        body: data,
-        headers,
-      }),
-      status: response.status,
-      ms,
-      data,
-      headers,
-      size: new Blob([raw]).size,
-    });
-    history.unshift({ op: active.id, status: response.status, at: Date.now() });
-    history.length = Math.min(history.length, 6);
-    displayHistory();
+    recordResponse(response, raw, ms, options, applied, previous);
     if (response.status === 401) disconnect();
     else if (connected) signalConnection(response.status !== 502);
     if (response.ok && matchMedia("(max-width:760px)").matches)
@@ -664,15 +840,7 @@ async function sendRequest(followup) {
         .closest(".panel")
         .scrollIntoView({ block: "start" });
   } catch {
-    signalConnection(false);
-    el("emptyTitle").textContent = "Yanıt alınamadı";
-    el("emptyHint").textContent = "Yerel konsol bağlantısını kontrol et.";
-    el("status").textContent = "Bağlantı hatası";
-    warn(
-      submission()
-        ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için konsol bağlantısını kontrol et."
-        : "İstek sonucu bilinmiyor. Konsol bağlantısını kontrol edip sayfayı yenile.",
-    );
+    showNetworkFailure(isBatch);
   } finally {
     busy = false;
     enabled.forEach((c) => (c.disabled = false));
@@ -691,6 +859,7 @@ async function copy(text) {
 }
 function connect() {
   forms = setupForms(el, json, () => {
+    if (active?.id === "batch") batchResponse = undefined;
     resetResponse();
     warn();
   });
@@ -729,6 +898,7 @@ function connect() {
   };
   el("intent").oninput = resetResponse;
   el("json").oninput = () => {
+    if (active.id === "batch") batchResponse = undefined;
     lines();
     if (last) resetResponse();
   };
@@ -891,13 +1061,18 @@ function signalConnection(ok) {
 }
 function disconnect(message) {
   message ??=
-    "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.";
+    "Oturum sona erdi. Kullandığınız demoyu (pnpm demo:ui veya pnpm demo:portal) yeniden başlatıp sayfayı yenileyin.";
   disconnectedReason = message;
   connected = false;
   el("run").disabled = true;
   signalConnection(false);
   warn(message);
 }
+window.addEventListener("beforeunload", (e) => {
+  if (pendingBatch) {
+    e.preventDefault();
+  }
+});
 try {
   await start();
 } catch {

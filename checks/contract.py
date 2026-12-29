@@ -1,6 +1,7 @@
 """Offline checks for the pilot contract, fixtures and documentation links."""
 import json
 import re
+import subprocess
 import unicodedata
 from copy import deepcopy
 from datetime import datetime
@@ -35,6 +36,14 @@ def v2_response(response):
     return response
 
 
+operation_ids = set()
+for routes in [v2["paths"], v2["webhooks"]]:
+    for methods in routes.values():
+        for op in methods.values():
+            if op["operationId"] in operation_ids:
+                raise ValueError("Duplicate operationId " + op["operationId"])
+            operation_ids.add(op["operationId"])
+
 for path, methods in v2["paths"].items():
     for op in methods.values():
         for code, response in op["responses"].items():
@@ -64,6 +73,9 @@ SCHEMA_REF = "#/components/schemas/"
 def check_v2_example(schema, value):
     v2_validator({"components": v2["components"], "$ref": SCHEMA_REF + schema},
                  format_checker=FormatChecker()).validate(value)
+    if schema == "Batch":
+        for item in value["items"]:
+            check_v2_example("Submission", item["message"])
 
 for value in v2["components"]["schemas"]["Submission"]["examples"]:
     check_v2_example("Submission", value)
@@ -76,6 +88,24 @@ for path, endpoint in v2["paths"].items():
         media = body["content"][JSON_MEDIA]
         for example in media.get("examples", {}).values():
             check_v2_example(media["schema"]["$ref"].split("/")[-1], example["value"])
+
+    for operation in endpoint.values():
+        for response in operation["responses"].values():
+            media = v2_response(response).get("content", {}).get(JSON_MEDIA, {})
+            if "example" in media:
+                check_v2_example(media["schema"]["$ref"].split("/")[-1], media["example"])
+
+webhook = v2["webhooks"]["deliveryEvent"]["post"]
+media = webhook["requestBody"]["content"][JSON_MEDIA]
+check_v2_example("Notification", media["example"])
+vector = json.loads((root / "contracts/notification-vector.json").read_text())
+settings = webhook["x-hodeconnect-signature"]
+if settings["vector"] != vector or json.loads(vector["rawBody"]) != media["example"]:
+    raise ValueError("Notification vector or webhook example differs")
+subprocess.run(["node", "checks/notification-vector.mjs"], cwd=root, check=True)
+signature = vector["signature"]
+if not re.fullmatch(webhook["parameters"][0]["schema"]["pattern"], signature):
+    raise ValueError("Invalid notification signature example")
 
 for guide in ("docs/roadmap/uptimefinch.md","docs/roadmap/relavium.md",
               "docs/roadmap/phases/04d-application-access/qualification.md","docs/pilot.md"):
@@ -149,7 +179,11 @@ for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.
             continue
         if block.info == "json":
             value = json.loads(block.content)
-            if path.stem == "observability":
+            if path.stem == "notifications":
+                check_v2_example("Notification", value)
+            elif path.stem == "batch":
+                check_v2_example("Batch", value)
+            elif path.stem == "observability":
                 samples["log"] = value
             else:
                 check_v2_example("TemplateCommand" if "action" in value else "Submission", value)
@@ -204,6 +238,8 @@ def staff_pattern(validator, pattern, value, schema):
 
 
 staff = json.loads((root / "contracts/staff.openapi.json").read_text())
+if v2["info"]["version"] != "2.1.0" or staff["info"]["version"] != "1.5.0":
+    raise ValueError("Unexpected M6 product or staff contract revision")
 validate(staff)
 command = staff["paths"]["/staff/v1/command"]["post"]
 if not any(x["name"] == "Origin" and x["required"] for x in command["parameters"]):

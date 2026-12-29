@@ -81,6 +81,8 @@ test("M1-01 | the browser console is limited to a local sample and public contra
     "/",
     "/app.js",
     "/forms.js",
+    "/scripts/integration/results.js",
+    "/src/shared/batch.js",
     "/guide.js",
     "/steps.js",
     "/style.css",
@@ -220,6 +222,16 @@ test("M1-01/02/03 | exercise v2 demo calls through a real API and PostgreSQL", a
       content: { subject: "Test", text: "Hello" },
     };
   assert.equal((await submit("messages/validate", body)).status, 200);
+  assert.equal(
+    (
+      await submit(
+        "submissions/batch",
+        { items: [{ key, message: body }] },
+        key,
+      )
+    ).status,
+    400,
+  );
   const message = await submit("messages", body, key);
   assert.equal(message.status, 202);
   const receipt = await message.json();

@@ -55,6 +55,7 @@ try {
         ? route.continue()
         : route.abort(),
     );
+    await page.clock.install();
     await page.goto(origin);
     await page.waitForSelector("#run:enabled");
     assert.deepEqual(
@@ -76,6 +77,180 @@ try {
     assert(descriptions.some((text) => text.includes("Retry-After")));
     await page.keyboard.press("Escape");
     await page.waitForSelector("#guide", { state: "hidden" });
+    await page.click('[data-op="extensions"]');
+    await page.click("#run");
+    await page.waitForSelector("#metrics .success");
+    assert.deepEqual(JSON.parse(await page.textContent("#result")).batch, {
+      maxItems: 8,
+      maxBytes: 32768,
+    });
+    await page.click('[data-op="batch"]');
+    const batch = JSON.parse(await page.inputValue("#json"));
+    assert.ok(batch.items.every((x) => x.message.expiresAt));
+    await page.fill("#json", '{"items":[]}');
+    await page.click("#run");
+    assert.ok(await page.isVisible("#json"));
+    assert.match(await page.textContent("#alert"), /öğe ekleyin/);
+    batch.items[1].message.to = [];
+    await page.fill("#json", JSON.stringify(batch));
+    await page.click("#scriptsTab");
+    await page.fill("#before", '{"body.items.0.key":"{{uuid}}"}');
+    await page.click("#run");
+    assert.match(
+      await page.textContent("#alert"),
+      /anahtarlarını değiştiremez/,
+    );
+    await page.fill(
+      "#before",
+      '{"body.items.0.message.content.text":"{{uuid}}"}',
+    );
+    await page.click("#run");
+    await page.waitForSelector("#actions .failed");
+    assert.equal(await page.textContent("#status"), "1 / 2 kabul edildi");
+    assert.deepEqual(
+      JSON.parse(await page.textContent("#result")).results.map(
+        (x) => x.status,
+      ),
+      [202, 422],
+    );
+    const pinned = await page.inputValue("#json");
+    const firstResult = await page.textContent("#result");
+    await Promise.all([
+      page.waitForResponse((r) => r.url() === origin + "/v2/submissions/batch"),
+      page.click("#run"),
+    ]);
+    await page.waitForSelector("#actions .failed");
+    assert.equal(await page.inputValue("#json"), pinned);
+    assert.deepEqual(
+      JSON.parse(await page.textContent("#result")),
+      JSON.parse(firstResult),
+    );
+    assert.match(await page.textContent("#actions"), /\/to/);
+    await page.locator("#actions button").first().click();
+    assert.equal(
+      await page.evaluate(() => document.activeElement.textContent),
+      "Tüm öğelere dön",
+    );
+    await page.keyboard.press("Enter");
+    await page.locator("#actions .batch-key").nth(1).click();
+    assert.equal(
+      JSON.parse(await page.inputValue("#json")).key,
+      batch.items[1].key,
+    );
+    await page.click('[data-op="batch"]');
+    await page.waitForSelector("#actions .failed");
+    for (const bad of [
+      { index: 1, code: "unknown", status: 422 },
+      { index: 1, status: 429, code: "quota_exceeded" },
+      { index: 1, status: 422, code: "invalid_message", receipt: null },
+    ]) {
+      await page.route(
+        origin + "/v2/submissions/batch",
+        (route) =>
+          route.fulfill({
+            json: { results: [JSON.parse(firstResult).results[0], bad] },
+          }),
+        { times: 1 },
+      );
+      await page.click("#run");
+      await page.waitForSelector("#metrics .failed");
+      assert.equal(await page.textContent("#connection"), "Bağlı");
+      assert.equal(await page.textContent("#status"), "Yanıt doğrulanamadı");
+    }
+    await page.route(
+      origin + "/v2/submissions/batch",
+      (route) =>
+        route.fulfill({
+          json: { results: JSON.parse(firstResult).results.slice(0, 1) },
+        }),
+      { times: 1 },
+    );
+    await Promise.all([
+      page.waitForResponse(origin + "/v2/submissions/batch"),
+      page.click("#run"),
+    ]);
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#run:enabled") &&
+        JSON.parse(document.getElementById("result").textContent).results
+          .length === 1,
+    );
+    assert.match(await page.textContent("#alert"), /Sonuç belirsiz/);
+    assert.equal(await page.inputValue("#json"), pinned);
+    assert.equal(await page.locator("#actions .batch-key").count(), 2);
+    assert.equal(
+      await page.locator("#actions .batch-key").last().getAttribute("title"),
+      batch.items[1].key,
+    );
+    assert.equal(
+      await page
+        .locator("#history .history-item")
+        .first()
+        .locator(".failed")
+        .count(),
+      1,
+    );
+    assert.ok(
+      await page.evaluate(
+        () =>
+          !window.dispatchEvent(
+            new Event("beforeunload", { cancelable: true }),
+          ),
+      ),
+    );
+    await page.click('[data-op="extensions"]');
+    await page.click('[data-op="batch"]');
+    assert.match(await page.textContent("#alert"), /Sonuç belirsiz/);
+    await page.fill(
+      "#json",
+      JSON.stringify({ ...batch, items: [batch.items[0]] }),
+    );
+    await page.click("#run");
+    assert.equal(await page.inputValue("#json"), pinned);
+    await page.click("#run");
+    await page.waitForSelector("#metrics .success");
+    assert.doesNotMatch(await page.textContent("#alert"), /Sonuç belirsiz/);
+    await checkLostBatch(
+      page,
+      pinned,
+      batch.items.map((item) => item.key),
+    );
+    const full = Array.from({ length: 8 }, (_, i) => ({
+      ...batch.items[0],
+      key: "k".repeat(95) + i,
+    }));
+    await page.fill("#json", JSON.stringify({ items: full }));
+    await page.click('[data-op="extensions"]');
+    await page.click('[data-op="batch"]');
+    assert.equal(await page.locator("#actions button").count(), 0);
+    assert.equal(await page.isVisible("#result"), false);
+    await page.route(
+      origin + "/v2/submissions/batch",
+      (route) =>
+        route.fulfill({
+          json: {
+            results: full.map((_, index) => ({
+              index,
+              status: 429,
+              code: "quota_exceeded",
+              retryAfter: 11,
+            })),
+          },
+        }),
+      { times: 1 },
+    );
+    await page.click("#run");
+    await page.waitForSelector("#actions .failed");
+    assert.match(await page.textContent("#actions"), /11 sn/);
+    assert.equal(await page.locator("#actions .batch-key").count(), 8);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "Batch overflow at " + width,
+    );
+    await page.locator("#actions .batch-key").last().click();
+    assert.equal(JSON.parse(await page.inputValue("#json")).key, full[7].key);
     await page.click('[data-op="validate"]');
     await page.click("#run");
     await page.waitForSelector("#metrics .success");
@@ -183,6 +358,17 @@ try {
       result.recipients.find((r) => r.role === "bcc").messageId,
     );
     assert.equal(delivery.cancellationRequested, false);
+    await page.click('[data-op="batch"]');
+    await page.clock.fastForward(86400000);
+    await page.waitForFunction(
+      () => document.querySelector("#connection").textContent === "Çevrimdışı",
+    );
+    assert.match(
+      await page.textContent("#alert"),
+      /Oturum sona erdi.*pnpm demo:ui.*pnpm demo:portal.*yeniden başlat/,
+    );
+    assert.doesNotMatch(await page.textContent("#alert"), /Sonuç belirsiz/);
+    assert.ok(await page.isDisabled("#run"));
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
@@ -196,4 +382,32 @@ try {
   session.kill("SIGTERM");
   await browser?.close();
   await exit;
+}
+
+async function checkLostBatch(page, pinned, keys) {
+  const url = origin + "/v2/submissions/batch";
+  const requests = [];
+  const count = (req) => {
+    if (req.url() === url) requests.push(req.method());
+  };
+  page.on("request", count);
+  await page.route(url, (route) => route.abort(), { times: 1 });
+  await page.click("#run");
+  await page.waitForFunction(
+    () => document.getElementById("status").textContent === "Bağlantı hatası",
+  );
+  await page.locator("#actions .batch-key").first().click();
+  await page.click('[data-op="batch"]');
+  assert.equal(await page.inputValue("#json"), pinned);
+  assert.match(await page.textContent("#alert"), /Sonuç belirsiz/);
+  assert.deepEqual(
+    await page
+      .locator("#actions .batch-key")
+      .evaluateAll((buttons) => buttons.map((b) => b.title)),
+    keys,
+  );
+  page.off("request", count);
+  assert.deepEqual(requests, ["POST"]);
+  await page.click("#run");
+  await page.waitForSelector("#metrics .success");
 }

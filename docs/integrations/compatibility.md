@@ -1,6 +1,18 @@
 # REST v2 istemci uyumluluğu
 
+[Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.
+
 Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.openapi.json) değiştiğinde ve kapsamlar birleştirilmeden önce çalıştırın. Ürün sunucusu tek sürüm kullanır. [Ağ ve izin kontrolleri](network.md) ayrı yapılır.
+
+OpenAPI 2.1.0 aynı REST v2 altında iki yeni işlem ve isteğe bağlı bir [ürün alıcısı](notifications.md) tanımlar. Mevcut makbuz, olay sayfası ve ana keşif yanıtı değişmemiştir. Yeni istemci üretiyorsanız `webhooks` tanımını ürün sunucusunda ele alın. Yeni kaynak ve sözleşme özetlerini birlikte doğrulayın.
+
+### Genişletmeler için geçiş deneyi
+
+| Seçim | Ürün deposundaki kontrol | Kabul koşulu |
+| --- | --- | --- |
+| Mevcut tekil akış | Aynı gönderim, iptal, durum ve olay örneklerini yeni sözleşmeyle çalıştırın | Yeni uç noktaları çağırmadan da önceki makbuz ve olay biçimleriyle çalışır |
+| [Bağımsız öğeler](batch.md) | Kapatılmış izin, geçerli ve geçersiz iki öğe, eksik yanıt ve tekrar deneyin | Yetki yoksa çağrı yapılmaz. Bilinmeyen sonuç özgün anahtarla sorgulanır. Kabul edilen öğe ikinci kez gönderilmez |
+| [İmzalı bildirimler](notifications.md) | Hedefte [HEAD sertifika doğrulaması](notifications.md) için doğru, eksik ve yanlış parmak izini sınayın. İmza değişimi, eksik onay, yavaş hedef, aynı olay ve yeni nesille tekrar deneyin | Ürün kendi konumuyla okumayı sürdürebilir. Eski nesil reddedilir. Tamamlanmış işlem tekrarlanmaz |
 
 ## 1. İki tarafın sürümünü sabitleyin
 
@@ -23,6 +35,8 @@ HodeConnect deposunda [yerel kurulumdan](../engineering/delivery.md) sonra `pnpm
 
 Yerel ürün testi HodeConnect veritabanını kendisi başlatıyorsa sabit geçiş sayısını, tablo kopyalarını ve elle verilmiş kullanıcı haklarını yeni sürümle karşılaştırın. [Yalıtılmış kurulum](../../scripts/local.mjs) güncel örnektir. Bu sürümde hizmet şeması 015’tir. Laboratuvarda eksik [013](../../db/013.sql), [014](../../db/014.sql) ve [015](../../db/015.sql) geçişleri sırasıyla birer kez uygulanmalı ve [rol yetkileri](../../db/roles.sql) yenilenmelidir. Kısıtlı API ve işçi rollerinin `hm_route_health` görünümünü ve rota seçiminde gereken `hm_route` sütunlarını okuyabildiğini doğrulayın. Kısıtlı API hesabının `hm_delivery` görünümünü okuyabildiğini, `hm_message.cancel_requested` alanını okuyup güncelleyebildiğini ve `hm_stream` tablosundaki `last_api_at`, `last_feed_at` alanlarını güncelleyebildiğini doğrulayın. Laboratuvarda da şema geçişini uygulayan hesap ve kısıtlı çalışma hesabı ayrı olmalı. Ürün çalışma zamanı hiçbir HodeConnect veritabanı rolü kullanmaz.
 
+Sanal saatle saklama deneyi yapan tek süreçli geliştirme laboratuvarında [temizlik yolu](../../src/storage/retention.ts) `hm_webhook` tablosundan doğrudan siler. Ayrı bir test düzeneği kuruyorsanız yalnız o tek kullanımlık birleşik rolün okuma ve silme yetkilerini [yerel başlatıcıyla](../../scripts/local.mjs) karşılaştırın. Süre aşımını, olay imlecinin geçersizleşmesini ve makbuzun saklama sonunda silinmesini sınayın. Üretim işçisi [sınırlı temizleme işlevini](../../db/015.sql) kullanır. Ürün, API ve olay girişi rollerine bu tablo için silme yetkisi vermeyin.
+
 ## 2. Keşif ve yanıt ayrıştırma
 
 | Denetim | Beklenti |
@@ -42,3 +56,5 @@ Yerel ürün testi HodeConnect veritabanını kendisi başlatıyorsa sabit geçi
 5. Her dilde metin ve HTML, gönderici seçimi, şablon geri çekme, kota kapalı, uyarı ve engel durumlarını deneyin. [Ölçümleri](observability.md) uygulama ve alıcı sayılarıyla karşılaştırın. Kimlik ve sertifikayı ayrı ayrı yenileyin, eski erişimin kapandığını doğrulayın.
 
 Ürün CI'ında bu denemeleri ağdan yalıtılmış çalıştırın. Yeni sürüme geçerken uyum testi, [teslim formu](template.md), sürüm sabiti ve geri dönüş kararını aynı incelemede güncelleyin. Gerçek tünel, 24 saatlik hedef yükü, geri yükleme, dış alarm ve kontrollü gerçek gönderimin her biri ayrı kanıt gerektirir.
+
+[TypeScript örneğini](../../scripts/integration/email.ts) kullananlar [yanıt doğrulayıcısını](../../scripts/integration/results.ts) ve [ortak sınırları](../../src/shared/batch.ts) aynı revizyondan almalıdır. Tekil çağrılar ve çekme dahil kendi CI’ınızda doğrulayın. Bildirim kurulacaksa [açık anahtarlı örneği](../../contracts/notification-vector.json) ve bozulmuş bir kopyasını da sınayın. Paket numarası değişmese bile sözleşme dosyası değiştiğinde özeti yenileyin.

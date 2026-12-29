@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect private staff",
-    "version": "1.4.0"
+    "version": "1.5.0"
   },
   "components": {
     "schemas": {
@@ -5106,6 +5106,14 @@
                 },
                 "apiVersion": {
                   "const": 2
+                },
+                "batch": {
+                  "const": true,
+                  "description": "Writer configured for independent submissions. Check active access through extensions."
+                },
+                "notificationRelay": {
+                  "const": true,
+                  "description": "Dedicated notification worker. Excluded from product activity."
                 }
               }
             }

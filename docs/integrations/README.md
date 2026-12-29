@@ -1,5 +1,9 @@
 # HodeConnect entegrasyon standardı
 
+[İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
+
+[Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.
+
 Uygulamalar e-posta işlemleri için yalnız **REST v2** kullanır. Başlangıç noktası [uygulama standardı](product.md), makinece okunabilir kaynak [OpenAPI 3.1](../../contracts/v2.openapi.json) dosyasıdır. Tüm örnekler sentetiktir.
 
 **Sağlayıcı geçişi.** [Yönetici](../runbooks/staff.md#profil-rotasını-karşılaştırma) uygulama, profil veya profil içindeki gönderici adresi için rotayı değiştirebilir. İstemci aynı uç noktayı, kimliği, göndericiyi, gövdeyi ve aynı iş için aynı tekilleştirme anahtarını kullanır. Sağlayıcı alanı eklemeyin. Değişiklikten önce kabul edilen iletiler özgün bağlantıda izlenir. Durdurma veya belirsizlikte [hata ve tekrar kurallarını](v2.md) uygulayın. Yeni anahtar üretmeyin ve aynı işi doğrudan başka sağlayıcıya göndermeyin.

@@ -464,6 +464,7 @@ try {
             ],
           };
           selected.credentials[0].apiVersion = 2;
+          selected.credentials[0].batch = true;
           delete selected.catalog;
           delete selected.limitPerMinute;
           delete selected.recipientLimitPerHour;

@@ -1,3 +1,4 @@
+import { itemCodes } from "../shared/batch.js";
 import { binding, followsRenewals } from "../access/binding.js";
 import { syntheticCapacity } from "../access/capacity.js";
 import { SpanKind, type Span } from "@opentelemetry/api";
@@ -21,6 +22,9 @@ export type Transition = {
   parent: string | null;
   due?: number;
 };
+function itemReason(code?: string) {
+  return code === "throttled" ? "throttled" : "quota";
+}
 export function service(app: App) {
   return digest(scope(app)).slice(0, 16);
 }
@@ -43,6 +47,7 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 // Never pass an incoming URL, exception object, body or header to a recorder.
 function readOperation(url: string) {
   if (url === "/v2/templates") return "templates";
+  if (url === "/v2/extensions") return "extensions";
   if (url === "/v2/capabilities") return "capabilities";
   if (url.startsWith("/v2/assets/")) return "asset";
   if (url === "/v2/events") return "events";
@@ -50,6 +55,7 @@ function readOperation(url: string) {
   return "other";
 }
 function postOperation(endpoint: string) {
+  if (endpoint === "/v2/submissions/batch") return "batch";
   if (endpoint === "/v2/submissions/lookup") return "status";
   if (endpoint === "/v2/submissions/cancel") return "cancel";
   if (endpoint === "/v2/messages/validate") return "validate";
@@ -145,6 +151,11 @@ export class Observability {
     "instrumentation_errors_total",
     "Local instrumentation exceptions",
     [],
+  );
+  private readonly batchItems = this.counter(
+    "batch_items_total",
+    "Batch item responses including replays",
+    ["status", "reason"],
   );
   private readonly http = this.counter(
     "http_requests_total",
@@ -377,6 +388,15 @@ export class Observability {
         prefix: "hodeconnect_",
       });
     this.registerHttp(unidentified);
+    if (role === "api" || role === "all") {
+      for (const status of [
+        "202",
+        ...Object.keys(itemCodes).filter((x) => x !== "429"),
+      ])
+        this.batchItems.inc({ status, reason: "normal" }, 0);
+      for (const reason of ["quota", "throttled"])
+        this.batchItems.inc({ status: "429", reason }, 0);
+    }
     this.db.set(0);
     this.available.set(0);
   }
@@ -384,10 +404,12 @@ export class Observability {
     // Include the first server error in a low-volume observation window.
     for (const operation of [
       "submit",
+      "batch",
       "asset",
       "validate",
       "status",
       "capabilities",
+      "extensions",
       "templates",
       "library",
       "cancel",
@@ -458,6 +480,13 @@ export class Observability {
     );
     return {
       span,
+      item: (status: number, code?: string) =>
+        this.record(() =>
+          this.batchItems.inc({
+            status: String(status),
+            reason: status === 429 ? itemReason(code) : "normal",
+          }),
+        ),
       finish: (
         status: number,
         app?: App,

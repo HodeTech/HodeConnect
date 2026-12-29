@@ -15,7 +15,7 @@ export function certificates(dir: string) {
   const key = ["-newkey", "rsa:2048", "-nodes", "-sha256"];
   writeFileSync(
     join(dir, "test.cnf"),
-    "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:true\nkeyUsage=critical,keyCertSign,cRLSign\n[server]\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nbasicConstraints=critical,CA:false\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n[client]\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nbasicConstraints=critical,CA:false\nextendedKeyUsage=clientAuth\n",
+    "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:true\nkeyUsage=critical,keyCertSign,cRLSign\n[server]\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nbasicConstraints=critical,CA:false\nsubjectAltName=IP:127.0.0.1,DNS:fixture.internal\nextendedKeyUsage=serverAuth\n[client]\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nbasicConstraints=critical,CA:false\nextendedKeyUsage=clientAuth\n",
     { mode: 0o600, flag: "wx" },
   );
   ssl(

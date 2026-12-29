@@ -105,3 +105,24 @@ Gövdeyi hazırlama süresi son teslim ve rota yetki süresinden düşülür. S�
 **Yerel doğrulama.** 28 Aralık 2026 · Codex · M5-01…03 · T06–08, T10, T15, T18–19, T28, T84, T92 ve T102–104. macOS arm64, Node 22.23.1, pnpm 12.18.0, Python 3.12, geçici PostgreSQL 16 ve yerel HTTPS. `pnpm verify` ile 326 hizmet ve 10 araç testi geçti. `pnpm test:portal`, `pnpm test:staff:retired`, `pnpm bench:browser --smoke`, `pnpm drill:restore` ve `pnpm drill:pitr` sentetik ortamda çalıştırıldı. PR tabanı `ca590d1`. Ürün REST v2 sözleşmesi değişmedi.
 
 **Geri dönüş ve kalan kanıt.** Paneli ve yazıcıları durdurun. Uyumlu paket ve yetkileri birlikte geri alın. Farklı 015 özeti olan deneme kurulumunda kalıcı veri varsa ileri geçiş tasarlanmadan açmayın. İmzalı karar, makbuz ve açık tutarları saklayın. Gerçek Agent, DNS, dış ağ geçidi, anahtar yenileme, olay kapsamı, maliyet, yük ve M4 saha onayları yerel testlerle kapatılamaz.
+
+## Birleşmiş sürüm
+
+28 Aralık 2026 · Codex · M5-01…03, M4f-04, M4f-15, M4f-16 · T89, T100–104 · [Birleşme ve CI kaydı](../../acceptance.md#pr-8-merge)
+
+[PR #8](https://github.com/HodeTech/HodeConnect/pull/8) ile [`c628fbf8f6398e2333836811a6086f427d29affa`](https://github.com/HodeTech/HodeConnect/commit/c628fbf8f6398e2333836811a6086f427d29affa) oluşturuldu. Son PR commit’i `9deb48a` ile birleşmenin Git ağaçları aynı. `ca590d1` ile karşılaştırıldığında ürünlerin [REST v2 sözleşmesi](https://github.com/HodeTech/HodeConnect/blob/c628fbf8f6398e2333836811a6086f427d29affa/contracts/v2.openapi.json) bayt düzeyinde değişmedi. [Personel API’si](https://github.com/HodeTech/HodeConnect/blob/c628fbf8f6398e2333836811a6086f427d29affa/contracts/staff.openapi.json) 1.4.0 sürümünde 43 komut sunar. Personel veritabanı 004, hizmet veritabanı 015’tir.
+
+**Tekrarlanabilirlik.** Temiz birleşme commit’inde macOS arm64, Git 2.54.0 (Apple Git-157), Node 22.23.1 ve pnpm 12.18.0 kullanıldı. [Kaynak doğrulaması](../../../integrations/compatibility.md) ve `DOCKER_DEFAULT_PLATFORM=linux/amd64 pnpm release:image` geçti. İmaj [ağsız çalıştırıldı](../../../../scripts/image-smoke.mjs). Aşağıdaki SHA-256 değerleri bu provada ölçüldü. Kurulacak paketi yayın sahibi ayrıca doğrular ve imzalar.
+
+| Girdi veya çıktı | SHA-256 |
+| --- | --- |
+| Ürün REST v2 · 2.0.0 | `910e986c465db221a78cb42680043b0cac8d5ab6aaabe4d472336a6b06013488` |
+| Tam kaynak · `git archive --format=tar` | `c977824851e5bf07f5f3644aef53b9de216797cdf8b0a594151761840762e3f6` |
+| Personel API’si · 1.4.0 | `e45f0668e2470bfd1194a9a10c3b181ea2c8887b3934b8677a62bc10b6c66e78` |
+| Yerel yayın paketi | `93116389c8fc830c002333d95f9fc09497c80e702351ddb28b1e3c99e880f75d` |
+| SQL paketi | `ca5f0b7aa45e49614b5284ccd7766e3520218c6c74eba4ca22d8b5efcc7d472a` |
+| Yerel Linux amd64 imajı | `6991c23b8f60baec2d68c557e062f20030b3611f4b1ead17439ef3d2d65e608b` |
+
+**Devir.** [İki ürünün geçici kopyalarında](../04f-fleet/step6.md#pr-8-uyumluluğu) eşleşme doğrulandı. Ürün depolarında kalıcı sabitleme ve bağımsız CI açık. [Geçiş sırasına](../../../engineering/delivery.md#m5--service-015-and-staff-004) göre mevcut defteri ve ayrı makineden geri yüklemeyi doğrulayın. Yalnız eksik adımları uygulayın ve tüm yetkileri eşleşen imzalı paketle yenileyin. Farklı 015 özeti varsa durun. Önceden uygulanmış özeti değiştirmeyin.
+
+**Geri dönüş.** [Gönderime kapalı kurulumda](../../../runbooks/product-release.md) yazıcıları ve gönderimi kapalı tutarak uyumlu paketle ileri onarım yapın. Canlı rotada sorun çıkarsa yalnız yeni niyetleri onaylı bir sürümle geri yönlendirin. Eski girişleri açık tutup denemeleri, geç kanıtı ve bakiyeleri uzlaştırın. [Saha kontrol listesi](README.md#saha-kabulü) tamamlanmadan gerçek Zoho trafiği açılmaz.

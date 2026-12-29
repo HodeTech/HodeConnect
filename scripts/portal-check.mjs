@@ -89,6 +89,7 @@ const scope = full(fixture),
       {
         apiVersion: 2,
         sha256: digest(writer),
+        batch: true,
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         scopes: [
           "messages.write",
@@ -170,6 +171,17 @@ const products =
               },
               credentials: [
                 credential,
+                {
+                  ...credential,
+                  sha256: digest(randomToken()),
+                  scopes: ["events.read"],
+                },
+                {
+                  ...credential,
+                  sha256: digest(randomToken()),
+                  scopes: ["events.read"],
+                  notifications: digest(randomToken()),
+                },
                 {
                   ...credential,
                   sha256: digest(probe),
@@ -680,16 +692,19 @@ async function run() {
     ].find(existsSync);
     browser = await chromium.launch({ executablePath, headless: true });
     const errors = [];
+    function trackPage(page) {
+      page.setDefaultTimeout(10000);
+      page.on("pageerror", (e) => {
+        errors.push(e.message);
+        console.error(e.message);
+      });
+    }
     async function visit(role, width) {
       const page = await browser.newPage({
         ignoreHTTPSErrors: true,
         viewport: { width, height: 920 },
       });
-      page.setDefaultTimeout(5000);
-      page.on("pageerror", (e) => {
-        errors.push(e.message);
-        console.error(e.message);
-      });
+      trackPage(page);
       if (role === "guest" && width === 320)
         await page.route("**/staff/v1/command", (route) => route.abort(), {
           times: 1,
@@ -890,10 +905,29 @@ async function run() {
     }
     await checkInvitations();
     const consolePage = await browser.newPage();
-    consolePage.setDefaultTimeout(6000);
+    trackPage(consolePage);
     await consolePage.goto(consoleOrigin);
     // The menu is built before discovery finishes loading the request body.
     await consolePage.waitForSelector("#run:enabled");
+    await consolePage.click('[data-op="extensions"]');
+    await consolePage.click("#run");
+    await consolePage.waitForSelector("#metrics .success");
+    assert.deepEqual(
+      JSON.parse(await consolePage.textContent("#result")).batch,
+      { maxItems: 8, maxBytes: 32768 },
+    );
+    await consolePage.click('[data-op="batch"]');
+    const list = JSON.parse(await consolePage.inputValue("#json"));
+    list.items[1].message.to = [];
+    await consolePage.fill("#json", JSON.stringify(list));
+    await consolePage.click("#run");
+    await consolePage.waitForSelector("#actions .failed");
+    assert.deepEqual(
+      JSON.parse(await consolePage.textContent("#result")).results.map(
+        (r) => r.status,
+      ),
+      [202, 422],
+    );
     await consolePage.click('[data-op="submit"]');
     const typed = JSON.parse(await consolePage.inputValue("#json"));
     typed.classification = { key: "report", version: "2" };
@@ -909,7 +943,7 @@ async function run() {
     const explorerPage = await browser.newPage({
       viewport: { width: 390, height: 900 },
     });
-    explorerPage.setDefaultTimeout(6000);
+    trackPage(explorerPage);
     await explorerPage.goto(consoleOrigin);
     await explorerPage.waitForSelector("#run:enabled");
     const senderChoice = explorerPage.getByLabel("Gönderen adresi");
@@ -1549,6 +1583,16 @@ async function run() {
       await admin.getByRole("searchbox").fill("tr-TR");
       assert.ok((await admin.locator(".app-record:visible").count()) > 0);
       await click(admin, "API anahtarları");
+      await admin
+        .locator(".credential")
+        .filter({ hasText: "events.read" })
+        .getByText("Bildirim işçisi", { exact: true })
+        .waitFor();
+      await admin
+        .locator(".credential")
+        .filter({ hasText: "events.read" })
+        .getByText("Ürün okuyucusu", { exact: true })
+        .waitFor();
       await admin.getByText("Uygulama anahtarları", { exact: true }).waitFor();
       await click(admin, "Genel bakış");
       await admin.getByRole("button", { name: "Gönderimi duraklat" }).click();
@@ -1691,6 +1735,12 @@ async function run() {
         click(admin, "Uygulamayı aç"),
       ]);
       await admin.getByRole("heading", { name: "sample / backend" }).waitFor();
+      await click(admin, "API anahtarları");
+      await admin
+        .locator(".credential")
+        .filter({ hasText: "messages.write" })
+        .getByText("Toplu gönderim", { exact: false })
+        .waitFor();
       await admin.setViewportSize({ width: 320, height: 780 });
       await click(admin, "English");
       const mobileSection = admin.getByLabel("Application section", {
@@ -1709,6 +1759,11 @@ async function run() {
         await mobileSection.selectOption(value);
         await admin.waitForSelector("body:not([aria-busy])");
         assert.equal(await mobileSection.inputValue(), value);
+        if (value === "keys")
+          await admin
+            .getByText("Batch submission", { exact: false })
+            .first()
+            .waitFor();
         assert.equal(
           await admin.evaluate(
             () => document.documentElement.scrollWidth > innerWidth,

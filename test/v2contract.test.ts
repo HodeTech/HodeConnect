@@ -70,6 +70,13 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
     reply = check("Receipt");
   assert(!check("TemplateResult")({}));
   assert(!check("Design")({ subject: "missing body" }));
+  const envelope = check("Batch"),
+    batchResult = check("BatchResponse");
+  assert(envelope({ items: [{ key, message: null }] }));
+  assert(!envelope({ items: [{ key }] }));
+  const error = { index: 0, status: 422, code: "invalid_message" };
+  assert(batchResult({ results: [error] }));
+  assert(!batchResult({ results: [{ ...error, retryAfter: 1 }] }));
   assert(req(input));
   const examples = components.schemas.Submission.examples;
   for (const example of examples) {
@@ -428,4 +435,114 @@ test("M4f-08/10/11 | optional discovery and independent evidence reads preserve 
     response = { ...detail, ...change };
     await assert.rejects(v2.delivery(message.id), invalid);
   }
+});
+
+test("M6-03 | a batch cannot alias receipts or recipients across items", async (t) => {
+  const accepted = { index: 0, status: 202, receipt };
+  const failed = { index: 1, status: 422, field: "/", code: "invalid_message" };
+  let results: unknown[] = [accepted, failed];
+  const v2 = await listen(
+    t,
+    createServer((req, res) => {
+      req.resume();
+      res.end(JSON.stringify({ results }));
+    }),
+  );
+  const body = JSON.stringify({
+    items: [
+      { key, message: input },
+      { key: key + "2", message: input },
+    ],
+  });
+  assert.deepEqual((await v2.batch(body)).results, results);
+  for (const invalid of [
+    [accepted],
+    [failed, accepted],
+    [accepted, { ...accepted, index: 1 }],
+    [
+      accepted,
+      {
+        index: 1,
+        status: 202,
+        receipt: { ...receipt, id: "sub_" + "c".repeat(24) },
+      },
+    ],
+    [accepted, { ...failed, field: "/items" }],
+    [accepted, { ...failed, retryAfter: 3 }],
+    [accepted, { ...failed, status: 429, code: "throttled", retryAfter: 0 }],
+    [accepted, { ...failed, field: "/template/variables/private" }],
+    [accepted, { ...failed, status: 429, code: "quota_exceeded" }],
+    [accepted, { ...failed, status: 403, code: "quota_exceeded" }],
+    [accepted, { ...failed, unexpected: true }],
+  ]) {
+    results = invalid;
+    await assert.rejects(v2.batch(body), { code: "unconfirmed" });
+  }
+});
+
+test("M6-03 | closed envelopes reject unknown fields without reproducing private input", async (t) => {
+  let response: unknown;
+  const v2 = await listen(
+    t,
+    createServer((req, res) => {
+      req.resume();
+      res.end(JSON.stringify(response));
+    }),
+  );
+  for (const raw of ["null", '{"items":[{"key": private_demo_text}]}'])
+    assert.throws(() => v2.batch(raw), { message: "Invalid batch envelope" });
+  const extensions = { scope, batch: null, notifications: "a".repeat(64) };
+  const enabled = {
+    ...extensions,
+    batch: { maxItems: 8, maxBytes: 32768 },
+    notifications: null,
+  };
+  response = enabled;
+  assert.deepEqual(await v2.extensions(), enabled);
+  const item = { key, message: input };
+  for (const items of [
+    [item, item],
+    Array.from({ length: 9 }, (_, i) => ({ ...item, key: key + i })),
+  ]) {
+    assert.throws(
+      () => v2.batch(JSON.stringify({ items })),
+      /Invalid batch envelope/,
+    );
+  }
+  assert.throws(() => v2.batch(" ".repeat(32769)), /Invalid batch size/);
+  const eight = Array.from({ length: 8 }, (_, i) => ({
+    ...item,
+    key: key + i,
+  }));
+  response = {
+    results: eight.map((_, index) => ({
+      index,
+      status: 429,
+      code: "quota_exceeded",
+      retryAfter: 3,
+    })),
+  };
+  const raw = JSON.stringify({ items: eight });
+  const exact = raw.padEnd(32768);
+  assert.deepEqual(await v2.batch(exact), response);
+  const multilingual = raw.replace("message", "méssage").padEnd(32768);
+  assert.throws(() => v2.batch(multilingual), /Invalid batch size/);
+  response = extensions;
+  assert.deepEqual(await v2.extensions(), extensions);
+  for (const extra of [
+    { ...extensions, scope: "other/other/other/development" },
+    { ...extensions, extra: true },
+    { ...extensions, notifications: "invalid" },
+    { scope, batch: null },
+    { scope, notifications: null, other: null },
+    { ...extensions, batch: { maxItems: 8, maxBytes: 32768, extra: true } },
+  ]) {
+    response = extra;
+    await assert.rejects(v2.extensions(), { code: "unconfirmed", status: 0 });
+  }
+  response = { results: [{ index: 0, status: 202, receipt }], extra: true };
+  await assert.rejects(
+    v2.batch(JSON.stringify({ items: [{ key, message: input }] })),
+    { code: "unconfirmed" },
+  );
 });

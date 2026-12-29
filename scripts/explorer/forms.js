@@ -1,3 +1,5 @@
+import { batchItems } from "./scripts/integration/results.js";
+import { maxItems } from "./src/shared/batch.js";
 import {
   prepare,
   plan,
@@ -91,7 +93,24 @@ export function setupForms(el, json, reset) {
   }
   function apply(submitting, pin) {
     const program = plan(el("afterScript").value, variables);
-    const key = submitting ? el("intent").value : null;
+    const keys = (text, bodyError = false) => {
+      try {
+        return (
+          "batch:" + JSON.stringify(batchItems(text).map((item) => item.key))
+        );
+      } catch {
+        throw Object.assign(
+          new Error(
+            "1–" +
+              maxItems +
+              " öğe ekleyin. Her öğede yalnızca benzersiz bir anahtar (16–96 karakter) ve message gövdesi olmalı.",
+          ),
+          { bodyError },
+        );
+      }
+    };
+    let key = submitting ? el("intent").value : null;
+    if (active === "batch") key = keys(el("json").value, true);
     const { snapshot, commit } = cache.prepare(
       key,
       el("before").value,
@@ -109,6 +128,10 @@ export function setupForms(el, json, reset) {
       pin,
     );
 
+    if (active === "batch" && keys(body) !== key)
+      throw new Error(
+        "Betik öğe anahtarlarını değiştiremez. Yeni iş için yeni örnek oluşturun.",
+      );
     const changedTarget = Object.keys(targets).some(
       (name) =>
         name === "params.messageId" &&

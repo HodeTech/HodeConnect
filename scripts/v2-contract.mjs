@@ -1,6 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { parse } from "yaml";
+import {
+  notice,
+  signatureContext,
+  maxNoticeBytes,
+  skewSeconds,
+  path as callbackPath,
+} from "../dist/src/notifications/protocol.js";
+import { itemCodes, maxBytes, maxItems } from "../dist/src/shared/batch.js";
 import { request } from "../dist/src/messaging/submission.js";
 import { origins } from "../dist/src/delivery/unsubscribe.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
@@ -230,7 +238,7 @@ const data = {
   openapi: "3.1.0",
   info: {
     title: "HodeConnect email",
-    version: "2.0.0",
+    version: "2.1.0",
     description:
       "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB).",
   },
@@ -350,8 +358,10 @@ function add(path, id, right, res, body, params = []) {
       },
     },
   };
-  const statuses = [400, 401, 403, 404, 429, 503];
-  if (body) statuses.push(413, 415, 422);
+  const statuses = [400, 401, 403, 429, 503];
+  if (!["batch", "extensions"].includes(id)) statuses.push(404);
+  if (body) statuses.push(413, 415);
+  if (body && id !== "batch") statuses.push(422);
   if (
     [
       "submit",
@@ -519,6 +529,82 @@ add(
   undefined,
   [param("assetId", { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" })],
 );
+data.components.schemas.Batch = object({
+  items: {
+    ...array(
+      object({
+        key: ref("IntentKey"),
+        message: {
+          description:
+            "Supply a Submission. A present value is checked per item, including null or malformed content (422). Omitting message rejects the whole envelope (400).",
+          "x-hodeconnect-item-schema": ref("Submission"),
+        },
+      }),
+    ),
+    minItems: 1,
+    maxItems,
+    description:
+      "Unique keys per list. Invalid message content fails just that item. Each submission retains its original atomic recipient set.",
+  },
+});
+data.components.schemas.IntentKey = {
+  ...data.components.schemas.Intent.properties.key,
+  description:
+    "One durable intent key per item. Preserve the original key and message for reconciliation and bounded retries.",
+};
+const index = { type: "integer", minimum: 0, maximum: maxItems - 1 };
+const itemError = object(
+  {
+    index,
+    status: { enum: Object.keys(itemCodes).map(Number) },
+    code: { enum: Object.values(itemCodes).flat() },
+  },
+  { field: str, retryAfter: number },
+);
+itemError.oneOf = Object.entries(itemCodes).map(([status, codes]) => ({
+  properties: { status: { const: Number(status) }, code: { enum: codes } },
+  ...(status === "429"
+    ? { required: ["retryAfter"] }
+    : { not: { required: ["retryAfter"] } }),
+}));
+data.components.schemas.BatchResponse = object({
+  results: {
+    ...array({
+      oneOf: [
+        object({ index, status: { const: 202 }, receipt: ref("Receipt") }),
+        itemError,
+      ],
+    }),
+    minItems: 1,
+    maxItems,
+    description:
+      "One result per input in order, indexed from zero. A 202 receipt confirms admission only. Reconcile each original key on a missing or invalid response.",
+  },
+});
+data.components.schemas.Extensions = object({
+  notifications: {
+    oneOf: [{ type: "null" }, { type: "string", pattern: "^[a-f0-9]{64}$" }],
+    description:
+      "Approved notification plan digest for a dedicated events.read credential. Null unless configured.",
+  },
+  scope: shared.schemas.Scope,
+  batch: {
+    description:
+      "Null unless this writer may submit a batch. maxBytes applies to the entire UTF-8 body.",
+    oneOf: [
+      { type: "null" },
+      object({ maxItems: { const: maxItems }, maxBytes: { const: maxBytes } }),
+    ],
+  },
+});
+add("extensions", "extensions", "Geçerli kimlik", ref("Extensions"));
+add(
+  "submissions/batch",
+  "batch",
+  "messages.write",
+  ref("BatchResponse"),
+  "Batch",
+);
 add("messages", "submit", "messages.write", ref("Receipt"), "Submission", [
   key,
 ]);
@@ -616,8 +702,124 @@ function strengthen(node) {
   if (node.pattern?.endsWith?.("$")) node.pattern += String.raw`(?![\s\S])`;
   for (const child of Object.values(node)) strengthen(child);
 }
+const batchOp = data.paths["/v2/submissions/batch"].post;
+batchOp["x-forbidden-headers"] = ["Idempotency-Key"];
+batchOp.responses[200].content["application/json"].example = {
+  results: [
+    {
+      index: 0,
+      status: 202,
+      receipt: {
+        id: "sub_" + "a".repeat(24),
+        acceptedAt: "2030-02-03T10:00:00Z",
+        expiresAt: "2030-02-03T10:10:00Z",
+        selection: {
+          mode: "direct",
+          senderProfile: "alerts",
+          policyRevision: 1,
+        },
+        recipients: [
+          {
+            role: "to",
+            index: 0,
+            messageId: "msg_abcdefghijklmn0123456789",
+            state: "queued",
+            revision: 1,
+          },
+        ],
+      },
+    },
+    { index: 1, status: 422, field: "/to", code: "invalid_message" },
+  ],
+};
+data.paths["/v2/extensions"].get.responses[200].content[
+  "application/json"
+].example = {
+  scope: "example/mail/backend/development",
+  batch: { maxItems, maxBytes },
+  notifications: null,
+};
+const vector = JSON.parse(
+  readFileSync("contracts/notification-vector.json", "utf8"),
+);
+data.components.schemas.Notification = schema(notice);
+data.webhooks = {
+  deliveryEvent: {
+    head: {
+      operationId: "preflightNotification",
+      summary:
+        "Confirm acceptance of the relay certificate without delivering an event",
+      description:
+        "HEAD " +
+        callbackPath +
+        " over the same mutually authenticated TLS connection policy as POST. Return the SHA-256 digest of the authorized peer leaf certificate (DER) from the TLS stack. Do not enqueue work.",
+      security: [{ clientCertificate: [] }],
+      responses: {
+        204: {
+          description: "Client certificate accepted",
+          headers: {
+            "X-HodeConnect-Client-SHA256": {
+              required: true,
+              schema: { type: "string", pattern: "^[a-f0-9]{64}$" },
+            },
+          },
+        },
+        403: { description: "Client certificate refused" },
+        default: { description: "Preflight failed" },
+      },
+    },
+    post: {
+      operationId: "receiveNotification",
+      "x-hodeconnect-signature": {
+        path: callbackPath,
+        algorithm: "Ed25519",
+        encoding: "base64url-unpadded",
+        prefixUtf8: signatureContext,
+        payload: "original-body-bytes",
+        keyId: "SHA-256 SPKI DER lowercase hex",
+        issuedAt: "Unix seconds",
+        skewSeconds,
+        maxBytes: maxNoticeBytes,
+        vector,
+      },
+      summary: "Optional signed event notification",
+      description:
+        "POST " +
+        callbackPath +
+        " on the approved product endpoint only. Verify Ed25519 over the documented context and original bytes, then deduplicate and persist before acknowledging. Pull is authoritative.",
+      security: [{ clientCertificate: [] }],
+      parameters: [
+        {
+          name: "X-HodeConnect-Signature",
+          in: "header",
+          required: true,
+          schema: { type: "string", pattern: "^[A-Za-z0-9_-]{86}$" },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: ref("Notification"),
+            example: JSON.parse(vector.rawBody),
+          },
+        },
+      },
+      responses: {
+        204: { description: "Persisted or already processed" },
+        400: { description: "Malformed notification" },
+        403: { description: "Identity or signature refused" },
+        413: { description: "Notification exceeds size limit" },
+        429: { description: "Temporary refusal" },
+        503: { description: "Temporary inability to persist the notification" },
+        default: { description: "Delivery not acknowledged" },
+      },
+    },
+  },
+};
 strengthen(data.components.schemas);
 strengthen(data.paths);
+strengthen(data.webhooks);
 const file = "contracts/v2.openapi.json";
 const output =
   JSON.stringify(data, null, 2).replaceAll(

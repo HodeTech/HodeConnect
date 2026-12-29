@@ -1,5 +1,7 @@
 # Incident response and recovery
 
+**M6-04.** [Bildirim işçilerini](notifications.md) geri yüklemeden önce durdurun. Her aboneyi ayrı uzlaştırın. Yeni nesli ve yeni durum dizinini karşılıklı doğrulamadan iletimi açmayın.
+
 The [local controls](access.md) and synthetic snapshot comparison below can be rehearsed offline. The management installation and product delivery have separate release decisions. Verify the target environment, paging destination, backup coverage and approved recovery objectives for the affected scope before relying on this procedure. Record the responsible incident lead, event time, scope, last known revision, evidence source and next decision in an access-controlled incident record. Alert outside HodeConnect.
 
 For the staff schema on the same primary (or a separately restored, isolated copy), stop all panel and sync instances, fence the old primary and isolate the restored copy. Run the [staff recovery transaction](../../db/staff/recover.sql) as owner with an independent `new_generation`, approved `ticket` and `sequence_floor` from the external directory high-water record. Missing evidence blocks recovery. It locks the installation and takes exclusive locks to truncate all sessions and unfinished sign-ins. Verify that both tables are empty, members are suspended and the installation remains locked and read-only. On failure keep both copies fenced. [Rehearse offline](../../scripts/pitr.sh) with `pnpm drill:pitr`. Never replay staff 002 as a recovery operation.

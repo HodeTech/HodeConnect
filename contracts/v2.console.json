@@ -473,6 +473,77 @@
           }
         }
       }
+    },
+    "extensions": {
+      "summary": "Ek yetenekler",
+      "description": "Bu anahtarın ek izinlerini kontrol edin. batch alanı null ise tekil gönderimi kullanın.",
+      "x-hodeconnect-console": {
+        "hint": "Bu anahtarın ek izinlerini kontrol edin. batch alanı null ise tekil gönderimi kullanın.",
+        "permission": "Geçerli kimlik",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "batch": {
+      "summary": "Bağımsız mesajlar gönder",
+      "description": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
+      "x-hodeconnect-console": {
+        "hint": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
+        "permission": "messages.write",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      },
+      "examples": {
+        "pair": {
+          "summary": "İki ayrı içerik",
+          "value": {
+            "items": [
+              {
+                "key": "demo_batch_item_00",
+                "message": {
+                  "to": [
+                    {
+                      "address": "reader@example.org"
+                    }
+                  ],
+                  "content": {
+                    "subject": "Kayıt hazır",
+                    "text": "Kayıt hazır"
+                  }
+                }
+              },
+              {
+                "key": "demo_batch_item_01",
+                "message": {
+                  "to": [
+                    {
+                      "address": "reader@example.org"
+                    }
+                  ],
+                  "content": {
+                    "subject": "Your report is ready",
+                    "text": "Your report is ready"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
     }
   }
 }

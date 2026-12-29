@@ -9,7 +9,7 @@ import type { Mailbox, RenderedMail } from "../../contracts/provider.js";
 import { scope, type App, type Caller } from "../access/registry.js";
 import { binding, specFor } from "../access/binding.js";
 import { opaque, type Vault } from "../access/vault.js";
-import { Problem, iso } from "../messages/model.js";
+import { ItemForbidden, Problem, iso } from "../messages/model.js";
 import { evidenceRoute, leaseRoute } from "../messages/render.js";
 import { waiting } from "../messages/transitions.js";
 import { allowedRecipient } from "../delivery/routing.js";
@@ -135,7 +135,7 @@ function destinations(app: App, q: Request) {
   );
   if (all.length > envelopeLimit)
     throw new Problem(422, "invalid_message", "/to");
-  if (all.length > 1 && !copies(app)) throw new Problem(403, "forbidden");
+  if (all.length > 1 && !copies(app)) throw new ItemForbidden();
   const set = new Set<string>();
   for (const { to, role, index } of all) {
     const key = to.address.toLowerCase();
@@ -417,7 +417,7 @@ async function priorReceipt(
       c.key.profiles &&
       !c.key.profiles.includes(saved.receipt.selection.senderProfile)
     )
-      throw new Problem(403, "forbidden");
+      throw new ItemForbidden();
     return { intent, fingerprint, saved: saved.receipt };
   }
   return { intent, fingerprint, saved: undefined };

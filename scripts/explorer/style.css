@@ -521,9 +521,6 @@ input {
   gap: 5px;
   margin-top: 12px;
 }
-#actions {
-  flex-wrap: wrap;
-}
 .template-card {
   margin-top: 14px;
   padding: 15px;
@@ -607,7 +604,23 @@ kbd {
   max-width: 320px;
 }
 #metrics,
+#actions > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#actions .batch-key {
+  text-align: left;
+  flex: 1 1 55%;
+}
+footer:has(#actions) {
+  max-height: 42%;
+  overflow-y: auto;
+  align-content: flex-start;
+}
 #actions {
+  min-width: 0;
+  flex-wrap: wrap;
   gap: 11px;
   font-size: 12px;
   color: var(--muted);

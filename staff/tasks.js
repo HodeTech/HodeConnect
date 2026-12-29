@@ -1321,9 +1321,18 @@ export function tasks(ui, view, user, navigate) {
         "caption",
       ),
     );
-    function writers(key) {
-      return key.scopes.includes("messages.write") && key.apiVersion === 2
-        ? (key.profiles?.join(", ") ?? t("Tüm profiller", "All profiles"))
+    function credentialUse(key) {
+      if (key.notificationRelay)
+        return t("Bildirim işçisi", "Notification relay");
+      if (key.scopes.includes("messages.write") && key.apiVersion === 2)
+        return [
+          key.batch && t("Toplu gönderim", "Batch submission"),
+          key.profiles?.join(", ") ?? t("Tüm profiller", "All profiles"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      return key.scopes.includes("events.read")
+        ? t("Ürün okuyucusu", "Product reader")
         : "";
     }
     function credentialAction(key) {
@@ -1333,7 +1342,9 @@ export function tasks(ui, view, user, navigate) {
       return action(
         "revoke",
         t("Yetkiyi kaldır", "Revoke"),
-        [key.scopes.join(", "), writers(key)].filter(Boolean).join(" · ") +
+        [key.scopes.join(", "), credentialUse(key)]
+          .filter(Boolean)
+          .join(" · ") +
           " · " +
           key.id.slice(0, 12) +
           t(" · Geri alınamaz", " · Irreversible"),
@@ -1347,7 +1358,7 @@ export function tasks(ui, view, user, navigate) {
           box(
             "stack",
             el("strong", key.scopes.join(", ")),
-            el("small", writers(key)),
+            ...(credentialUse(key) ? [el("small", credentialUse(key))] : []),
             el(
               "small",
               key.id.slice(0, 12) +

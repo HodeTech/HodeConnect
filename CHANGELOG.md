@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### 29 December 2026 · M6 review
+
+Local synthetic qualification only. No production or provider approval.
+
+- M6-03/04 · Separate batch error mapping, client probe checks, console failure handling and worker heartbeat scheduling.
+
+- M6-03 · Refresh both traffic windows, align batch schemas and expose original-key lookup after an incomplete response. The console also restores all lookups when returning to a batch after a network failure without resubmitting it. Retest consumer pins against the revised 2.1.0 candidate.
+- M6-04 · Require a [HEAD response](docs/integrations/notifications.md) confirming the destination accepted the client certificate. Package the signature vector. Stop on a failed hold checkpoint and distinguish oversized source responses from TLS failures. Add [external monitoring rules](observability/prometheus/notifications.rules.yml).
+
+- M6-03 · Coordinate batch traffic limits and access checks. Preserve unresolved submissions in the console and clarify item and request metrics.
+- M6-04 · Bind checkpoints to endpoints, check target TLS before startup and distinguish worker identities. Use the [runbook](docs/runbooks/notifications.md) to reconcile older trial checkpoints before switching generations.
+- M6-04 · Verify signed discovery, relay delivery and revocation together against an isolated PostgreSQL and mTLS fixture.
+- Refresh both contract pins and the [consumer checks](docs/integrations/compatibility.md). No SQL change.
+
+### 28 December 2026 · M6 email
+
+- REST v2 contract 2.1.0 and private staff contract 1.5.0. Both new delivery features require explicit configuration. No schema migration or SMS support.
+- M6-04 · Distinguish notification credentials in the portal and staff contract. Require active approval and pause on repeated or inconsistent feed positions.
+- M6-04 · Reserve a signed reader slot, distinguish product activity from relay polling, reconcile rejected cursors and stop new deliveries on shutdown.
+- M6-04 · [Signed product notifications](docs/integrations/notifications.md) with separate approval, private mTLS, a durable relay cursor, bounded retries and independent event recovery.
+- M6-03 · Keep batch keys stable across console retries, reject truncated responses and distinguish rate and quota refusals.
+- M6-03 · Preserve independent receipts on root validation errors and count per-item quota refusals in the rejection alert.
+- M6-01, M6-02, M6-03, M6-06 · [Independent batch admission](docs/integrations/batch.md), optional discovery, per-item recovery, delivery deadline and cancellation tests. Existing single-message operations remain available.
+
+### 28 December 2026 · PR #8 merged
+
+- M5-01…03 · [Merge evidence](docs/roadmap/acceptance.md#pr-8-merge) records `c628fbf`, local qualification of all three tasks and the [open provider checks](docs/roadmap/phases/05-portability/README.md#saha-kabulü). The merge did not deploy the service or authorize sending.
+- M4f-15, M4f-16 · [Paired offline checks](docs/roadmap/phases/04f-fleet/step6.md#pr-8-uyumluluğu) confirmed the unchanged product REST v2 contract. Update source pins, any full source archive digest and disposable database fixtures for schema 015 before repeating product CI.
+
 ### 28 December 2026 · Staff portal
 
 - M5-01…03 · [PR 8 follow-up](docs/roadmap/phases/05-portability/implementation.md#pr-8) fixes sender holds, provider probe recovery, synthetic settlement, staff search and stale UI decisions. Capacity validation reads each numeric limit once per pool. Exact sender search includes every registered profile sharing the address. Refresh the unreleased 015 and grant bundle together in an isolated installation. No product API changes or live qualification.

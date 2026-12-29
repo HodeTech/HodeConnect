@@ -409,6 +409,13 @@ test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted v
   });
   const address = listener.address();
   assert(address && typeof address !== "string");
+  let tlsState = {};
+  listener.on("secureConnection", (socket) => {
+    tlsState = {
+      authorized: socket.authorized,
+      reused: socket.isSessionReused(),
+    };
+  });
   const request = (a: App, proof: boolean, oldTls = false) =>
     new Promise<number | undefined>((resolve, reject) => {
       get(
@@ -432,7 +439,30 @@ test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted v
     });
   await assert.rejects(request(app, false));
   await assert.rejects(request(app, true, true));
-  assert.equal(await request(other, true), 403);
+  const client = new X509Certificate(file("client.pem"));
+  const validity = {
+    issued: client.validFrom,
+    expires: client.validTo,
+    duration: Date.parse(client.validTo) - Date.parse(client.validFrom),
+  };
+  for (const name of ["client.pem", "cert.pem", "ca.pem"]) {
+    const cert = new X509Certificate(file(name));
+    const now = Date.now();
+    assert.ok(
+      Date.parse(cert.validFrom) <= now && now < Date.parse(cert.validTo),
+      JSON.stringify({ name, from: cert.validFrom, to: cert.validTo, now }),
+    );
+  }
+  assert.ok(validity.duration <= 86400000, JSON.stringify(validity));
+  assert.equal(
+    await request(other, true),
+    403,
+    JSON.stringify({
+      ...validity,
+      ...tlsState,
+      checkedAt: new Date().toISOString(),
+    }),
+  );
   assert.equal(await request(app, true), 200);
   const budget = new Traffic(1, 2, 1);
   const release = budget.acquire("a", 0);
@@ -1202,7 +1232,7 @@ test("M1-05 | mixed legacy environment stops before loading credentials in every
 });
 
 test("M4d-06 | signed binding excludes mismatched, retired and stale credentials", async () => {
-  const { installBinding, publishBinding, matchPeer } =
+  const { installBinding, publishBinding, matchPeer, notificationApproval } =
     await import("../src/access/binding.js");
   const { fingerprint } = await import("../src/platform/plan.js");
   const { sign, generateKeyPairSync } = await import("node:crypto");
@@ -1276,6 +1306,70 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   }
   const load = (record: ReturnType<typeof proof>) =>
     installBinding(app, record, publicKey(root), publicKey(issuer), 1, trust);
+  // M6-04 reserves capacity for an independent relay without displacing
+  // any of the five product rights, including the product's pull reader.
+  const { batchEnabled } = await import("../src/api/batch.js");
+  const exercise = (
+    relay: boolean,
+    reader: boolean,
+    secondRelay = false,
+    previous = false,
+  ) => {
+    const keys = (
+      [
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        secondRelay ? "events.read" : "templates.manage",
+        reader ? "events.read" : "messages.write",
+        "events.read",
+      ] as const
+    ).map((right, i) => ({
+      ...current,
+      sha256: digest(randomToken()),
+      apiVersion: 2 as const,
+      scopes: [right],
+      ...(i === 0 ? { batch: true as const } : {}),
+      ...(secondRelay && i === 3 ? { notifications: digest("second") } : {}),
+      ...(relay && i === 5 ? { notifications: digest("target") } : {}),
+    }));
+    const full = { ...app, credentials: previous ? [...keys, prior] : keys };
+    const previousPin = policy.registry;
+    policy.registry = fingerprint(full);
+    const pairs = keys.map((k) => ({
+      credential: k.sha256,
+      certificate: peer,
+    }));
+    try {
+      const group = { ...pairs[0]!, extra: pairs.slice(1) };
+      installBinding(
+        full,
+        previous
+          ? proof(2, earlier, { ...group, until: overlap.until })
+          : proof(1, group),
+        publicKey(root),
+        publicKey(issuer),
+        1,
+        trust,
+      );
+      const relayCaller = { app: full, key: keys[5]! };
+      assert.ok(matchPeer(relayCaller, peer, now));
+      assert.equal(notificationApproval(relayCaller), null);
+      assert.equal(batchEnabled({ app: full, key: keys[0]! }), false);
+    } finally {
+      policy.registry = previousPin;
+    }
+  };
+  exercise(true, true, false, true);
+  assert.throws(() => exercise(false, true, false, true), /five product slots/);
+  assert.throws(
+    () => exercise(true, false, false, true),
+    /independent product reader/,
+  );
+  exercise(true, true, true);
+  exercise(true, true);
+  assert.throws(() => exercise(false, true), /five product slots/);
+  assert.throws(() => exercise(true, false), /independent product reader/);
   const first = proof(1, earlier);
   const pinned = fingerprint(
     root.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
@@ -1291,6 +1385,9 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
     /Binding mismatch/,
   );
   assert.throws(() => check(pinned, now - 2000), /Binding mismatch/);
+  current.batch = true;
+  assert.throws(() => check(pinned, now), /Binding mismatch/);
+  delete current.batch;
   assert.equal(check(pinned, now).root, pinned);
 
   assert.throws(() => load(proof(1, latest, overlap)), /Invalid overlap/);
@@ -1903,6 +2000,87 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
       signature: signed(issuer, leaf),
     };
   }
+  // Proof and discovery must agree for the same signed application in both modes.
+  const { batchEnabled } = await import("../src/api/batch.js");
+  const { notificationApproval } = await import("../src/access/binding.js");
+  for (const mode of ["check", "active"]) {
+    const target = structuredClone(app);
+    const writer = target.credentials[0]!;
+    writer.batch = true;
+    const reader = {
+      ...writer,
+      sha256: digest(randomToken()),
+      scopes: ["events.read" as const],
+    };
+    delete reader.batch;
+    const relay = {
+      ...reader,
+      sha256: digest(randomToken()),
+      notifications: digest("plan"),
+    };
+    target.credentials.push(reader, relay);
+    const { matchesProvision } = await import("../src/access/proposal.js");
+    const desired = {
+      senders: target.messaging!.senders,
+      rights: ["events.read" as const],
+    };
+    assert.ok(matchesProvision(target, desired));
+    assert.ok(
+      !matchesProvision({ ...target, credentials: [writer, relay] }, desired),
+    );
+    const value = issue(1);
+    const req = {
+      ...request,
+      spec: { ...request.spec, keys: ["messages.write", "events.read"] },
+    };
+    const policy = {
+      ...value.policy,
+      mode,
+      request: req,
+      registry: fingerprint(target),
+      proposal: fingerprint({
+        scope: name,
+        phase: "requested",
+        revision: 1,
+        ...req,
+      }),
+    };
+    const leaf = {
+      ...value.leaf,
+      policy: fingerprint(policy),
+      extra: [reader, relay].map((k) => ({
+        credential: k.sha256,
+        certificate: pair.certificate,
+      })),
+    };
+    installBinding(
+      target,
+      {
+        leaf,
+        policy,
+        signature: signed(issuer, leaf),
+        approval: signed(root, policy),
+      },
+      publicKey(root),
+      publicKey(issuer),
+      1,
+      trust,
+      { expectedRoot: pin(root) },
+    );
+    assert.equal(batchEnabled({ app: target, key: writer }), mode === "active");
+    assert.equal(
+      notificationApproval({ app: target, key: relay }),
+      mode === "active" ? relay.notifications : null,
+    );
+    assert.equal(notificationApproval({ app: target, key: reader }), null);
+    assert.equal(
+      batchEnabled({
+        app: target,
+        key: { ...target.credentials[1]!, batch: true },
+      }),
+      false,
+    );
+  }
   let current = witness(null);
   async function publish(
     value: ReturnType<typeof issue>,
@@ -2273,4 +2451,33 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   await assert.rejects(afterRestart, /reconcile/i);
   assert.equal(binding(restarted)?.leaf.generation, 4);
   assert.equal(expectedWitness(restarted), process.env.HC_ACCESS_WITNESS);
+});
+
+test("M6-03 | rejected extras never spend the other traffic bucket", () => {
+  for (const keyFull of [true, false]) {
+    const sources = new Traffic(2, keyFull ? 4 : 3, 2),
+      keys = new Traffic(2, keyFull ? 3 : 4, 2);
+    const release = sources.acquire("shared", 0),
+      done = keys.acquire("writer", 0);
+    (keyFull ? keys : sources).acquire(keyFull ? "writer" : "shared", 0)();
+    assert.throws(() => sources.charge("shared", 2, keys, "writer", 0), {
+      status: 429,
+    });
+    release();
+    done();
+    const source = keyFull ? "shared" : "other",
+      key = keyFull ? "other" : "writer";
+    sources.acquire(source, 0);
+    keys.acquire(key, 0);
+    sources.charge(source, 2, keys, key, 0);
+    for (const [b, id] of [
+      [sources, source],
+      [keys, key],
+    ] as const) {
+      assert.throws(() => b.acquire(id, 999), { status: 429 });
+    }
+    sources.charge(source, 2, keys, key, 1000);
+    sources.acquire(source, 1000)();
+    keys.acquire(key, 1000)();
+  }
 });

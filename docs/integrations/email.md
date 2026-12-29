@@ -2,6 +2,22 @@
 
 [REST v2](v2.md) · [Ağ ve kimlik](network.md) · [Node.js istemcisi](../../scripts/integration/email.ts) · [Çalıştırılabilir örnek](../../scripts/example.mjs)
 
+## TypeScript istemcisini ürüne alma
+
+Aynı [sabitlenmiş revizyondan](compatibility.md) üç dosyayı ortak bir köke alın. Göreli dizinleri koruyun.
+
+- [`scripts/integration/email.ts`](../../scripts/integration/email.ts) HTTPS bağlantısını ve işlemleri sağlar.
+- [`scripts/integration/results.ts`](../../scripts/integration/results.ts) makbuzları ve toplu sonuçları denetler.
+- [`src/shared/batch.ts`](../../src/shared/batch.ts) istek sınırlarını ve sonuç kodlarını paylaşır.
+
+Node 22, TypeScript ve eşleşen Node tipleriyle ESM projesinde (`package.json` içinde `"type": "module"`) ortak kökten şu derlemeyi sınayın. Üretilen dizin yapısını birlikte dağıtın. Kaynaktaki göreli `.js` uzantılarını koruyun.
+
+~~~sh
+pnpm exec tsc --target ES2024 --module NodeNext --moduleResolution NodeNext --strict --rootDir . --outDir build scripts/integration/email.ts
+~~~
+
+Yeni makbuz, toplu sonuç ve ek yetenek yanıtları için kapalı sözleşmeyi izleyin. Eski okuma yollarında istemcinin tanımadığı bir alanı yok sayması o alanın kullanılabileceğini göstermez. Doğrulanamayan başarı yanıtını kabul kanıtı saymayın. [Kayıp yanıtta](operations.md) özgün niyet anahtarını koruyun.
+
 ## Yerel prova
 
 HodeConnect deposunda bağımlılıkları [geliştirme talimatıyla](../../CONTRIBUTING.md) kurun. Docker açıkken `pnpm demo:ui` çalıştırın. [API konsolu](../integration.md#api-konsolu) ve yerel API geçici veriler kullanır. İkinci terminalde aynı dizinde, ilk terminalin yazdırdığı `HC_MAIL_ORIGIN`, `HC_EXPECTED_SCOPE` ve `HC_TOKEN_FILE` değişkenlerini dışa aktarın. Şablon yönetimini de deneyecekseniz aynı oturumun `HC_TEMPLATE_TOKEN_FILE` yolunu dışa aktarın. Anahtar değerini kopyalamayın.

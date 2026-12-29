@@ -1,6 +1,8 @@
+import { maxItems, maxBytes } from "../shared/batch.js";
+import { batch, batchEnabled, publicField } from "./batch.js";
 import { catalogQuery } from "../messaging/library.js";
 import { createServer as secureServer } from "node:https";
-import { binding, matchPeer } from "../access/binding.js";
+import { binding, matchPeer, notificationApproval } from "../access/binding.js";
 import { tlsConfig, workload, serverRenewal } from "../access/tls.js";
 import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
 import { Traffic } from "./traffic.js";
@@ -27,7 +29,11 @@ const templateBytes = 544 * 1024;
 function bad(): never {
   throw new Problem(400, "bad_request");
 }
-export async function body(req: IncomingMessage, max = 32768) {
+export async function body(
+  req: IncomingMessage,
+  max = maxBytes,
+  maxDepth = 12,
+) {
   if (
     !/^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/i.test(
       req.headers["content-type"] ?? "",
@@ -45,7 +51,7 @@ export async function body(req: IncomingMessage, max = 32768) {
     if (size > max) throw new Problem(413, "oversized");
     chunks.push(chunk);
   }
-  return decode(Buffer.concat(chunks));
+  return decode(Buffer.concat(chunks), maxDepth);
 }
 export function checkHeaders(
   req: IncomingMessage,
@@ -172,6 +178,14 @@ async function readRoute(
     return result;
   }
   if (path === "/v2/capabilities") return store.describeV2(caller);
+  if (path === "/v2/extensions") {
+    const caps = await store.describeV2(caller);
+    return {
+      scope: caps.scope,
+      notifications: notificationApproval(caller),
+      batch: batchEnabled(caller) ? { maxItems, maxBytes } : null,
+    };
+  }
   if (path === "/v2/templates") {
     return store.templatesV2(caller, templateFilters(query));
   }
@@ -201,6 +215,8 @@ export async function route(
   caller: ReturnType<typeof authenticate>,
   store: Store,
   parent?: string,
+  charge: (extra: number) => void = () => {},
+  item?: (status: number, code?: string) => void,
 ) {
   if (!req.url?.startsWith("/v2/")) throw new Problem(404, "missing");
   if (req.headers["if-match"] !== undefined) bad();
@@ -218,6 +234,20 @@ export async function route(
     !(path === "/v2/templates" && req.method === "GET")
   )
     bad();
+  if (path === "/v2/submissions/batch" && req.method === "POST") {
+    if (!batchEnabled(caller)) throw new Problem(403, "forbidden");
+    if (req.headers["idempotency-key"] !== undefined) bad();
+    return batch(
+      // The envelope adds an object, the items array and one item wrapper.
+      await body(req, maxBytes, 15),
+      store,
+      caller,
+      parent,
+      charge,
+      () => res.destroyed,
+      item,
+    );
+  }
   return handleMessageRequest(req, res, caller, store, need, target, parent);
 }
 export function requireEmpty(req: IncomingMessage) {
@@ -290,23 +320,6 @@ function lookupKey(raw: unknown) {
     bad();
   return raw.key;
 }
-// Object keys in record-shaped inputs belong to the caller. Return the
-// containing field, never user-provided label, variable or translation keys.
-function publicField(field: string | undefined) {
-  if (!field?.startsWith("/")) return field;
-  const parts = field.split("/");
-  const dynamic = parts.findIndex((part) =>
-    [
-      "labels",
-      "translations",
-      "fallbacks",
-      "properties",
-      "variables",
-      "forms",
-    ].includes(part),
-  );
-  return dynamic < 0 ? field : parts.slice(0, dynamic + 1).join("/");
-}
 function respondError(
   req: IncomingMessage,
   res: ServerResponse,
@@ -353,7 +366,8 @@ export function transport(dispatch: typeof route) {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "no-store");
       try {
-        releaseSource = sources.acquire(req.socket.remoteAddress ?? "unknown");
+        const source = req.socket.remoteAddress ?? "unknown";
+        releaseSource = sources.acquire(source);
         const caller: import("../access/registry.js").Caller = authenticate(
           apps,
           req.headers.authorization,
@@ -374,6 +388,10 @@ export function transport(dispatch: typeof route) {
               caller,
               store,
               encodeParent(observed?.span),
+              (extra) => {
+                sources.charge(source, extra, keys, caller.key.sha256);
+              },
+              observed?.item,
             ),
           ),
         );
