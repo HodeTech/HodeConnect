@@ -37,6 +37,9 @@ export const evidence = z.strictObject({
   day: amount,
   second: amount,
   used: amount,
+  // Independently reconciled SES recipients already counted by the same
+  // rolling pool through the entire observation window. Never infer overlap.
+  retainedInPool: amount.optional(),
   reserveDay: amount,
   reserveSecond: amount,
   allocations: z.array(allocation).min(1).max(100),
@@ -163,6 +166,15 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   if (route.type === "sink" || !result.success) return null;
   const p = result.data;
   if (route.account !== p.account || route.region !== p.region) return null;
+  const retained = p.retainedInPool ?? 0;
+  if (
+    p.retainedInPool !== undefined &&
+    (!commercial(route) ||
+      retained > p.used ||
+      retained > (app.capacity?.provider.day ?? 0))
+  )
+    return null;
+  const outside = p.used - retained;
   const names = new Set(
     Object.values(app.from).map((a) => a!.split("@")[1]!.toLowerCase()),
   );
@@ -193,7 +205,7 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
       if (
         !pool ||
         pool.second + p.reserveSecond > p.second ||
-        pool.day + p.reserveDay + p.used > p.day
+        pool.day + p.reserveDay + outside > p.day
       )
         errors.push("provider_capacity");
     }
@@ -258,7 +270,8 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
     p.reserveDay > 0 &&
     p.reserveSecond > 0 &&
     new Set(p.allocations.map((x) => x.scope)).size === p.allocations.length &&
-    p.allocations.reduce((n, x) => n + x.day, p.used + p.reserveDay) <= p.day &&
+    p.allocations.reduce((n, x) => n + x.day, outside + p.reserveDay) <=
+      p.day &&
     p.allocations.reduce((n, x) => n + x.second, p.reserveSecond) <= p.second;
   return {
     until,

@@ -368,6 +368,8 @@ for (const group of schema.properties.command.anyOf) {
     }
     if (action !== "applicationSave") continue;
     const spec = properties.spec;
+    spec.description =
+      "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. An unexpired active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.";
     spec.required.push("apiVersion");
     spec.properties.grants.maxItems = 0;
     for (const key of ["day", "second", "monthlyMicros"])

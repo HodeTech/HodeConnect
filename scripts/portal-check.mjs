@@ -1,3 +1,4 @@
+import { tx } from "../dist/src/staff/common.js";
 import assert from "node:assert/strict";
 import { effectiveRights } from "../staff/applications.js";
 import {
@@ -739,7 +740,8 @@ async function run() {
       expiresAt: new Date(Date.now() + 60000).toISOString(),
     };
     const rotation = {
-      head: { mode: "active" },
+      enabled: true,
+      head: { mode: "active", matches: true, expires: staged.expiresAt },
       keys: [
         { ...staged, id: "current", revoked: true },
         { ...staged, id: "standby" },
@@ -753,6 +755,35 @@ async function run() {
     assert.equal(effectiveRights(rotation, Date.now()).size, 0);
     rotation.peers.push({ key: "standby" });
     assert.ok(effectiveRights(rotation, Date.now()).has("messages.cancel"));
+    for (const head of [
+      undefined,
+      { ...rotation.head, mode: "check" },
+      { ...rotation.head, matches: false },
+      { ...rotation.head, expires: new Date(0).toISOString() },
+    ])
+      assert.equal(effectiveRights({ ...rotation, head }, Date.now()).size, 0);
+    const unsigned = { ...rotation, head: undefined, peers: [] };
+    assert.equal(effectiveRights(unsigned, Date.now()).size, 0);
+    assert.ok(
+      effectiveRights(unsigned, Date.now(), true).has("messages.cancel"),
+    );
+    for (const state of [{ enabled: false }, { stopped: true }])
+      assert.equal(
+        effectiveRights({ ...rotation, ...state }, Date.now()).size,
+        0,
+      );
+    const paused = {
+      ...unsigned,
+      paused: true,
+      keys: [
+        ...unsigned.keys,
+        { ...staged, id: "write", scopes: ["messages.write"] },
+      ],
+    };
+    assert.deepEqual(
+      [...effectiveRights(paused, Date.now(), true)],
+      ["messages.cancel"],
+    );
     const executablePath = [
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
       "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
@@ -1532,6 +1563,55 @@ async function run() {
         .first()
         .waitFor();
     }
+    // Render the production-only commercial workspace with a synthetic
+    // report. Keep the actual local route and all writes untouched.
+    async function commercialReport(route) {
+      const action = route.request().postDataJSON().command.action;
+      if (!["profile", "providers"].includes(action)) return route.fallback();
+      const response = await route.fetch();
+      const data = await response.json();
+      if (action === "profile")
+        Object.assign(data, {
+          commercial: true,
+          provider: "ses-production",
+          environment: "production",
+        });
+      else {
+        Object.assign(data, {
+          synthetic: false,
+          testing: false,
+          alternative: null,
+        });
+        data.primary.region = "eu-north-1";
+      }
+      return route.fulfill({ response, json: data });
+    }
+    await admin.route("**/staff/v1/command", commercialReport);
+    await admin.reload();
+    for (const english of [false, true]) {
+      if (english) await click(admin, "English");
+      await admin.locator('nav [data-name="controls"]').click();
+      await admin
+        .locator('.application-sections [data-section="providers"]')
+        .click();
+      const tab = admin.locator(".provider-workspace");
+      await tab
+        .getByText(
+          english
+            ? /Only the approved Amazon SES route/
+            : /Yalnız onaylı Amazon SES/,
+        )
+        .waitFor();
+      assert.doesNotMatch(
+        await tab.innerText(),
+        /Zoho|test kimliği|test identity/,
+      );
+      assert.equal((await tab.locator("option[value=hold]").count()) > 0, true);
+      assert.equal(await tab.locator(".provider-days").count(), 1);
+    }
+    await admin.unroute("**/staff/v1/command", commercialReport);
+    await click(admin, "Türkçe");
+    await admin.reload();
     await checkRoutes();
     async function checkApplications() {
       await admin.locator('nav [data-name="controls"]').click();
@@ -1557,6 +1637,20 @@ async function run() {
         true,
       );
       await slug.fill("demo");
+      await click(admin, "İleri");
+      await click(admin, "+ Gönderici ekle");
+      const route = admin.locator("[name=delivery-route]");
+      await route.selectOption("sink-secondary");
+      await admin.locator("[name=new-class]").selectOption("marketing");
+      await admin.getByText(/Ticari gönderim için gereken rota/).waitFor();
+      assert(
+        await route.locator('option[value="sink-secondary"]').isDisabled(),
+      );
+      await route.selectOption("sink");
+      await admin
+        .getByText(/Ticari gönderim için gereken rota/)
+        .waitFor({ state: "hidden" });
+      await click(admin, "Geri");
       admin.once("dialog", (d) => d.dismiss());
       await admin.getByRole("button", { name: "Listeye dön" }).click();
       assert.equal(await slug.inputValue(), "demo");
@@ -2134,6 +2228,40 @@ async function run() {
         .getByText(/access · MAIL@example.org · Authentication/)
         .first()
         .waitFor();
+      await click(owner, "Back");
+      await owner.getByLabel(/events.read/).check();
+      for (const selector of await owner.locator("[name=new-class]").all())
+        await selector.selectOption("marketing");
+      await click(owner, "Next");
+      await owner
+        .getByRole("button", { name: "Create closed", exact: true })
+        .click();
+      await owner.fill(
+        "#confirm [name=scope]",
+        "sample/owner/notify/production",
+      );
+      await owner.fill("#confirm [name=reason]", "LAB-415");
+      await click(owner, "Confirm");
+      await owner
+        .getByText(/sample\/owner\/notify\/production · r2/)
+        .first()
+        .waitFor();
+      const saved = await tx(db, async (client) => {
+        const scope = "sample/owner/notify/production";
+        await client.query("select set_config('hc.anchor',$1,true)", [scope]);
+        return (
+          await client.query(
+            "select phase,spec from staff.proposal where scope=$1 and revision=2",
+            [scope],
+          )
+        ).rows[0];
+      });
+      assert.equal(saved.phase, "closed");
+      assert.deepEqual(saved.spec.keys, []);
+      assert.deepEqual(
+        saved.spec.provision.senders.map((x) => x.class),
+        ["marketing", "marketing"],
+      );
       await owner.close();
     }
     assert.deepEqual([...PortalService.failures], []);

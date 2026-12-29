@@ -278,7 +278,8 @@ export function verifyBinding(
     throw new Error("Unexpected client certificates");
   if (
     l.previous &&
-    ((app.route.type === "ses-production" && p.mode === "active") ||
+    (commercial(app.route) ||
+      (app.route.type === "ses-production" && p.mode === "active") ||
       l.generation === 1 ||
       Date.parse(l.previous.until) <= start ||
       Date.parse(l.previous.until) > Math.min(start + 900000, end))
@@ -386,9 +387,18 @@ export const followsRenewals = (app: App) => refreshers.has(app);
 export const expectedWitness = (app: App) =>
   refreshers.get(app)?.witness ?? process.env.HC_ACCESS_WITNESS;
 export function continuity(b: Binding) {
-  const { provider, validUntil: _until, ...fixed } = b.policy;
+  const {
+    provider,
+    validUntil: _until,
+    clientCertificates,
+    ...fixed
+  } = b.policy;
   return fingerprint({
-    fixed,
+    // The signed policy retains its exact representation. Only comparisons
+    // between renewals treat the verified public certificates as a set.
+    fixed: clientCertificates
+      ? { ...fixed, clientCertificates: [...clientCertificates].sort() }
+      : fixed,
     root: b.root,
     pair: pairPin(b.leaf),
     oneClick: provider?.oneClickVerified === true,

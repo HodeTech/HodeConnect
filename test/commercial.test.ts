@@ -14,6 +14,7 @@ import { generateKeyPairSync, sign, X509Certificate } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import {
   installBinding,
+  expectedWitness,
   followRenewals,
   publishBinding,
 } from "../src/access/binding.js";
@@ -140,6 +141,10 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
   const app = fixture(t),
     regular = fixture(t, false);
   assert.equal(registry([regular, app]).length, 2);
+  assert.throws(
+    () => registry([{ ...regular, sharedSafety: false }, app]),
+    /shared restrictions/,
+  );
   for (const change of [
     (a: App) => {
       a.route = { type: "sink", oneClickOrigins: [origin] };
@@ -177,6 +182,18 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
   assert.throws(() => registry([conflict, app]), /separate sender domain/);
   const spec = grant(app);
   const access = { live: [], rights: [...commercialRights] };
+  const closed = { ...spec, keys: [] };
+  assert.doesNotThrow(() => validatePolicy(regular, closed, false, access));
+  assert.throws(
+    () =>
+      validatePolicy(
+        regular,
+        { ...closed, route: "sink-secondary" },
+        false,
+        access,
+      ),
+    { status: 422, field: "route" },
+  );
   assert.equal(commercialProposal(app, spec), true);
   assert.doesNotThrow(() => validatePolicy(app, spec, true, access));
   for (const change of [
@@ -376,6 +393,7 @@ function productionFixture(t: TestContext) {
     generation = 2,
     clients = [der, cancel.raw.toString("base64")],
     at = now,
+    rotate = false,
   ) {
     const proposalRequest = { ...request, spec };
     const policy = {
@@ -394,12 +412,12 @@ function productionFixture(t: TestContext) {
         ...proposalRequest,
       }),
       registry: fingerprint(production),
-      mode: generation === 1 ? "check" : "active",
+      mode: provider === undefined ? "check" : "active",
       validUntil: new Date(at + 60000).toISOString(),
     };
     const pairs = production.credentials.slice(0, 4).map((k) => ({
       certificate:
-        k.scopes[0] === "messages.cancel"
+        rotate || k.scopes[0] === "messages.cancel"
           ? production.nextWorkload
           : production.workload,
       credential: k.sha256,
@@ -443,6 +461,17 @@ function productionFixture(t: TestContext) {
     issue,
     install,
     client,
+    rotate: (generation: number, active: boolean, at: number) =>
+      issue(
+        active
+          ? { ...proof, used: 1, observed: new Date(at).toISOString() }
+          : undefined,
+        request.spec,
+        generation,
+        [cancel.raw.toString("base64")],
+        at,
+        true,
+      ),
     follow: (a: App, read: () => unknown) =>
       followRenewals(a, read, pem(owner), pem(issuer)),
   };
@@ -504,6 +533,22 @@ test("M7-01/02 | activation proof must cover this SES route, use and reputation"
     /Unapproved/,
   );
   assert.equal(providerPreview(production, proof, now)?.ceiling.day, 100);
+  const full = {
+    ...proof,
+    day: production.capacity!.provider.day + proof.reserveDay,
+    used: 1,
+  };
+  assert.throws(() => verify(full), /Unapproved/);
+  assert.equal(verify({ ...full, retainedInPool: 1 }).policy.mode, "active");
+  for (const retainedInPool of [2, -1, 1001])
+    assert.equal(
+      providerPreview(production, { ...full, retainedInPool }, now),
+      null,
+    );
+  assert.throws(
+    () => verify({ ...full, used: 1001, retainedInPool: 1001 }),
+    /Unapproved/,
+  );
   for (const flag of [
     "oneClickVerified",
     "commercialApproved",
@@ -984,6 +1029,7 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     proof,
     install,
     follow,
+    rotate,
   } = productionFixture(t);
   const name = scope(app);
   const before = process.env.HC_ACCESS_WITNESS;
@@ -1025,11 +1071,15 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   await lab("ARCHIVE").query("insert into staff.archived(seq) values($1)", [
     event.seq,
   ]);
-  async function publish(file: ReturnType<typeof issue>) {
-    const b = install(app, file);
-    await publishBinding(platform, app);
+  async function publish(
+    file: ReturnType<typeof issue>,
+    target = app,
+    revision: string | null = null,
+  ) {
+    const b = install(target, file);
+    await publishBinding(platform, target);
     const head = [b.leaf.generation, b.digest, "0"];
-    process.env.HC_ACCESS_WITNESS = witness(head);
+    process.env.HC_ACCESS_WITNESS = witness(head, revision);
     return head;
   }
   const product = (right: Right) => ({
@@ -1040,24 +1090,56 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   await publish(issue(undefined, undefined, 1));
   const check = start();
   assert.deepEqual((await check.describeV2(writer)).senders, []);
-  for (const right of commercialRights) {
-    const who = product(right);
-    await scoped(
-      controls,
-      app,
-      "insert into hm_probe(scope,generation,credential,certificate) values($1,1,$2,$3)",
-      [name, credentialId(who.key.sha256), certificateId(who.peer)],
-    );
-    const probe = await check.probe(who, "pending", false);
-    await check.probe(who, probe.id, false);
+  async function probeAll(
+    api: Store,
+    generation: number,
+    identity: typeof product,
+  ) {
+    for (const right of commercialRights) {
+      const who = identity(right);
+      await scoped(
+        controls,
+        who.app,
+        "insert into hm_probe(scope,generation,credential,certificate) values($1,$2,$3,$4)",
+        [
+          name,
+          generation,
+          credentialId(who.key.sha256),
+          certificateId(who.peer),
+        ],
+      );
+      const probe = await api.probe(who, "pending", false);
+      await api.probe(who, probe.id, false);
+    }
   }
-  const file = issue(proof);
-  const head = await publish(file);
+  await probeAll(check, 1, product);
+  let file = issue(proof);
+  await publish(file);
   follow(app, () => file);
   const write = start();
   await write.ready(app);
   const send = start("worker");
   await send.ready(app);
+  const { policy: published } = file;
+  const access = {
+    live: [],
+    rights: [...commercialRights],
+    head: { mode: published.mode, expires: new Date(published.validUntil) },
+  };
+  for (const submit of [true, false])
+    assert.throws(
+      () => validatePolicy(app, request.spec, true, access, submit),
+      { status: 423, field: "publication" },
+    );
+  assert.doesNotThrow(() =>
+    validatePolicy(
+      app,
+      request.spec,
+      true,
+      { ...access, head: { mode: "active", expires: new Date(0) } },
+      false,
+    ),
+  );
   await scoped(
     platform,
     app,
@@ -1065,8 +1147,54 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     [leaseRoute(app)],
   );
   await intakeHeartbeat(lab("INBOX"), app, 1, true);
-  const id = randomToken();
   const content = { ...mail, to: [{ address: "local@hc-fixture.org" }] };
+  const key = randomToken();
+  const admitted = await write.submitV2(writer, content, key);
+  let handed = 0;
+  assert.ok(app.route.type === "ses-production");
+  const adapter = new SesTransport(app.route, async () => {
+    handed++;
+    return { MessageId: "signed-synthetic" };
+  });
+  assert.ok(await dispatch(send, app, adapter));
+  assert.deepEqual(await write.submitV2(writer, content, key), admitted);
+  assert.equal(await dispatch(send, app, adapter), false);
+  assert.equal(handed, 1);
+  assert.equal(
+    (
+      await write.get(
+        product("messages.read"),
+        admitted.recipients[0].messageId,
+      )
+    ).state,
+    "submitted",
+  );
+  assert.deepEqual(
+    await scoped(worker, app, "select outcome from hm_ledger where scope=$1", [
+      name,
+    ]),
+    [{ outcome: "debit" }],
+  );
+  // A renewal can serialize the same two public certificates in either
+  // order. Do not reinstall the follower or alter its existing pins.
+  const at = Date.now();
+  file = issue(
+    {
+      ...proof,
+      used: 1,
+      retainedInPool: 1,
+      observed: new Date(at).toISOString(),
+    },
+    request.spec,
+    3,
+    [...file.policy.clientCertificates].reverse(),
+    at,
+  );
+  const head = await publish(file, structuredClone(app));
+  assert.notEqual(expectedWitness(app), witness(head));
+  assert.equal((await write.describeV2(writer)).senders[0]?.class, "marketing");
+  assert.equal(expectedWitness(app), witness(head));
+  const id = randomToken();
   const receipt = await write.submitV2(writer, content, id);
   const paused = await control(
     controls,
@@ -1112,6 +1240,38 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
       ?.message.state,
     "cancelled",
   );
+  // While paused move all four rights onto the other approved leaf. The
+  // old writer certificate cannot carry over, even for connection checks.
+  const rotated = structuredClone(app);
+  const replacement = (right: Right) => ({
+    ...caller(rotated, right),
+    peer: rotated.nextWorkload!,
+  });
+  await publish(rotate(4, false, Date.now()), rotated, "1");
+  const checkNew = start();
+  await assert.rejects(
+    checkNew.describeV2({
+      ...replacement("messages.write"),
+      peer: rotated.workload!,
+    }),
+    { status: 403 },
+  );
+  await probeAll(checkNew, 4, replacement);
+  await publish(rotate(5, true, Date.now()), rotated, "1");
+  const renewed = start();
+  assert.deepEqual(
+    (await renewed.describeV2(replacement("messages.write"))).senders,
+    [],
+  );
+  assert.equal(
+    (
+      await renewed.get(
+        replacement("messages.read"),
+        receipt.recipients[0].messageId,
+      )
+    ).state,
+    "cancelled",
+  );
 });
 
 test("M7-03 | an occupied commercial slot leaves reserved identity capacity", async (t) => {
@@ -1141,4 +1301,53 @@ test("M7-03 | an occupied commercial slot leaves reserved identity capacity", as
   assert.equal(login?.purpose, "authentication");
   await store.releaseUnsent(news, reserved.attemptId);
   await store.releaseUnsent(auth, login!.attemptId);
+});
+
+test("M7-01/03 | expiration during quota evaluation cannot admit or consume a slot", async (t) => {
+  const start = Date.now();
+  const end = start + 30000;
+  const app = edit(fixture(t), (a) => {
+    caller(a, "messages.cancel").key.expiresAt = new Date(end).toISOString();
+  });
+  let now = start;
+  let crossDeadline = true;
+  const db = new Pool({ connectionString: process.env.HC_DB!, max: 1 });
+  t.after(() => db.end());
+  // Move only the isolated store clock, exactly at the quota query.
+  db.on("connect", (client) => {
+    client.query = new Proxy(client.query, {
+      apply(query, receiver, args) {
+        if (
+          crossDeadline &&
+          String(args[0]).startsWith("select rules from hm_rules")
+        )
+          now = end;
+        return Reflect.apply(query, receiver, args);
+      },
+    });
+  });
+  const store = new Store(db, vault, () => now);
+  await store.ready(app);
+  const writer = caller(app);
+  const id = randomToken();
+  await assert.rejects(store.submitV2(writer, mail, id), { status: 503 });
+  assert.equal(now, end);
+  now = start;
+  crossDeadline = false;
+  const read = caller(app, "messages.read");
+  await assert.rejects(store.lookupV2(read, id, false), { status: 404 });
+  const receipt = await store.submitV2(writer, mail, id);
+  crossDeadline = true;
+  assert.equal(await store.claim(app), undefined);
+  assert.equal(now, end);
+  assert.deepEqual(
+    await scoped(db, app, "select 1 from hm_ledger where scope=$1", [
+      scope(app),
+    ]),
+    [],
+  );
+  assert.equal(
+    (await store.get(read, receipt.recipients[0].messageId)).state,
+    "queued",
+  );
 });

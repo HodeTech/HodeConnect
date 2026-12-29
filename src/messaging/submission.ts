@@ -515,6 +515,17 @@ export async function submitV2(
     recipientTags,
   );
   await quota(t, meta, recipientTags, undefined, { maxCost, end });
+  if (t.commercialUntil !== undefined) {
+    // A quota read can wait past the signed grant or a lifecycle key.
+    const now =
+      t.epoch !== undefined
+        ? await primaryTime(t.db, clock)
+        : new Date(clock());
+    if (+now >= t.commercialUntil)
+      throw new Problem(503, "unavailable", undefined, 30);
+    verifyAccess(c, now);
+    if (now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
+  }
   const recipients = [];
   const readyState = due > t.now ? "scheduled" : "queued";
   for (const [i, j] of jobs.entries()) {

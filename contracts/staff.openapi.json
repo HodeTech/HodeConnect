@@ -9743,7 +9743,8 @@
                                   "route",
                                   "apiVersion"
                                 ],
-                                "additionalProperties": false
+                                "additionalProperties": false,
+                                "description": "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. An unexpired active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request."
                               },
                               "submit": {
                                 "type": "boolean"

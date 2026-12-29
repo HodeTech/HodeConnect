@@ -444,13 +444,22 @@ async function reserveMail(
   if (app.messaging) {
     const wait = await quotaDelay(t, r, cost, limits, position);
     if (wait) return wait;
-    if (t.epoch !== undefined) {
-      t.now = await primaryTime(t.db, clock);
+    if (t.epoch !== undefined || t.commercialUntil !== undefined) {
+      t.now =
+        t.epoch !== undefined
+          ? await primaryTime(t.db, clock)
+          : new Date(clock());
+      if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil)
+        return;
       if (t.now >= r.deadline) {
         await move(t, r, "expired", "expiry");
         return { revoked: true };
       }
-      if (t.now < r.due || !(await verifyGate(t, app, t.epoch))) return;
+      if (
+        t.now < r.due ||
+        (t.epoch !== undefined && !(await verifyGate(t, app, t.epoch)))
+      )
+        return;
     }
   }
   if (

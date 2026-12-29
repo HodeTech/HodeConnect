@@ -4,7 +4,8 @@
 
 ### 29 December 2026 · M7 local implementation
 
-- M7-01…03 review · Pin the traffic family and client certificate lifetime, check provider headroom before handoff, and rehearse cancellation after a signed control change.
+- M7-01…03 second review · Protect active renewal records from draft saves, reconcile rolling provider usage, recheck authorization after quota evaluation and verify a paused certificate change. Commercial setup now distinguishes installed credentials from active grants and shows SES-specific instructions.
+- M7-01…03 first review · Pin the traffic family and client certificate lifetime, check provider headroom before handoff, and rehearse cancellation after a signed control change.
 
 - M7-01 · [Explicit commercial scope](docs/decisions/0024-commercial.md), profile discovery, staff setup and template class. REST v2 2.2.0 and staff 1.6.0. No schema migration.
 - M7-02 · [One recipient and one-click headers](docs/integrations/subscriptions.md) per intent, including batch items. Products own consent, withdrawal and cancellation.

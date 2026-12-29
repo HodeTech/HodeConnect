@@ -13,7 +13,12 @@ function validNow(peer, now) {
 }
 // Installed inventory can include rotation spares. Only the current
 // signed pairs qualify for live access. The local demo has no signed head.
-export function effectiveRights(status, now) {
+export function effectiveRights(status, now, local = false) {
+  const head = status.head;
+  const current = head
+    ? head.matches && head.mode === "active" && Date.parse(head.expires) > now
+    : local && !status.peers.length;
+  if (!status.enabled || status.stopped || !current) return new Set();
   return new Set(
     status.keys
       .filter(
@@ -30,7 +35,8 @@ export function effectiveRights(status, now) {
                 validNow(peer, now),
             )),
       )
-      .flatMap((key) => key.scopes),
+      .flatMap((key) => key.scopes)
+      .filter((scope) => !status.paused || scope !== "messages.write"),
   );
 }
 function keyState(key, delta) {
@@ -310,7 +316,19 @@ export async function applications(ui, user, controls, navigate, appView) {
     target.insertBefore(search, rows[0]);
     search.after(empty);
   }
+  const publicationHold = t(
+    "Etkin ticari bağlantının yenilenmesi bu kayda bağlı. Değişiklik için gönderimi duraklatın, iptalleri uzlaştırın ve operasyonla planlı bakımda bağın süresinin dolmasını bekleyin.",
+    "Commercial renewal depends on this record. Pause sending, reconcile cancellations and coordinate a maintenance window with operations before letting the binding expire.",
+  );
   async function editInstalled(refresh) {
+    if (
+      user.commercial &&
+      head?.mode === "active" &&
+      Date.parse(head.expires) > Date.now()
+    ) {
+      notice(publicationHold, true);
+      return;
+    }
     const page = await command("applicationStatus", {
       currentOnly: true,
     });
@@ -385,7 +403,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (!status.enabled)
         return t("Yapılandırmada kapalı", "Disabled in configuration");
       if (!head)
-        return user.provider === "sink"
+        return user.provider === "sink" &&
+          env === "development" &&
+          !status.peers.length
           ? t("Yerel test etkin", "Local test enabled")
           : t("İmzalı yapılandırma yok", "No signed configuration");
       if (!head.matches)
@@ -1028,13 +1048,17 @@ export async function applications(ui, user, controls, navigate, appView) {
         hint(commercialHint),
       );
       if (user.role === "admin") {
-        const active = effectiveRights(status, now);
+        const active = effectiveRights(
+          status,
+          now,
+          env === "development" && user.provider === "sink",
+        );
         const missing = commercialRights.filter((k) => !active.has(k));
         if (missing.length)
           card.append(
             el(
               "strong",
-              t("Eksik yetkiler · ", "Missing permissions · ") +
+              t("Etkin olmayan işlemler · ", "Inactive operations · ") +
                 missing.map((k) => rights[k]).join(", "),
               "attention",
             ),
@@ -1211,7 +1235,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     const providers =
       user.role === "admin" && inv.messaging && user.providerManagement
-        ? providerWorkspace(ui, time)
+        ? providerWorkspace(ui, time, user.commercial)
         : null;
     if (providers)
       senders.append(
@@ -2269,6 +2293,10 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     async function saveFailed(error) {
+      if (error.status === 423 && error.field === "publication") {
+        notice(publicationHold, true);
+        return;
+      }
       if (error.status === 422 || error.field === "slug") {
         let page = 0;
         if (
@@ -2451,6 +2479,10 @@ export async function applications(ui, user, controls, navigate, appView) {
         form.append(l);
       }
     }
+    const commercialRoute = {
+      development: "sink",
+      production: "ses-production",
+    }[env];
     function provisioning() {
       form.append(
         h(t("Kurulum talebi", "Setup request")),
@@ -2532,8 +2564,10 @@ export async function applications(ui, user, controls, navigate, appView) {
           t("Teslimat sınıfı", "Delivery class"),
           "class",
           select(
-            Object.entries(deliveryClasses).filter(
-              ([kind]) => !installed || (kind === "marketing") === !!dedicated,
+            Object.entries(deliveryClasses).filter(([kind]) =>
+              installed
+                ? (kind === "marketing") === !!dedicated
+                : kind !== "marketing" || !!commercialRoute,
             ),
             t("Teslimat sınıfı", "Delivery class"),
           ),
@@ -2597,15 +2631,24 @@ export async function applications(ui, user, controls, navigate, appView) {
         const missing = commercial
           ? commercialRights.filter((k) => !plan.rights.includes(k))
           : [];
-        const problem = mixed
-          ? t(
-              "Ticari ve işlemsel profilleri ayrı uygulamalarda tanımlayın.",
-              "Separate commercial and service profiles into different applications.",
-            )
-          : missing.length
-            ? t("Eksik yetkiler · ", "Missing permissions · ") +
-              missing.map((k) => rights[k]).join(", ")
-            : "";
+        const route = form.querySelector('[name="delivery-route"]');
+        for (const option of route?.options ?? [])
+          option.disabled = commercial && option.value !== commercialRoute;
+        const problem =
+          commercial && s.route !== commercialRoute
+            ? t(
+                "Ticari gönderim için gereken rota · ",
+                "Required commercial route · ",
+              ) + routeName(commercialRoute)
+            : mixed
+              ? t(
+                  "Ticari ve işlemsel profilleri ayrı uygulamalarda tanımlayın.",
+                  "Separate commercial and service profiles into different applications.",
+                )
+              : missing.length
+                ? t("Eksik yetkiler · ", "Missing permissions · ") +
+                  missing.map((k) => rights[k]).join(", ")
+                : "";
         note.textContent = problem || commercialHint;
         note.className = problem ? "attention" : "hint";
         const seen = new Set();
@@ -2630,9 +2673,10 @@ export async function applications(ui, user, controls, navigate, appView) {
         invalidSetup = !!form.querySelector(":invalid");
       }
       validate();
+      return validate;
     }
     function deliveryFields() {
-      if (!installed) provisioning();
+      const validateRoute = !installed ? provisioning() : undefined;
       if (installed && !inv.routes.includes("sink")) {
         const capacity = (v) =>
           v ? v.second + " / s · " + v.day + " / " + t("gün", "day") : "—";
@@ -2693,15 +2737,18 @@ export async function applications(ui, user, controls, navigate, appView) {
           inv.routes.map((x) => [x, routeName(x)]),
           t("Rota", "Route"),
         );
+        route.name = "delivery-route";
         route.required = true;
         route.value = s.route;
         route.onchange = () => {
           s.route = route.value;
           setDirty(true);
+          validateRoute?.();
         };
         const routeLabel = el("label", t("Gönderim rotası", "Delivery route"));
         routeLabel.append(route);
         form.append(routeLabel);
+        validateRoute?.();
       }
       form.append(
         budget(s),

@@ -52,7 +52,12 @@ export function assertCommercial(app: App) {
 // one at a time and cannot see their neighbours.
 export function assertSeparateSenders(apps: App[]) {
   const domains = new Map<string, boolean>();
+  const project = (a: App) =>
+    [a.organization, a.environment, a.project].join("/");
+  const shared = new Set(apps.filter((a) => commercial(a.route)).map(project));
   for (const app of apps) {
+    if (shared.has(project(app)) && !app.sharedSafety)
+      throw new Error("Commercial projects require shared restrictions");
     const dedicated = commercial(app.route);
     for (const address of Object.values(app.from)) {
       if (!address) continue;

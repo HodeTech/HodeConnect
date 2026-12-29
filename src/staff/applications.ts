@@ -130,10 +130,27 @@ export function validatePolicy(
   app: App,
   spec: z.infer<typeof proposal>,
   installed: boolean,
-  access: Access,
+  access: Access & { head?: { mode: string; expires: Date } | undefined },
   submit = true,
 ) {
   const inv = inventory(app, access);
+  // A new revision supersedes staff.requested. Keep the archived request
+  // available for active commercial renewals, including while paused.
+  if (
+    installed &&
+    commercial(app.route) &&
+    access.head?.mode === "active" &&
+    +access.head.expires > Date.now()
+  )
+    throw new Denied(423, "publication");
+  if (
+    spec.provision?.senders.some((s) => s.class === "marketing") &&
+    !(
+      (app.environment === "development" && spec.route === "sink") ||
+      (app.environment === "production" && spec.route === "ses-production")
+    )
+  )
+    throw new Denied(422, "route");
   if (
     installed &&
     ((spec.provision &&

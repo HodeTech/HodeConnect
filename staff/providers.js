@@ -17,7 +17,7 @@ function configKey(config) {
   );
   return JSON.stringify(copy);
 }
-export function providerWorkspace(ui, time) {
+export function providerWorkspace(ui, time, commercial = false) {
   const {
     t,
     el,
@@ -471,7 +471,7 @@ export function providerWorkspace(ui, time) {
       ),
       hint(
         t("Yeni gönderimler için ", "New mail · ") +
-          ["primary", "zoho", "hold"]
+          (commercial ? ["primary", "hold"] : ["primary", "zoho", "hold"])
             .map((x) => name(x) + " " + count(draft, x))
             .join("  ·  "),
       ),
@@ -550,7 +550,16 @@ export function providerWorkspace(ui, time) {
       "card provider-tests",
       el("h3", t("Bağlantı ve teslimat testi", "Connection and delivery test")),
     );
-    if (!report.testing) {
+    if (commercial) {
+      panel.append(
+        hint(
+          t(
+            "Yalnız onaylı Amazon SES rotası kullanılabilir. Yazıcıyla /v2/capabilities ve /v2/messages/validate üzerinden gönderici ve ayrılma bağlantısını doğrulayın. Gerçek teslimat ve DKIM kontrolü için ayrı operasyon onayı gerekir.",
+            "Only the approved Amazon SES route is available. Check the sender and unsubscribe link with the writer via /v2/capabilities and /v2/messages/validate. Live delivery and DKIM verification require separate operational approval.",
+          ),
+        ),
+      );
+    } else if (!report.testing) {
       panel.append(
         hint(
           t(
@@ -879,9 +888,9 @@ export function providerWorkspace(ui, time) {
       );
     const links = box("tools section-links");
     const accounts = box(
-      "provider-pair",
+      commercial ? "stack" : "provider-pair",
       card("primary", report.primary),
-      card("zoho", report.alternative),
+      ...(commercial ? [] : [card("zoho", report.alternative)]),
     );
     const routing = rules(),
       probe = tests(),
