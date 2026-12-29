@@ -25,6 +25,8 @@ git show "$ADAY:contracts/v2.openapi.json" | openssl dgst -sha256
 git archive --format=tar "$ADAY" | openssl dgst -sha256
 ```
 
+`b8dcfdb` adayı için [birleşme kaydındaki](../roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) tam commit kimliğini ve ölçümleri kullanın. İnceleme sırasında aynı 2.1.0 etiketiyle farklı sözleşme özetleri üretildi. Daha yeni bir aday seçilirse o revizyonun dosyalarını yeniden ölçüp onaylayın.
+
 Beklenen değerleri ayrı incelemede onaylayın. Testin bunları çalışırken güncellemesine izin vermeyin. Arşiv özeti seçilen dosyalara, arşivleme seçeneklerine ve Git sürümüne bağlıdır. Tüm kaynak için ölçülen değeri alt dizin arşivine uygulamayın.
 
 Birleşme farklı bir commit ürettiyse revizyonu, özetleri ve eşleşme testini yeniden doğrulayın. `git archive` bir commit’ten tar üretirken commit kimliğini de yazar. Dosyalar ve OpenAPI özeti aynı kalsa bile tam arşiv özeti değişebilir. Eski sabitlemeye dönüldüğünde çalışma ortamının o sürümle uyumunu da sınayın.

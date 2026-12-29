@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 29 December 2026 · PR #9 merged
+
+- M6-01…04, M6-06 · [All five email tasks](docs/roadmap/acceptance.md#pr-9-merge) merged into `main` at `b8dcfdb`. [Source, contracts and package digests](docs/roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) identify the tested build. Service schema 015 and staff schema 004 are unchanged. SMS stays outside this delivery.
+- M4f-03, M4f-15, M4f-16 · [Consumer rehearsals](docs/roadmap/phases/04f-fleet/step6.md#pr-9-uyumluluğu) use temporary copies. Each product must pin and validate the deployment revision in its own CI. Production rollout and sending remain separate decisions.
+
 ### 29 December 2026 · M6 review
 
 Local synthetic qualification only. No production or provider approval.

@@ -616,3 +616,16 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 29 Aralık 2026 · Codex · M6-04 · T108. [Denetim, etkinleştirme ve iptal](phases/06-service-mail/implementation.md#t108--yerel-keşif-ve-iptal) yerel HTTPS ve ayrı sertifikalarla geçti. Üretim onayı verilmedi.
 
 29 Aralık 2026 · Codex · M6-03, M6-04, M6-06 · T107–109. [PR #9 ikinci incelemesi](phases/06-service-mail/implementation.md#pr-9-ikinci-inceleme) ve [hedef ön kontrolü](../integrations/notifications.md) için yerel kanıt eklendi. T107 ve T109 tarayıcıda bağlantı kesintisinden sonra tüm özgün sorgu anahtarlarının korunmasını ve kendiliğinden gönderim yapılmamasını kapsar. İki tüketici aynı aday revizyon ve ortamda doğrulanmalı. Saha yayını ve bağımsız onay açık kalır.
+
+## PR 9 merge
+
+**29 Aralık 2026 · İnceleyen Codex · M6-01, M6-02, M6-03, M6-04, M6-06 · T105–109.** [PR #9](https://github.com/HodeTech/HodeConnect/pull/9) saat 14.56 TSİ’de 13 commit ve 90 dosyayla `main` dalına alındı. [`b8dcfdb`](https://github.com/HodeTech/HodeConnect/commit/b8dcfdb9cec8753165650ac9ccea4b0480ff7aee) ve `9eca0dc` aynı Git ağacını içeriyor. [Beş e-posta görevinin](phases/06-service-mail/README.md) geliştirmesi ve sentetik doğrulaması tamamlandı.
+
+| Denetim | Sonuç ve sınır |
+| --- | --- |
+| GitHub Actions · Ubuntu 24.04 | [development](https://github.com/HodeTech/HodeConnect/actions/runs/52512782423) ve [PR #9](https://github.com/HodeTech/HodeConnect/actions/runs/52512790856) geçti. [main](https://github.com/HodeTech/HodeConnect/actions/runs/52515306200) doğrulaması da geçti. Özel ortam ve sunucu şablonları, Chrome, geri yükleme, sentetik yük, izleme ve temiz yayın paketi sınandı. |
+| SonarCloud · M2-09, M4e-17 | [PR](https://github.com/HodeTech/HodeConnect/runs/162463084217) ve [main](https://github.com/HodeTech/HodeConnect/runs/162471670542) kalite kapıları geçti. PR’da 35 açık kayıt sıfırlandı. [Ana dalda](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main) önceki 77 bakım kaydının kimlikleri aynı. 49’u S1192, 13’ü S3776, 15’i diğer kurallar. Açık hata, güvenlik açığı ve inceleme bekleyen güvenlik noktası yok. |
+| Yerel · T105–109 | [355 hizmet ve 10 araç testi, 7 entegrasyon testi](phases/06-service-mail/implementation.md#pr-9-ikinci-inceleme), üç ekran genişliğinde konsol, altı rol ve iki dilde panel geçti. [Birleşmiş sürüm](phases/06-service-mail/implementation.md#birleşmiş-sürüm) ile amd64 ve arm64 imajları ağsız sınandı. |
+| Ürünler · M4f-03, 15, 16 · T88, T100–101 | [Geçici kopyalarda](phases/04f-fleet/step6.md#pr-9-uyumluluğu) 7 Portal testi ve 30 UptimeFinch örneği geçti. Kalıcı sabitlemeler, iki ürünün kendi CI sonuçları, etkinleştirme ve hedef yükü açık. |
+
+**Kabul kararı.** M6-08 · T110 kapsam dışı ve planlı. M6 e-posta görevleri `local` durumunda. [M4, M4e ve M4f saha koşulları](phases/06-service-mail/README.md), bağımsız yayın onayı ve [hedefte mTLS tekrar deneyi](phases/06-service-mail/implementation.md#açık-kanıt-ve-kararlar) açık. Yeni yetenekler varsayılan olarak kapalı. [Son kayıtlı yönetim yayını](#pr-6-merge-and-manual-management) değişmedi.

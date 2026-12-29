@@ -1,6 +1,6 @@
 # HodeConnect dokümantasyonu
 
-**28 Aralık 2026 · [M6 e-posta çalışmaları](roadmap/phases/06-service-mail/implementation.md) yerelde doğrulandı.** REST v2 sözleşmesi 2.1.0 ile [bağımsız toplu kabul](integrations/batch.md) ve [imzalı olay bildirimleri](integrations/notifications.md) isteğe bağlıdır. Personel API’si 1.5.0, hizmet şeması 015. [PR #8 ile birleşen M5](roadmap/acceptance.md#pr-8-merge) sonrasında [saha kabulü ve ürün sabitlemeleri](roadmap/README.md#sıradaki-işler) açık. SMS kapsam dışı.
+**29 Aralık 2026 · [PR #9](roadmap/acceptance.md#pr-9-merge) ile M6’nın beş e-posta görevi `main` dalına alındı.** [Birleşmiş sürüm](roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) `b8dcfdb`, REST v2 sözleşmesi 2.1.0 ve personel API’si 1.5.0 kullanır. [Toplu kabul](integrations/batch.md) ve [imzalı olay bildirimleri](integrations/notifications.md) ayrı izinle açılır. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ürünlerin kendi CI doğrulaması, gönderime kapalı kurulum ve saha kabulüdür. SMS kapsam dışındadır.
 
 **[Uygulama entegrasyon standardı](integrations/README.md)** · [Şablon oluşturma](integrations/template-library.md) · [Hata yönetimi](integrations/operations.md) · [Gözlemlenebilirlik](integrations/observability.md) · [Özel ağ ve mTLS](integrations/network.md) · [Ürün teslim formu](integrations/template.md) · [Olaylar ve kurtarma](integrations/events.md)
 

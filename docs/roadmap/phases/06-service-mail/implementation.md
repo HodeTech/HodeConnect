@@ -43,7 +43,7 @@ Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 
 
 **28 Aralık 2026 · İlk tur · M6-04, T108.** İki inceleme ile [bağlama](../../../../src/access/binding.ts), [ürün etkinliği](../../../../src/storage/transaction.ts), hata sınıfları ve işletim sınandı. Beş ürün hakkı korunarak ayrıca bildirim okuyucusu kullanılabilir. İşçi ürünün bağlantı zamanını güncellemez. API adı imzalı SNI ile eşleşir. Yetki boş sayfada da denetlenir. Geçersiz imleç, değişmiş bekleyen olay, kapanış, büyük ret gövdesi ve yerel kayıt hatası ayrı ele alındı. [İmzalı altı çift](../../../../test/private.test.ts), [katı keşif](../../../../test/v2contract.test.ts) ve [bildirim](../../../../test/notifications.test.ts) dahil 343 test geçti. Deneyde dört saniye yanıt vermeyen hedef varken ayrı ürün okuyucusu ilerledi. Alıcı veritabanı yeniden açıldı. İki ileti iki nesilde dört ayrı bildirim kaydı ve yalnız iki işlem üretti.
 
-**Uyumluluk kararı.** Ana dalda 2.0.0 sözleşmesi ve tekil keşif var. Yeni genişletme uç noktası ara geliştirme commit’lerinde değişti. Dağıtılmamış iki alanlı taslağı yayımlanmış sözleşme saymadık. 2.1.0 üç sabit alan kullanır. [Güncel örnek](../../../integrations/batch.md) ve istemci birlikte alınmalı. Eski tekil yanıtlar korunur.
+**Uyumluluk kararı.** İlk inceleme sırasında ana dalda (`c628fbf`) 2.0.0 sözleşmesi ve tekil keşif vardı. Yeni genişletme uç noktası ara geliştirme commit’lerinde değişti. Dağıtılmamış iki alanlı taslağı yayımlanmış sözleşme saymadık. 2.1.0 üç sabit alan kullanır. [Güncel örnek](../../../integrations/batch.md) ve istemci birlikte alınmalı. Eski tekil yanıtlar korunur.
 
 ### Adım 2 ikinci inceleme
 
@@ -76,7 +76,7 @@ Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 
 
 ### İnceleme sonrası doğrulama
 
-29 Aralık 2026 · Codex · M6-03, M6-04, M6-06. macOS arm64, Node 22.23.1, geçici PostgreSQL, SQLite, yerel TLS ve sentetik taşıma. [REST v2 2.1.0](../../../../contracts/v2.openapi.json) SHA-256 `922b31d5e87eac1a454924892bc75fbcf72a33c8786addb3dfe5d67071cd6844`, [personel 1.5.0](../../../../contracts/staff.openapi.json) SHA-256 `64b4e6cc628e6e49c3d356705fec4b9bb03afff98023d7919189efd84c7aa968`. Her iki ürün kendi CI’ında birleştirilecek sürümün gerçek dosyalarını yeniden ölçer.
+29 Aralık 2026 · Codex · M6-03, M6-04, M6-06. Bu ara incelemenin ürün sözleşmesi özeti tarihseldir. Sabitleme için [birleşmiş sürümü](#birleşmiş-sürüm) esas alın. macOS arm64, Node 22.23.1, geçici PostgreSQL, SQLite, yerel TLS ve sentetik taşıma. [REST v2 2.1.0](../../../../contracts/v2.openapi.json) SHA-256 `922b31d5e87eac1a454924892bc75fbcf72a33c8786addb3dfe5d67071cd6844`, [personel 1.5.0](../../../../contracts/staff.openapi.json) SHA-256 `64b4e6cc628e6e49c3d356705fec4b9bb03afff98023d7919189efd84c7aa968`. Her iki ürün kendi CI’ında dağıtım adayının gerçek dosyalarını yeniden ölçer.
 
 - `pnpm verify` biçim, türler, dokümanlar, hizmet, sözleşme üretimi ve araç testlerini kapsar. Konsol, panel, entegrasyon, Prometheus, imaj ve paket provaları ayrı çalıştırılır.
 - `node scripts/console-check.mjs` ile 320, 390 ve 1440 pikselde sekiz uzun anahtar, klavye, eksik yanıt ve tamamlanmış istek sonrası oturum sonu sınandı. `node scripts/local.mjs integration` ile yedi test geçti. `pnpm observe:rules` ve `node scripts/observe.mjs check` ile ret, izleme kesintisi ve toparlanma doğrulandı.
@@ -109,3 +109,24 @@ Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 
 - Okuyucu yenilenirken iki anahtar aynı hedefin onaylı plan özetine bağlanabilir. Tek çalışan kuralı süreç yönetiminde uygulanır. Bağ, nesil ve yetki onayını veritabanı geçişiyle değiştirmedik.
 - Kaynakta 401/403 sonrası otomatik deneme yapılmaz. İşçi yetkisi yeniden doğrulanır. Ön kontrol kalıcı teslimat kanıtı değildir. Yüksek hacim için sahada gecikme ve tekilleştirme sınanmalıdır.
 - Öğe kökündeki `/` geçerli hata yoludur. Zarfın `/items` yolu öğe hatasında reddedilir. Eski okuma işlemlerinin ilave alanlara toleransı korunur. [İstemci](../../../integrations/email.md) ilgili üç kaynakla birlikte güncellenir.
+
+## Birleşmiş sürüm
+
+29 Aralık 2026 · Codex · M6-01…04, M6-06 · T105–109 · [PR #9 ve CI sonuçları](../../acceptance.md#pr-9-merge)
+
+[PR #9](https://github.com/HodeTech/HodeConnect/pull/9) birleşmesinin [`b8dcfdb9cec8753165650ac9ccea4b0480ff7aee`](https://github.com/HodeTech/HodeConnect/commit/b8dcfdb9cec8753165650ac9ccea4b0480ff7aee) commit’i ve son PR commit’i `9eca0dc` aynı dosya ağacını içerir. Kaynak arşivi commit kimliğini de taşır. Bu tablo yalnız birleşme commit’i için geçerlidir. Önceki 2.1.0 deneme özetlerinin yerine aşağıdaki [dosyaları ölçün](../../../integrations/compatibility.md). Güncel dal ucu ilerlediğinde dağıtım için seçilen tam revizyonu kullanın.
+
+| Girdi veya çıktı | SHA-256 |
+| --- | --- |
+| [Ürün REST v2 · 2.1.0](https://github.com/HodeTech/HodeConnect/blob/b8dcfdb9cec8753165650ac9ccea4b0480ff7aee/contracts/v2.openapi.json) | `4040b543d157608587c90629b2e41f172c02556fff2f0dbc5aedce9903c6fc48` |
+| Tam kaynak · `git archive --format=tar b8dcfdb` | `48e40717fcbd315a1bbd30b22c0994caa4faabec9662b1e9193537d7f2d84405` |
+| [Personel API’si · 1.5.0](https://github.com/HodeTech/HodeConnect/blob/b8dcfdb9cec8753165650ac9ccea4b0480ff7aee/contracts/staff.openapi.json) | `64b4e6cc628e6e49c3d356705fec4b9bb03afff98023d7919189efd84c7aa968` |
+| [İmzalı bildirim örneği](https://github.com/HodeTech/HodeConnect/blob/b8dcfdb9cec8753165650ac9ccea4b0480ff7aee/contracts/notification-vector.json) | `5d0b2013022a8942ebd1bbeab787c67e5a24e157eff0a17a22ff1505f4921618` |
+| Yerel uygulama paketi | `037e12dd4416a3ca60bb11a3fb845436be95b8451c6f88077c8621674d9a449b` |
+| SQL paketi | `ca5f0b7aa45e49614b5284ccd7766e3520218c6c74eba4ca22d8b5efcc7d472a` |
+| Yerel Linux amd64 imaj kimliği | `f3a3c4c748b96e66d1af669302ed3d1641c967a8384e8ff68bcff53d277027e9` |
+| Yerel Linux arm64 imaj kimliği | `6e19ef4158aa4e41638688a1c49ed2768af9ed9c9c780b0558587262163d8c9f` |
+
+**Doğrulama.** Temiz birleşme revizyonunda macOS arm64, Git 2.54.0 (Apple Git-157), Node 22.23.1, pnpm 12.18.0 ve Docker ile `pnpm release:image` ve `DOCKER_DEFAULT_PLATFORM=linux/amd64 pnpm release:image` geçti. [Ağsız imaj provası](../../../../scripts/image-smoke.mjs) ve [iki tüketiciyle uyumluluk](../04f-fleet/step6.md#pr-9-uyumluluğu) yerel kanıttır. İmaj kimlikleri bu iki derlemeye özgüdür. Yayın sahibi kurulacak paketi ve imajı yeniden doğrular.
+
+**Geçiş ve geri dönüş.** SQL paketi [PR #8](../05-portability/implementation.md#birleşmiş-sürüm) ile aynı. Hizmet 015, personel 004 ve ileti biçimi 13 korunur. [Geçiş sırasına](../../../engineering/delivery.md#m6--rest-v2-extensions-and-staff-150) göre defteri ve yedeği doğrulayın. Uyumlu panel ve API’yi birlikte kurun. Yeni izinleri ayrı sınayın. Sorunda yeni toplu kabulü ve işçiyi durdurun, özgün öğe anahtarları ve bağımsız ürün okuyucusuyla uzlaştırın. [Geri dönüşte](../../../runbooks/notifications.md#eski-sürüme-dönüş) uyumlu eşlemeleri, izinleri, paneli, API’yi ve tüketici sabitlemelerini birlikte geri alın. Ürün CI’ları, hedef ortam kabulü ve gönderim onayı açık.
