@@ -30,11 +30,11 @@
 
 ## Üretime geçmeden önce
 
-29 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. [PR #9 ile birleşen sürümün](../06-service-mail/implementation.md#birleşmiş-sürüm) sahada kullanımı için şu kanıtlar gerekir.
+30 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. [PR #10 ile birleşen sürümün](../07-campaigns/implementation.md#birleşmiş-sürüm) sahada kullanımı için şu kanıtlar gerekir.
 
 | Sıra | Sorumlu ve görev | Gereken kanıt |
 | --- | --- | --- |
-| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki ürün de dağıtım adayının kaynak revizyonu ve sözleşme özetini kendi deposunda sabitler, kendi CI’ında sınar ve sonucu hedef ortama bağlar. [PR #9 geçici kopyaları](step6.md#pr-9-uyumluluğu) yerel uyumu gösterir. [`c628fbf`](../05-portability/implementation.md#birleşmiş-sürüm) ve [önceki kopyalar](step6.md#pr-8-uyumluluğu) yalnız PR #8’in tarihsel kanıtıdır. |
+| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki ürün de dağıtım adayının kaynak revizyonu ve sözleşme özetini kendi deposunda sabitler, kendi CI’ında sınar ve sonucu hedef ortama bağlar. [PR #10 geçici kopyaları](step6.md#pr-10-uyumluluğu) yerel uyumu gösterir. [PR #9](step6.md#pr-9-uyumluluğu) önceki sürüme aittir. [`c628fbf`](../05-portability/implementation.md#birleşmiş-sürüm) ve [önceki kopyalar](step6.md#pr-8-uyumluluğu) yalnız PR #8’in tarihsel kanıtıdır. |
 | 2 | Yayın sahibi · 04, 14 | Birleşmiş commit için doğrulanmış imaj, [imzalı ürün kararı](../../../runbooks/product-release.md), çalışan kurulumun yedeği ve güvenli geri dönüş. Kayıp penceresini ölç, otomatik dış yedek kapalıyken garanti verme. |
 | 3 | Operasyon · 05, 06, 13 | Hedefte özel ağ ayrımı, yetki iptali, kasa ve sertifika devri, bağımsız alarm teslimi. Yönetim erişimi ve diğer ürünler kesintisiz kalmalı. |
 | 4 | Operasyon ve ürün · 02, 07, 10, 15 | Hedefte 24 saat ölçüm, gerçek hesap, kimlik, DKIM ve geri bildirim hattı, iki yenileme, ayrı gönderim onayı ve kontrollü teslimat. Abonelik başlıklarını imzalı çıktıda doğrulamadan bu seçeneği açma. |

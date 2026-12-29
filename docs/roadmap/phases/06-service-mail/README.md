@@ -6,11 +6,11 @@
 
 **28 Aralık 2026 · Geliştirme kararı.** [Karar 0023](../../../decisions/0023-service-mail.md) kapsamındaki çalışmalar sentetik ortamda yapılır. SMS, kullanıcı kararıyla bu sürümün kapsamı dışında kalır. M6-08 yalnız ileride ihtiyaç doğarsa ele alınır.
 
-**29 Aralık 2026 · [PR #9 birleşti](../../acceptance.md#pr-9-merge).** Kapsamdaki beş e-posta görevi tamamlandı. `local` durumu geliştirme ve sentetik doğrulamayı kaydeder. [Birleşmiş sürüm](implementation.md#birleşmiş-sürüm) REST v2 2.1.0 ve personel API’si 1.5.0 kullanır. M6-08 ayrı bir ihtiyaç kararı beklediğinden tüm faz `active` kalır.
+**29 Aralık 2026 · [PR #9 birleşti](../../acceptance.md#pr-9-merge).** Kapsamdaki beş e-posta görevi tamamlandı. `local` durumu geliştirme ve sentetik doğrulamayı kaydeder. [PR #9 sürümü](implementation.md#birleşmiş-sürüm) REST v2 2.1.0 ve personel API’si 1.5.0 kullanıyordu. [PR #10](../07-campaigns/implementation.md#birleşmiş-sürüm) ile sürümler 2.2.0 ve 1.6.0 oldu. M6-08 ayrı bir ihtiyaç kararı beklediğinden tüm faz `active` kalır.
 
 - [x] **M6-01, 02, 03, 06 · T105–107, T109** · [Tekil ve toplu kabul, süre, iptal ve uzlaştırma](implementation.md#adım-1--m6-01-m6-02-m6-03-m6-06).
 - [x] **M6-04 · T108** · [İmzalı olay bildirimi, tekrar, kesinti ve yetki iptali](implementation.md#t108--yerel-keşif-ve-iptal).
-- [ ] **Ürün ve ortam doğrulaması** · [Geçici eşleşme deneyi](../04f-fleet/step6.md#pr-9-uyumluluğu) sonrasında ürün CI’ları ve [hedef ortamda geçiş](../../../engineering/delivery.md#m6--rest-v2-extensions-and-staff-150) bekleniyor.
+- [ ] **Ürün ve ortam doğrulaması** · [PR #10 uyumluluk provası](../04f-fleet/step6.md#pr-10-uyumluluğu) sonrasında ürün CI’ları ve [hedef ortamda geçiş](../../../engineering/delivery.md#m7--rest-v2-220-and-staff-160) bekleniyor.
 
 **Saha başlangıcı.** M4 saha kabulünü ve açılacak yetenek için ürün ihtiyacını doğrulayın. [M4e](../04e-messaging/README.md) ve [M4f](../04f-fleet/README.md) kanıtlarını dağıtılacak aynı revizyon ve hedef ortamla eşleştirin. Her iki ürünün bu adayı sabitlediğini ve kendi CI’ında sınadığını doğrulayın. Eşleşme veya sonuç eksikse saha geçişini durdurun. Ürüne ait iş senaryosunun doğruluğunu ürün sahibi sınar. Şema uyumunu ve taşıma sonucunu platform sınar.
 

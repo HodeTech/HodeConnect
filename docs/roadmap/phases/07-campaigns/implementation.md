@@ -2,6 +2,8 @@
 
 29 Aralık 2026 · Platform, ürün ve operasyon · [Faz ve senaryolar](README.md) · [Karar 0024](../../../decisions/0024-commercial.md) · [Kabul](../../acceptance.md#m7-yerel-doğrulama) · [Sürüm notları](../../../../CHANGELOG.md)
 
+[Birleşmiş sürüm ve dosya özetleri](#birleşmiş-sürüm) · [PR #10 kabul kaydı](../../acceptance.md#pr-10-merge)
+
 `development` üzerinde `5129754` kararını izleyen tek teslim adımı. Teklif, taşıma ve durdurma birlikte uygulandı. Teklif kaydetmek erişimi etkinleştirmez. Üretime yayın veya sağlayıcı onayı verilmedi.
 
 | Görev | Uygulama ve kullanıcı etkisi | Doğrulama |
@@ -75,7 +77,7 @@ M4, M4f-10 ve M6-06 saha kanıtları, gerçek üründe kalıcı tercih ve kesint
 - Yetki ve maliyet alarmlarında yeni alıcı, şablon veya sertifika etiketi yoktur. Mevcut kapsam metrikleri, paneldeki 423 ve bağımsız dış defter birlikte okunur. İki başlık ve URL’nin korunması yerel zarf testidir. Canlı posta kutusu veya tüm günlüklerin redaksiyon onayı değildir.
 - Alıcı tercih sunucusu, belirteç üretimi ve uzun vadeli tercih saklama ürün sorumluluğundadır. HodeConnect bu URL’yi çağırmaz. İstemci gösterimi için gönderilebilir sabit bir ticari adres eklenmedi. [Sözleşme örneği](../../../../contracts/v2.openapi.json) yalnız sentetik veri içerir.
 - [Üç deneme](../../../../src/messages/transitions.ts) politikası ve ileti son tarihi korunur. Sürenin ötesinde yeniden deneme ve belirsiz sonucu otomatik gönderme yoktur. İşçi son işlemden sonra başlayan aktarımı geri alamaz.
-- SonarCloud ana dalında 77 eski bildirim incelendi. 50 kayıt yayımlanmış PostgreSQL geçişlerini PL/SQL olarak yorumlayan tekrar ve satır sonu kurallarıdır. Geçiş özetleri korunur. Dört IP kaydı özel ağ sözleşmesi ve yalıtılmış örneklere aittir. İki `tabindex` kaydırılabilir yanıt ve rehberin klavyeyle erişimini sağlar. Bir kayıt [personel JSON testi](../../../../test/staff-wire.ts) içindir. Bu test tarih ve tanımsız alanların JSON aktarımını özellikle sınar. Kalan 20 kayıt için koşul, kalıp ve işlev ayrımları uygulandı. Ana dal analizi birleştirmeden sonra güncellenir.
+- SonarCloud ana dalında 77 eski bildirim incelendi. 50 kayıt yayımlanmış PostgreSQL geçişlerini PL/SQL olarak yorumlayan tekrar ve satır sonu kurallarıdır. Geçiş özetleri korunur. Dört IP kaydı özel ağ sözleşmesi ve yalıtılmış örneklere aittir. İki `tabindex` kaydırılabilir yanıt ve rehberin klavyeyle erişimini sağlar. Bir kayıt [personel JSON testi](../../../../test/staff-wire.ts) içindir. Bu test tarih ve tanımsız alanların JSON aktarımını özellikle sınar. Kalan 20 kayıt için koşul, kalıp ve işlev ayrımları uygulandı. [Birleşme sonrasında](../../acceptance.md#pr-10-merge) önceki 77 kaydın 14’ü kapandı. Altı karmaşıklık kaydı dahil 63 bakım kaydı açık kaldı.
 
 **Tarihsel paket** · `f44e1baf52b1d4e64b7ea4d7080d797b6647b5f4` için REST v2, personel sözleşmesi ve yerel paket özetleri yukarıdaki `5f0e9fc` değerleriyle aynıydı. Git tar arşivi `1c4ac4b74e0e1a87b843bc076cccd4dd14294cad7b09e62bd8e5347846353e98`, SQL `ca5f0b7aa45e49614b5284ccd7766e3520218c6c74eba4ca22d8b5efcc7d472a`, yerel linux/amd64 imajı `e01f0ee495241f91e4ec1bf2716778919fa50409b49198b7a35850391a412758`. Kayıt deposuna yayın yapılmadı. Dağıtım ve iki ürünün CI sabitlemeleri için seçilen yeni commit’i yeniden ölçün.
 
@@ -107,7 +109,7 @@ Düzeltme sonrasında aynı senaryo tek sağlayıcı çağrısını, kayıtlı k
 
 30 Aralık 2026 · M7-01…03 · Codex. [İncelenen sürüm](https://github.com/HodeTech/HodeConnect/commit/9934296e79026261438a9f811d4de6dd2d40b79f) için geçmiş kontrol kaydı aşağıdadır. Tablo yeni dağıtım adayı için kullanılamaz.
 
-**Bu düzeltmenin sözleşmeleri.** REST v2 2.2.0 için SHA-256 `528aba2c816d1f8cc69c2824cf0f762e6697afaec1f63dee4e574f11db2e95b8`, personel 1.6.0 için `61deb333ab996c4e17984e61c5eb065e7a64b8e6d9c886ab44c05c0ec196f8ee`. [PR 10](https://github.com/HodeTech/HodeConnect/pull/10) açıklamasındaki arşiv, paket, SQL ve imaj özetlerini yalnız belirtilen tam revizyonda kullanın. [CI ve SonarCloud](https://github.com/HodeTech/HodeConnect/pull/10/checks) sonucu aynı revizyonda doğrulanana kadar beklemededir. Birleşen revizyonda temiz derleme ve sabitleme tekrarlanır.
+**Bu düzeltmenin sözleşmeleri.** REST v2 2.2.0 için SHA-256 `528aba2c816d1f8cc69c2824cf0f762e6697afaec1f63dee4e574f11db2e95b8`, personel 1.6.0 için `61deb333ab996c4e17984e61c5eb065e7a64b8e6d9c886ab44c05c0ec196f8ee`. [PR #10](https://github.com/HodeTech/HodeConnect/pull/10) açıklamasındaki arşiv ve imaj değerlerini yalnız orada belirtilen commit için kullanın. [Birleşen revizyon](#birleşmiş-sürüm) için yeniden ölçülen değerleri kullanın.
 
 | `9934296` geçmiş kanıt | SHA-256 |
 | --- | --- |
@@ -156,3 +158,26 @@ Geçmiş yerel kanıt yalnız `8892dae` için geçerlidir. Arşiv SHA-256 `2508f
 30 Aralık 2026 · M7-02, M7-03 · Codex. `fc1e13a` üzerindeki iki inceleme yorumu [yerel testlerde](../../../../test/commercial.test.ts) yeniden üretildi. Önce 370 testten yalnız ikisi başarısız oldu. T112 için iki bağlantıdan biri kontrol geçmişini okurken diğerinde farklı birincil kimliği benzetildi. [Sonuç işlemi](../../../../src/storage/transaction.ts) bu duruşu artık erişim beklemesine çeviremez. Taşıma yeniden denenmez. Birincil değişiminde [bağımsız uzlaştırma](../../../runbooks/private.md#m4d-12--birincil-sunucu-değişikliği) gerekir. T113 için [sayaçlar](../../../../src/observability/metrics.ts) ticari kapsamda işlem başına sıfırdan başlar. İlk tarama sonrasında doğrulama ve gönderim isteklerinden gelen birer 503 ayrı ölçülür. Sözleşmeler ve [önceki saha ve geri dönüş koşulları](#pr-10-ikinci-inceleme) korunur. Düzeltmeden sonra `pnpm verify` ile 370 servis ve 10 araç testi, `pnpm observe:rules` ile alarm denetimleri geçti. Gerçek veritabanı devri yapılmadı.
 
 30 Aralık 2026 · M7-02 · Codex. `2ab749d` için SonarCloud, işlem yöneticisinde S3776 bildirdi. Sonuç kaydının [son birincil kontrolü](../../../../src/storage/transaction.ts) ile `COMMIT` çağrısı aynı küçük işleve alındı. T112 ve yukarıdaki doğrulama, saha ve dönüş sınırları geçerlidir.
+
+## Birleşmiş sürüm
+
+30 Aralık 2026 · Codex · M7-01…03 · T111–113 · [PR #10 ve CI sonuçları](../../acceptance.md#pr-10-merge)
+
+[`5d57c667176f34ecc66a6bca0a05b4d7bc445f70`](https://github.com/HodeTech/HodeConnect/commit/5d57c667176f34ecc66a6bca0a05b4d7bc445f70) ile son PR commit’i `bcdac96` aynı dosya ağacına sahip. Tam Git arşivi commit kimliğini de içerdiği için özeti değişti. Önceki denemelerin tabloları tarihsel kanıttır. Aşağıdaki değerler yalnız bu birleşme revizyonunu tanımlar.
+
+| Girdi veya çıktı | SHA-256 |
+| --- | --- |
+| [Ürün REST v2 · 2.2.0](https://github.com/HodeTech/HodeConnect/blob/5d57c667176f34ecc66a6bca0a05b4d7bc445f70/contracts/v2.openapi.json) | `528aba2c816d1f8cc69c2824cf0f762e6697afaec1f63dee4e574f11db2e95b8` |
+| Tam kaynak · `git archive --format=tar 5d57c66` | `93910470bbb474967a15423485e1723c6fe77894d11d2d95777ff9a9f1db4d71` |
+| [Personel API’si · 1.6.0](https://github.com/HodeTech/HodeConnect/blob/5d57c667176f34ecc66a6bca0a05b4d7bc445f70/contracts/staff.openapi.json) | `61deb333ab996c4e17984e61c5eb065e7a64b8e6d9c886ab44c05c0ec196f8ee` |
+| [İmzalı bildirim örneği](https://github.com/HodeTech/HodeConnect/blob/5d57c667176f34ecc66a6bca0a05b4d7bc445f70/contracts/notification-vector.json) | `5d0b2013022a8942ebd1bbeab787c67e5a24e157eff0a17a22ff1505f4921618` |
+| Yerel uygulama paketi | `bc5efb5aa6b477d743b086adc248ed84594a532c941fbe8d2f1e9d0a7325ef15` |
+| SQL paketi | `ca5f0b7aa45e49614b5284ccd7766e3520218c6c74eba4ca22d8b5efcc7d472a` |
+| Yerel Linux amd64 imaj kimliği | `2ae057c31cfa1d7630be24d3af3d8f9b989cc96b58e94614e5840ec77e4089cb` |
+| Yerel Linux arm64 imaj kimliği | `07995d83c16cc6ba839e90f9582a1df2f63ede0bad65357cce376be4bbfbb693` |
+
+**Ortam ve sonuç.** Temiz birleşme revizyonunda macOS arm64, Git 2.54.0, Node 22.23.1, pnpm 12.18.0 ve Docker ile iki mimaride `pnpm release:image` çalıştırıldı. İki imaj ve `pnpm release:check` aynı uygulama paketini üretti. 52 olumsuz senaryo reddedildi. [Ayrı doğrulama](../../../../scripts/release.mjs) geçici prova imzalarını ve 92 bağımlılık kaydını doğruladı. İmaj kimlikleri yerel derlemelere özgüdür. Üretim yayını yapılmadı.
+
+**Tüketiciler.** [Geçici ürün kopyaları](../04f-fleet/step6.md#pr-10-uyumluluğu) bu revizyonda sınandı. [Uyumluluk adımlarını](../../../integrations/compatibility.md) seçilen dağıtım adayıyla kalıcı olarak uygulayın. `marketing` sınıfı, gerçek izin kaynağı, imzalı başlıklar, gönderici itibarı ve hedef yük için [saha koşulları](README.md) açık.
+
+**Geçiş ve geri dönüş.** SQL paketi [PR #9](../06-service-mail/implementation.md#birleşmiş-sürüm) ile aynı. Hizmet 015, personel 004 ve ileti biçimi 13 korunur. [Uyumlu API, işçi ve paneli](../../../engineering/delivery.md#m7--rest-v2-220-and-staff-160) birlikte kurun. Ticari erişim kapalı başlar. **Boş bir ticari akış bile oluşturulduysa eski sürüme dönmeyin.** Kapsamı duraklatın, [bekleyen sağlayıcı sonuçlarını ve erişim kaydını uzlaştırın](../../../runbooks/commercial.md#tanığı-uzlaştırma), uyumlu bir ileri düzeltme kullanın.

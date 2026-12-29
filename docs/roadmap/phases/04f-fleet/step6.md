@@ -41,7 +41,7 @@ Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. 
 
 ## PR 9 uyumluluğu
 
-Bu tarihsel deneme, [M7 adayı](../07-campaigns/implementation.md) için ürün CI kanıtı sağlamaz. İki üründe de sözleşmeyi ve kaynak özetini yeniden ölçün.
+Bu kayıt yalnız PR #9 içindir. [PR #10 için tekrarlanan deneme](#pr-10-uyumluluğu) aşağıdadır.
 
 29 Aralık 2026 · Codex · M4f-03, M4f-15, M4f-16 ve M6-01…04, M6-06 · T88, T100–101, T105–109. [PR #9 ile birleşen sürüm](../06-service-mail/implementation.md#birleşmiş-sürüm) `b8dcfdb` ile iki ürünün mevcut tekil e-posta ve olay okuma akışları denendi. Her iki sınama betiğinde kaynak `5380b20`, sözleşme özeti `910e986c…` olarak kayıtlıydı. Aşağıdaki değişiklikler yalnız geçici kopyalarda yapıldı. Çalışma dizinlerindeki kaydedilmemiş değişiklikler alınmadı.
 
@@ -53,3 +53,16 @@ Bu tarihsel deneme, [M7 adayı](../07-campaigns/implementation.md) için ürün 
 **Ortam ve sınırlar.** macOS arm64, Node 22.23.1, çevrimdışı bağımlılıklar, ayrı geçici PostgreSQL, yerel mTLS ve sentetik taşıma kullanıldı. İlk Portal kopyasında çalışma alanının paket bağlantıları eksikti. `pnpm install --offline --frozen-lockfile --ignore-scripts` ile bağlantıları kurup testi tekrarladık. UptimeFinch’in sanal saatli testi için `hm_webhook` silme yetkisi yalnız tek kullanımlık birleşik test rolüne eklendi. Ürün ve üretim rollerine bu yetkiyi vermeyin.
 
 **Kalan iş.** Önce her ürün kendi deposunda [sözleşme sabitlemelerini](../../../integrations/compatibility.md) ve test kurulumunu güncelleyip kendi CI’ında sınamalı. Bu sonuçlar ürünlerin toplu gönderimi veya imzalı bildirimi kullandığını göstermez. Bunları isteyen ürün ayrıca izin, keşif ve kurtarma deneylerini tamamlar. Aday veya ortam değişirse tekrar doğrulayın. T88 etkinleştirmesi, T100 için 24 saatlik hedef yükü ve bağımsız kabul açık. Uyumsuzlukta erişimi kapalı tutun ve son uyumlu revizyon, arşiv, sözleşme ve test ortamına birlikte dönün.
+
+## PR 10 uyumluluğu
+
+30 Aralık 2026 · Codex · M4f-03, M4f-15, M4f-16 ve M7-01…03 · T88, T100–101, T111–113. [Birleşen sürümün](../07-campaigns/implementation.md#birleşmiş-sürüm) (`5d57c66`, REST v2 2.2.0) işlemsel gönderim ve olay okuma uyumu iki ürünle sınandı. Her iki ürünün yerel commit’inde testler hâlâ `5380b20` ve `910e986c…` sözleşme özetine bağlıydı. Aşağıdaki değişiklikler yalnız geçici kopyalara uygulandı.
+
+| Ürün ve denenen commit | Ürün deposuna taşınacak değişiklik | Sentetik doğrulama |
+| --- | --- | --- |
+| Relavium Portal · `c2cd3d9` | `tools/hodeconnect.mjs` içindeki `producer`, `archiveDigest` ve `schemaDigest` değerlerini aynı adaydan al. | `node tools/hodeconnect.mjs ../HodeConnect` ile 7/7 geçti. Kimlik, cihaz, fatura, mTLS kapsam ayrımı, kayıp 202, duraklatma, iptal, kota ve geç sonuç sınandı. |
+| UptimeFinch · `f77ac4b` | `scripts/check-hodeconnect.mjs` içinde `revision` ve REST v2 özetini yenile. Test veritabanında geçişleri 001–013’ten 001–015’e tamamla ve aşağıdaki rol ayrımını uygula. | `npm run check:hodeconnect -- ../HodeConnect` ile hesap, uyarı, fatura ve operasyon için 6 + 6 + 2 + 16 Türkçe ve İngilizce örnek geçti. Kapsam ayrımı, tekrar, iptal, geç olay, saklama ve sentetik abonelikten çıkış da sınandı. |
+
+**Ortam.** macOS arm64, Node 22.23.1, çevrimdışı bağımlılıklar, geçici PostgreSQL ve yerel mTLS kullanıldı. UptimeFinch’in [sanal saatli temizliği](../../../../src/storage/retention.ts) için `hm_webhook` silme yetkisi yalnız [tek kullanımlık birleşik test rolüne](#pr-8-uyumluluğu) verildi. Bu izni ürün veya üretim rollerine eklemeyin.
+
+**Sonraki doğrulama.** Her ürün [sürüm sabitlemelerini](../../../integrations/compatibility.md) kendi deposunda güncelleyip CI sonucunu dağıtım adayı ve ortamla eşleştirmeli. İki sentetik başlık, yan etkisiz GET ve yinelenebilir POST denemesi gerçek DKIM, ticari izin veya gönderici onayı sağlamaz. Ürün etkinleştirmesi, 24 saatlik hedef yükü ve [M7 saha kabulü](../07-campaigns/README.md) açık. Uyumsuzlukta erişimi kapalı tutun. Ürün testinde önceki uyumlu revizyon, arşiv, sözleşme ve kurulum betiğini birlikte geri alın. Sunucu için [M7 geri dönüş koşullarını](../07-campaigns/implementation.md#birleşmiş-sürüm) izleyin.

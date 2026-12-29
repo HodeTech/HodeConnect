@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 30 December 2026 · PR #10 merged
+
+- M7-01…03 · [All three commercial email tasks](docs/roadmap/acceptance.md#pr-10-merge) merged into `main` at `5d57c66`. [Verified digests](docs/roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) cover REST v2 2.2.0, staff 1.6.0, source, package, SQL and local images. Service schema 015 and staff schema 004 remain unchanged. Keep commercial sending disabled pending field approval.
+- M4f-03, M4f-15, M4f-16 · [Two consumer rehearsals](docs/roadmap/phases/04f-fleet/step6.md#pr-10-uyumluluğu) passed in temporary copies. Each product still needs to pin and test the selected release in its own CI.
+
 ### 30 December 2026 · M7 PR review
 
 - M7-02, M7-03 · A detected primary change stops concurrent commercial settlement, including at the final commit check. Count the first commercial 503 after a baseline scrape for each operation, including validation.
