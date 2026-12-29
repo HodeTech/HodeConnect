@@ -34,3 +34,5 @@
 [Yol haritası](../../README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Değişiklik kaydı](../../../engineering/change-template.md)
 
 30 Aralık 2026 · M7-01…03 · [İkinci PR incelemesi ve 14 senaryonun izleri](implementation.md#pr-10-ikinci-inceleme). Erişim, deneme sahipliği, panel, ölçüm ve kurtarma yerelde incelendi. Ürün ve saha onayları açık.
+
+30 Aralık 2026 · M7-01…03 · [SonarCloud takibi](implementation.md#sonarcloud-takibi). Dört bakım bulgusu için doğrulama adımları ayrıldı. Sözleşme özetleri korunuyor.

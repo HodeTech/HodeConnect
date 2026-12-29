@@ -1390,7 +1390,9 @@ export async function restoreDrill({ container, admin, env, signal }) {
       const { snapshot } =
         await import("../dist/src/observability/diagnostics.js");
       const held = await snapshot(recoveryPool, news.app);
-      assert(held.paused && held.commercialExpected && !held.commercialReady);
+      assert.equal(held.paused, true);
+      assert.equal(held.commercialExpected, true);
+      assert.equal(held.commercialReady, false);
       assert.equal(await recovered.claim(news.app), undefined);
       assert.deepEqual(
         await observe(reader, news.app, vault, news.id),

@@ -456,6 +456,15 @@ export class Store extends Transactions {
     RenderedMail,
     { app: App; attempt: string }
   >();
+  private rememberClaim(app: App, item: RenderedMail | undefined) {
+    if (
+      item &&
+      this.deployment?.role === "worker" &&
+      app.route.type === "ses-production" &&
+      app.route.commercial
+    )
+      this.claims.set(item, { app, attempt: item.attemptId });
+  }
   private finishMode(app: App, mail: RenderedMail) {
     const owner = this.claims.get(mail);
     if (owner?.app !== app || owner.attempt !== mail.attemptId) return false;
@@ -522,13 +531,7 @@ export class Store extends Transactions {
         continue;
       }
       if (!item || !("deferred" in item)) {
-        if (
-          item &&
-          this.deployment?.role === "worker" &&
-          app.route.type === "ses-production" &&
-          app.route.commercial
-        )
-          this.claims.set(item, { app, attempt: item.attemptId });
+        this.rememberClaim(app, item);
         return item;
       }
       skipped.push(item.deferred);

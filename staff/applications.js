@@ -2353,6 +2353,12 @@ export async function applications(ui, user, controls, navigate, appView) {
         (s.second ?? inv.allocation?.second ?? Infinity) > p.ceiling.second
       );
     }
+    function validationPage(field) {
+      if (["keys", "route", "second", "day", "monthlyMicros"].includes(field))
+        return 2;
+      if (installed && ["copies", "grants"].includes(field)) return 1;
+      return 0;
+    }
     async function saveFailed(error) {
       if (error.status === 423 && error.field === "publication") {
         held = true;
@@ -2361,16 +2367,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         return;
       }
       if (error.status === 422 || error.field === "slug") {
-        let page = 0;
-        if (
-          ["keys", "route", "second", "day", "monthlyMicros"].includes(
-            error.field,
-          )
-        )
-          page = 2;
-        else if (installed && ["copies", "grants"].includes(error.field))
-          page = 1;
-        step(page);
+        step(validationPage(error.field));
         if (error.field === "route") {
           notice(
             t(

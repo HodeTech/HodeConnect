@@ -4,6 +4,8 @@
 
 ### 30 December 2026 · M7 PR review
 
+- M7-01…03 · Split provider evidence checks, original claim tracking and portal error navigation into focused helpers. The restore rehearsal now checks each paused commercial signal explicitly. No protocol change.
+
 - M7-01…03 · [Second review](docs/roadmap/phases/07-campaigns/implementation.md#pr-10-ikinci-inceleme) binds settlement across a control change to the original worker claim, refreshes post-quota admission time, checks shared SES capacity, separates commercial API and worker alerts and verifies signed recovery. The portal distinguishes installed rights from current access and preserves edits on publication holds. Regenerate both contract pins. [Drain in-flight results before planned restart](docs/runbooks/commercial.md#tanığı-uzlaştırma). No live activation.
 
 ### 29 December 2026 · M7 local implementation

@@ -170,6 +170,40 @@ export function eligible(
   );
 }
 
+function permitsNoReply(app: App, p: z.infer<typeof evidence>) {
+  const route = app.route;
+  return (
+    route.type === "ses-production" &&
+    !app.support &&
+    !route.support &&
+    !app.messaging?.senders.some(
+      (x) => Object.keys(x.reply ?? {}).length > 0,
+    ) &&
+    (!app.messaging ||
+      app.messaging.senders.every((x) => x.class === "notification")) &&
+    p.noReplyApproved === true &&
+    !p.replyTested &&
+    p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .")
+  );
+}
+
+function matchesRoute(app: App, p: z.infer<typeof evidence>) {
+  const route = app.route;
+  return (
+    (route.type !== "ses-production" || p.events.includes("DELIVERY_DELAY")) &&
+    (route.type !== "ses-production" ||
+      !route.oneClickOrigins ||
+      p.oneClickVerified === true) &&
+    p.route === leaseRoute(app) &&
+    ((route.type !== "ses-canary" && route.type !== "ses-production") ||
+      p.productionAccessEnabled) &&
+    (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&
+    ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((x) =>
+      p.events.includes(x),
+    )
+  );
+}
+
 export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const result = evidence.safeParse(raw),
     route = app.route;
@@ -188,18 +222,7 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const names = new Set(
     Object.values(app.from).map((a) => a!.split("@")[1]!.toLowerCase()),
   );
-  const noReply =
-    route.type === "ses-production" &&
-    !app.support &&
-    !route.support &&
-    !app.messaging?.senders.some(
-      (x) => Object.keys(x.reply ?? {}).length > 0,
-    ) &&
-    (!app.messaging ||
-      app.messaging.senders.every((x) => x.class === "notification")) &&
-    p.noReplyApproved === true &&
-    !p.replyTested &&
-    p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .");
+  const noReply = permitsNoReply(app, p);
   const pool = app.capacity?.provider;
   const allocatedSecond = p.allocations.reduce((n, x) => n + x.second, 0);
   const allocatedDay = p.allocations.reduce((n, x) => n + x.day, 0);
@@ -267,18 +290,8 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const fits =
     rows.every((row) => !row.errors.length) &&
     ((p.replyTested && !p.noReplyApproved) || noReply) &&
-    (route.type !== "ses-production" || p.events.includes("DELIVERY_DELAY")) &&
-    (route.type !== "ses-production" ||
-      !route.oneClickOrigins ||
-      p.oneClickVerified === true) &&
-    p.route === leaseRoute(app) &&
-    ((route.type !== "ses-canary" && route.type !== "ses-production") ||
-      p.productionAccessEnabled) &&
-    (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&
+    matchesRoute(app, p) &&
     p.identities.length === names.size &&
-    ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((x) =>
-      p.events.includes(x),
-    ) &&
     !!share &&
     p.reserveDay > 0 &&
     p.reserveSecond > 0 &&
