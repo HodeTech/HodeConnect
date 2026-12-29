@@ -2,6 +2,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { staffResponses } from "./staff-responses.mjs";
 import { z } from "zod";
+import { commercialRights } from "../dist/src/access/commercial.js";
 import { templateAction } from "../dist/src/platform/plan.js";
 import { destination } from "../dist/src/messaging/submission.js";
 import { envelope } from "../dist/src/staff/service.js";
@@ -37,7 +38,17 @@ const examples = Object.fromEntries(
         name: "Sample",
         team: "Platform",
         backup: "Operations",
-        purpose: "Alerts",
+        purpose: "Newsletter",
+        provision: {
+          senders: [
+            {
+              profile: "news",
+              address: "news@example.org",
+              class: "marketing",
+            },
+          ],
+          rights: [...commercialRights],
+        },
         route: "sink",
         grants: [],
         keys: [],
@@ -239,7 +250,7 @@ for (const [status, description] of Object.entries({
   412: "Refresh revision",
   413: "Body too large",
   422: "Invalid command",
-  423: "Writes held",
+  423: "Writes held. Field publication identifies a commercial binding lock until expiry, including check mode and paused delivery.",
   429: "Retry later",
   503: "Unavailable, reconcile any write",
 }))
@@ -258,8 +269,15 @@ for (const [status, description] of Object.entries({
         },
         example: {
           error: Number(status),
-          ...(["403", "409", "422"].includes(status)
-            ? { field: { 403: "reauth", 409: "last", 422: "day" }[status] }
+          ...(["403", "409", "422", "423"].includes(status)
+            ? {
+                field: {
+                  403: "reauth",
+                  409: "last",
+                  422: "day",
+                  423: "publication",
+                }[status],
+              }
             : {}),
         },
       },
@@ -354,7 +372,8 @@ for (const group of schema.properties.command.anyOf) {
     ({ properties: { action } }) =>
       !(action.enum ?? [action.const]).every(templateAction),
   );
-  for (const { properties } of group.oneOf) {
+  for (const variant of group.oneOf) {
+    const { properties } = variant;
     const action = properties.action.const;
     if (action === "trial" || action === "trialSend")
       properties.body = { $ref: "#/components/schemas/Submission" };
@@ -368,10 +387,67 @@ for (const group of schema.properties.command.anyOf) {
     }
     if (action !== "applicationSave") continue;
     const spec = properties.spec;
+    spec.description =
+      "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. On submission an empty keys list is reserved for closed creation (subject differs from session scope). Installed commercial publication requires all four keys. The server checks scope equality. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.";
     spec.required.push("apiVersion");
+    spec.properties.keys.uniqueItems = true;
     spec.properties.grants.maxItems = 0;
     for (const key of ["day", "second", "monthlyMicros"])
       delete spec.properties[key];
+    const commercialSender = { properties: { class: { const: "marketing" } } };
+    const requiredRights = {
+      uniqueItems: true,
+      allOf: commercialRights.map((right) => ({ contains: { const: right } })),
+    };
+    properties.spec = {
+      ...spec,
+      if: {
+        required: ["provision"],
+        properties: {
+          provision: {
+            properties: { senders: { contains: commercialSender } },
+          },
+        },
+      },
+      then: {
+        properties: {
+          route: { enum: ["sink", "ses-production"] },
+          copies: { const: false },
+          provision: {
+            properties: {
+              senders: { items: commercialSender },
+              rights: requiredRights,
+            },
+          },
+        },
+      },
+    };
+    variant.allOf = [
+      {
+        if: { properties: { spec: properties.spec.if } },
+        then: {
+          oneOf: [
+            ["development", "sink"],
+            ["production", "ses-production"],
+          ].map(([environment, route]) => ({
+            properties: {
+              subject: { pattern: "/" + environment + "$" },
+              spec: { properties: { route: { const: route } } },
+            },
+          })),
+          if: { properties: { submit: { const: true } } },
+          then: {
+            properties: {
+              spec: {
+                properties: {
+                  keys: { anyOf: [{ maxItems: 0 }, requiredRights] },
+                },
+              },
+            },
+          },
+        },
+      },
+    ];
   }
 }
 schema.if.properties.command.properties.action.enum =
@@ -384,7 +460,12 @@ responses[200].content["application/json"].schema = success;
 responses[200]["x-command-responses"] = byAction;
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.5.0" },
+  info: {
+    title: "HodeConnect private staff",
+    version: "1.6.0",
+    description:
+      "Check closed sender class enums for marketing before updating clients.",
+  },
   components: {
     schemas,
     securitySchemes: {

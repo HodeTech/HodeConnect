@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import {
   binding,
   bound,
@@ -23,6 +24,7 @@ import {
 } from "../messages/model.js";
 import {
   accessWitness,
+  canFinishAttempt,
   certificateId,
   credentialId,
   policy,
@@ -58,6 +60,7 @@ export interface Tx {
   epoch?: number;
   committed: Transition[];
   replay: boolean;
+  commercialUntil?: number;
   activity?: "api" | "feed";
 }
 
@@ -212,6 +215,14 @@ async function releaseSnapshotLock(db: PoolClient, s: string) {
     return false;
   }
 }
+export function streamVerifier(vault: Vault, app: App) {
+  return vault.tag(
+    scope(app),
+    "key-check",
+    commercial(app.route) ? "v1-commercial" : "v1",
+  );
+}
+
 export class Transactions {
   constructor(
     private readonly pool: Pool,
@@ -229,31 +240,95 @@ export class Transactions {
     readonly deployment?: { role: Exclude<Runtime, "combined">; epoch: number },
   ) {}
   private primary?: string;
-  private changed = false;
+  private changed: "access" | "primary" | undefined;
+  private reconcile(app: App): never {
+    if (this.changed === "access" && commercial(app.route)) {
+      const blocked = new Problem(
+        503,
+        "unavailable",
+        undefined,
+        30,
+        "commercial",
+      );
+      blocked.message = "Reconcile access before restart";
+      throw blocked;
+    }
+    throw new Error("Primary or access changed, reconcile before restart");
+  }
   private readonly verified = new WeakSet<PoolClient>();
-  private async confirmConnection(db: PoolClient, app: App, s: string) {
+  private checkPrimary(
+    app: App,
+    server: string | undefined,
+  ): asserts server is string {
+    if (!server || (this.primary && this.primary !== server))
+      this.changed = "primary";
+    if (this.changed === "primary") this.reconcile(app);
+  }
+  private async confirmConnection(
+    db: PoolClient,
+    app: App,
+    s: string,
+    finishing: boolean,
+  ) {
     if (
       !this.deployment ||
       this.deployment.role === "intake" ||
       app.environment !== "production"
     )
       return;
-    if (this.changed) throw new Error("Reconcile access before restart");
-    if (this.verified.has(db)) return;
+    const finishOnly =
+      finishing && this.deployment.role === "worker" && commercial(app.route);
+    if (this.changed && (!finishOnly || this.changed === "primary"))
+      this.reconcile(app);
+    // A warm connection can outlive both a pause and a resume. The scope
+    // gate serializes this check with control and publication changes.
+    if (this.verified.has(db) && !commercial(app.route)) return;
     const {
       rows: [row],
     } = await db.query(
       "select json_build_array(pg_postmaster_start_time(),oid)::text as server from pg_database where datname=current_database()",
     );
+    const server: string | undefined = row?.server;
+    this.checkPrimary(app, server);
     const witness = await accessWitness(db, s);
     const expected = expectedWitness(app);
+    const previous =
+      finishOnly &&
+      this.primary === server &&
+      expected &&
+      witness !== expected &&
+      (await canFinishAttempt(db, s, expected));
+    if (!previous)
+      await this.checkRenewal(db, app, s, server, witness, expected);
+    // A concurrent connection can observe a new primary while we await
+    // the control history or a renewal. Never downgrade that stop.
+    this.checkPrimary(app, server);
+    if (previous) {
+      this.changed = "access";
+      return;
+    }
+    if (witness !== expectedWitness(app) || this.changed) {
+      this.changed = this.primary ? "access" : "primary";
+      this.reconcile(app);
+    }
+    this.primary = server;
+    this.verified.add(db);
+  }
+  private async checkRenewal(
+    db: PoolClient,
+    app: App,
+    s: string,
+    server: string | undefined,
+    witness: string,
+    expected: string | undefined,
+  ) {
     const prior = binding(app);
     // A staged file can lag a legitimate publication. Only that transition
     // may retry without latching an unrelated control or primary change.
     if (
       !this.changed &&
       this.primary &&
-      this.primary === row?.server &&
+      this.primary === server &&
       followsRenewals(app) &&
       expected &&
       witness !== expected &&
@@ -266,17 +341,6 @@ export class Transactions {
       ))
     )
       await bound(db, app, undefined, true);
-    if (
-      !row ||
-      (this.primary && this.primary !== row.server) ||
-      witness !== expectedWitness(app) ||
-      this.changed
-    ) {
-      this.changed = true;
-      throw new Error("Primary or access changed, reconcile before restart");
-    }
-    this.primary = row.server;
-    this.verified.add(db);
   }
   private async initializeStream(
     db: PoolClient,
@@ -303,21 +367,31 @@ export class Transactions {
     s: string,
     read: boolean | "snapshot",
     initializeOnly: boolean,
+    finishing: boolean,
   ) {
     await beginScopedTransaction(db, s, read);
-    await this.confirmConnection(db, app, s);
-    const check = this.vault.tag(s, "key-check", "v1");
+    await this.confirmConnection(db, app, s, finishing);
+    // The immutable stream verifier binds the entire history (including
+    // read-only and intake connections) to its original traffic family.
+    const check = streamVerifier(this.vault, app);
     if (!read && (!this.deployment || this.deployment.role === "api"))
       await this.initializeStream(db, app, s, check, initializeOnly);
     return readStream(db, s, app, check, read);
+  }
+  private commit(db: PoolClient, app: App, finishing: boolean) {
+    // The primary may also have changed during the settlement writes.
+    if (finishing && this.changed === "primary") this.reconcile(app);
+    return db.query("commit");
   }
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
     app: App,
     action: (tx: Tx) => Promise<T>,
-    read: boolean | "snapshot" = false,
+    mode: boolean | "snapshot" | "finishAttempt" = false,
     initializeOnly = false,
   ) {
+    const finishing = mode === "finishAttempt";
+    const read = finishing ? false : mode;
     const start = performance.now();
     const db = await this.pool.connect().catch((err: unknown) => {
       this.obs?.transaction(start, "error");
@@ -339,7 +413,14 @@ export class Transactions {
         discard = false;
         if (!locked) throw new Problem(503, "unavailable", undefined, 1);
       }
-      const catalog = await this.begin(db, app, s, read, initializeOnly);
+      const catalog = await this.begin(
+        db,
+        app,
+        s,
+        read,
+        initializeOnly,
+        finishing,
+      );
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
         catalog,
@@ -353,7 +434,7 @@ export class Transactions {
         floor: catalog.floor,
       };
       const result = await action(tx);
-      await db.query("commit");
+      await this.commit(db, app, finishing);
       this.observeCommit(start, app, tx);
       if (tx.activity && !(await this.sampleActivity(tx))) discard = true;
       return result;

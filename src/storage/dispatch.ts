@@ -1,3 +1,4 @@
+import { commercialReady } from "../messaging/commercial.js";
 import {
   blockedRoute,
   candidate,
@@ -188,7 +189,12 @@ async function nextJob(
     throw new Error("Stale worker key");
   await bound(t.db, app, undefined, true);
   if (identity(app)?.policy.mode === "check") return;
-  if (!app.enabled || (await policy(t.db, t.s)).paused) return;
+  if (
+    !app.enabled ||
+    (await policy(t.db, t.s)).paused ||
+    !(await commercialReady(t, app))
+  )
+    return;
   // A stale process must not even reject or erase a newer job.
   if (t.epoch !== undefined) if (!(await verifyGate(t, app, t.epoch))) return;
   if (t.epoch === undefined) t.now = new Date(clock());
@@ -382,14 +388,11 @@ function capacityDelay(
     },
   };
 }
-async function reserveMail(
+function deliveryBytes(
   t: Tx,
   app: App,
   r: Job,
   mail: ReturnType<typeof render>,
-  maxBytes: number,
-  clock: () => number,
-  attempt: string,
 ) {
   let bytes = encodedBytes(mail);
   if (r.v2?.provider === "zoho") {
@@ -401,6 +404,35 @@ async function reserveMail(
     const { route } = candidate(app, r.v2.senderProfile!, r.v2.routeRevision!);
     bytes = Math.max(bytes, zohoBytes(mail, route, +t.now));
   }
+  return bytes;
+}
+async function checkAfterQuota(t: Tx, app: App, r: Job, clock: () => number) {
+  t.now =
+    t.epoch !== undefined || clock === Date.now
+      ? await primaryTime(t.db, clock)
+      : new Date(clock());
+  if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil) return;
+  if (t.now >= r.deadline) {
+    await move(t, r, "expired", "expiry");
+    return { revoked: true };
+  }
+  if (
+    t.now < r.due ||
+    (t.epoch !== undefined && !(await verifyGate(t, app, t.epoch)))
+  )
+    return;
+  return true;
+}
+async function reserveMail(
+  t: Tx,
+  app: App,
+  r: Job,
+  mail: ReturnType<typeof render>,
+  maxBytes: number,
+  clock: () => number,
+  attempt: string,
+) {
+  const bytes = deliveryBytes(t, app, r, mail);
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");
     return { revoked: true };
@@ -421,6 +453,7 @@ async function reserveMail(
     return { revoked: true };
   }
   if (!(await lockCapacity(t, app, limits, clock))) return;
+  if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil) return;
   const position: Position = {
     priority: r.priority,
     due: r.order_due,
@@ -437,13 +470,9 @@ async function reserveMail(
   if (app.messaging) {
     const wait = await quotaDelay(t, r, cost, limits, position);
     if (wait) return wait;
-    if (t.epoch !== undefined) {
-      t.now = await primaryTime(t.db, clock);
-      if (t.now >= r.deadline) {
-        await move(t, r, "expired", "expiry");
-        return { revoked: true };
-      }
-      if (t.now < r.due || !(await verifyGate(t, app, t.epoch))) return;
+    if (t.epoch !== undefined || t.commercialUntil !== undefined) {
+      const decision = await checkAfterQuota(t, app, r, clock);
+      if (decision !== true) return decision;
     }
   }
   if (

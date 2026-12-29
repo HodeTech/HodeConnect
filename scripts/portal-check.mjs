@@ -1,4 +1,6 @@
+import { tx } from "../dist/src/staff/common.js";
 import assert from "node:assert/strict";
+import { effectiveRights } from "../staff/applications.js";
 import {
   readFileSync,
   existsSync,
@@ -194,7 +196,56 @@ const products =
           };
         })
     : [];
-const applications = [{ app, token }, ...products];
+function commercialExample() {
+  const token = randomToken();
+  const address = "updates@news.example.org";
+  const credentials = [
+    "templates.manage",
+    "messages.write",
+    "messages.read",
+    "messages.cancel",
+    "events.read",
+  ].map((right) => ({
+    apiVersion: 2,
+    scopes: [right],
+    sha256: digest(right === "templates.manage" ? token : randomToken()),
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    ...(right === "messages.write" && { profiles: ["news"] }),
+  }));
+  return {
+    token,
+    app: {
+      organization: app.organization,
+      project: "newsletter",
+      app: "updates",
+      environment: "development",
+      enabled: true,
+      sharedSafety: true,
+      from: { alerts: address },
+      route: {
+        type: "sink",
+        commercial: true,
+        oneClickOrigins: ["https://news.example.org"],
+      },
+      messaging: {
+        revision: 1,
+        managed: true,
+        schedule: false,
+        copies: false,
+        validitySeconds: 600,
+        senders: [
+          { profile: "news", class: "marketing", address, transport: "alerts" },
+        ],
+      },
+      credentials,
+    },
+  };
+}
+const applications = [
+  { app, token },
+  ...(products.length ? [commercialExample()] : []),
+  ...products,
+];
 const scopes = applications.map(({ app }) => full(app));
 const pools = [
   "HC_PANEL_DB",
@@ -684,6 +735,91 @@ async function run() {
     return;
   }
   async function checkBrowser() {
+    const staged = {
+      scopes: ["messages.cancel"],
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    };
+    const rotation = {
+      enabled: true,
+      head: {
+        mode: "active",
+        matches: true,
+        unexpired: true,
+        expires: staged.expiresAt,
+      },
+      keys: [
+        { ...staged, id: "current", revoked: true },
+        { ...staged, id: "standby" },
+        { ...staged, id: "previous" },
+      ],
+      peers: [
+        { key: "current", revoked: true },
+        { key: "previous", until: staged.expiresAt },
+      ],
+    };
+    assert.equal(effectiveRights(rotation, Date.now()).size, 0);
+    rotation.peers.push({ key: "standby" });
+    assert.ok(effectiveRights(rotation, Date.now()).has("messages.cancel"));
+    const combinedRights = [
+      "messages.write",
+      "messages.read",
+      "messages.cancel",
+      "events.read",
+    ];
+    const granted = {
+      ...rotation,
+      keys: combinedRights.map((scope) => ({
+        ...staged,
+        id: scope,
+        scopes: [scope],
+      })),
+      peers: combinedRights.map((key) => ({ key })),
+    };
+    assert.ok(
+      effectiveRights(granted, Date.now(), false, true).has("messages.write"),
+    );
+    for (const id of combinedRights.slice(1)) {
+      const partial = {
+        ...granted,
+        peers: granted.peers.filter((x) => x.key !== id),
+      };
+      assert.ok(
+        !effectiveRights(partial, Date.now(), false, true).has(
+          "messages.write",
+        ),
+      );
+      assert.ok(effectiveRights(partial, Date.now()).has("messages.write"));
+    }
+    for (const head of [
+      { ...rotation.head, unexpired: false },
+      undefined,
+      { ...rotation.head, mode: "check" },
+      { ...rotation.head, matches: false },
+      { ...rotation.head, expires: new Date(0).toISOString() },
+    ])
+      assert.equal(effectiveRights({ ...rotation, head }, Date.now()).size, 0);
+    const unsigned = { ...rotation, head: undefined, peers: [] };
+    assert.equal(effectiveRights(unsigned, Date.now()).size, 0);
+    assert.ok(
+      effectiveRights(unsigned, Date.now(), true).has("messages.cancel"),
+    );
+    for (const state of [{ enabled: false }, { stopped: true }])
+      assert.equal(
+        effectiveRights({ ...rotation, ...state }, Date.now()).size,
+        0,
+      );
+    const paused = {
+      ...unsigned,
+      paused: true,
+      keys: [
+        ...unsigned.keys,
+        { ...staged, id: "write", scopes: ["messages.write"] },
+      ],
+    };
+    assert.deepEqual(
+      [...effectiveRights(paused, Date.now(), true)],
+      ["messages.cancel"],
+    );
     const executablePath = [
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
       "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
@@ -854,7 +990,13 @@ async function run() {
         dropped = false,
         checked = false;
       await admin.route("**/staff/v1/command", async (route) => {
-        const action = route.request().postDataJSON().command.action;
+        const { action, subject } = route.request().postDataJSON().command;
+        // Preserve the later lost-response drill for the ordinary app.
+        if (
+          action === "applicationSave" &&
+          subject?.split("/")[1] === "newsletter"
+        )
+          return route.continue();
         if (action === "profile" && profileFailure) {
           profileFailure = false;
           await route.fulfill({ status: 503, json: { error: 503 } });
@@ -1193,6 +1335,116 @@ async function run() {
       await resumed
         .getByRole("heading", { name: "Maliyet ve mutabakat" })
         .waitFor();
+      await click(admin, "Ürün değiştir");
+      await choose("newsletter");
+      await admin.locator('nav [data-name="controls"]').click();
+      await admin
+        .locator('.application-sections [data-section="senders"]')
+        .click();
+      await admin.getByRole("heading", { name: "Ticari taşıma" }).waitFor();
+      await admin
+        .getByText("https://news.example.org", { exact: true })
+        .waitFor();
+      await admin.setViewportSize({ width: 320, height: 900 });
+      assert.ok(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (process.platform === "darwin")
+        await admin
+          .locator(".app-content")
+          .screenshot({ path: ".local/portal-commercial.png" });
+      await admin.setViewportSize({ width: 1440, height: 900 });
+      await click(admin, "Genel bakış");
+      await click(admin, "Ayarları düzenle");
+      for (const name of ["purpose", "team", "backup"])
+        await admin.fill("#view [name=" + name + "]", "Operations");
+      await click(admin, "İleri");
+      assert.equal(
+        await admin.locator("[name=new-class]").inputValue(),
+        "marketing",
+      );
+      assert.equal(await admin.locator("[name=new-class] option").count(), 1);
+      await click(admin, "İleri");
+      for (const right of [
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        "events.read",
+      ])
+        await admin
+          .locator("label.permission")
+          .filter({ hasText: right })
+          .click();
+      await click(admin, "İleri");
+      await admin
+        .getByRole("button", { name: "Yayın talebi kaydet", exact: true })
+        .click();
+      await admin.fill(
+        "#confirm [name=scope]",
+        full(applications.find((x) => x.app.project === "newsletter").app),
+      );
+      await admin.fill("#confirm [name=reason]", "LAB-717");
+      // A binding published after the editor opened must surface the real
+      // staff HTTP error. Only the read-side entitlement snapshot is staged.
+      const newsScope = full(
+        applications.find((x) => x.app.project === "newsletter").app,
+      );
+      const work = services.get(newsScope);
+      const original = work.entitlements;
+      work.entitlements = async () => ({
+        ...(await original.call(work)),
+        head: { mode: "check", unexpired: true },
+      });
+      const held = admin.waitForResponse(
+        (r) => r.url().endsWith("/staff/v1/command") && r.status() === 423,
+      );
+      await click(admin, "Onayla");
+      assert.equal((await (await held).json()).field, "publication");
+      await admin
+        .getByText(/Duraklatmak ayar kilidini açmaz/)
+        .first()
+        .waitFor();
+      assert.ok(
+        await admin
+          .getByRole("button", { name: "Yayın talebi kaydet", exact: true })
+          .isDisabled(),
+      );
+      work.entitlements = original;
+      await click(admin, "Kilidi yeniden kontrol et");
+      await admin
+        .getByRole("button", { name: "Yayın talebi kaydet", exact: true })
+        .click();
+      await admin.fill("#confirm [name=scope]", newsScope);
+      await admin.fill("#confirm [name=reason]", "LAB-718");
+      await click(admin, "Onayla");
+      await admin
+        .getByText("Yayın bekliyor", { exact: true })
+        .first()
+        .waitFor();
+      await admin.locator('nav [data-name="studio"]').click();
+      await click(admin, "Yeni şablon");
+      assert.equal(
+        await admin.getByLabel("Sınıf", { exact: true }).inputValue(),
+        "marketing",
+      );
+      await admin.setViewportSize({ width: 320, height: 900 });
+      await click(admin, "Önizle");
+      await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();
+      assert.ok(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      for (const action of ["Taslağı kaydet", "Yayımla"]) {
+        await admin.getByRole("button", { name: action, exact: true }).click();
+        await admin.fill("#confirm [name=scope]", newsScope);
+        await admin.fill("#confirm [name=reason]", "LAB-719");
+        await click(admin, "Onayla");
+      }
+      await admin.getByText("Yayında", { exact: true }).first().waitFor();
+      await admin.setViewportSize({ width: 1440, height: 900 });
       for (const { app: product } of products) {
         await click(admin, "Ürün değiştir");
         await choose(product.project);
@@ -1395,13 +1647,51 @@ async function run() {
         .first()
         .waitFor();
     }
+    await admin.route("**/staff/v1/command", commercialReport);
+    await admin.reload();
+    for (const english of [false, true]) {
+      if (english) await click(admin, "English");
+      await admin.locator('nav [data-name="controls"]').click();
+      await admin
+        .locator('.application-sections [data-section="providers"]')
+        .click();
+      const edit = admin.getByRole("button", {
+        name: english ? "Edit settings" : "Ayarları düzenle",
+        exact: true,
+      });
+      assert.ok(await edit.isDisabled());
+      await edit.focus();
+      assert.ok(await edit.evaluate((node) => document.activeElement === node));
+      assert.equal(
+        await edit.getAttribute("aria-describedby"),
+        "settings-hold",
+      );
+      const tab = admin.locator(".provider-workspace");
+      await tab
+        .getByText(
+          english
+            ? /Only the approved Amazon SES route/
+            : /Yalnız onaylı Amazon SES/,
+        )
+        .waitFor();
+      assert.doesNotMatch(
+        await tab.innerText(),
+        /Zoho|test kimliği|test identity/,
+      );
+      assert.equal(await tab.locator("option[value=hold]").count(), 0);
+      assert.equal(await tab.locator('option[value="zoho"]').count(), 0);
+      assert.equal(await tab.locator(".provider-days").count(), 1);
+    }
+    await admin.unroute("**/staff/v1/command", commercialReport);
+    await click(admin, "Türkçe");
+    await admin.reload();
     await checkRoutes();
     async function checkApplications() {
       await admin.locator('nav [data-name="controls"]').click();
       await click(admin, "Uygulama listesi");
       assert.equal(
         await admin.locator("#applications .application-choice").count(),
-        3,
+        applications.length,
       );
       assert.equal(await admin.locator("[data-stop]").count(), 0);
       await click(admin, "+ Yeni uygulama");
@@ -1420,6 +1710,20 @@ async function run() {
         true,
       );
       await slug.fill("demo");
+      await click(admin, "İleri");
+      await click(admin, "+ Gönderici ekle");
+      const route = admin.locator("[name=delivery-route]");
+      await route.selectOption("sink-secondary");
+      await admin.locator("[name=new-class]").selectOption("marketing");
+      await admin.getByText(/Ticari gönderim için gereken rota/).waitFor();
+      assert(
+        await route.locator('option[value="sink-secondary"]').isDisabled(),
+      );
+      await route.selectOption("sink");
+      await admin
+        .getByText(/Ticari gönderim için gereken rota/)
+        .waitFor({ state: "hidden" });
+      await click(admin, "Geri");
       admin.once("dialog", (d) => d.dismiss());
       await admin.getByRole("button", { name: "Listeye dön" }).click();
       assert.equal(await slug.inputValue(), "demo");
@@ -1931,7 +2235,19 @@ async function run() {
       assert(await secondAddress.evaluate((x) => x.validity.customError));
       await owner.locator("[name=new-profile]").nth(1).fill("access");
       await owner.locator("[name=new-class]").nth(1).selectOption("identity");
+      const kind = owner.locator("[name=new-class]").first();
+      await kind.selectOption("marketing");
+      await owner.getByText(/Ticari ve işlemsel profilleri/).waitFor();
+      await owner.locator("[name=new-class]").nth(1).selectOption("marketing");
       await owner.getByLabel(/events.read/).uncheck();
+      await owner.getByText(/Eksik yetkiler/).waitFor();
+      assert.ok(
+        await owner.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await kind.selectOption("notification");
+      await owner.locator("[name=new-class]").nth(1).selectOption("identity");
       assert(
         await owner.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -1985,6 +2301,40 @@ async function run() {
         .getByText(/access · MAIL@example.org · Authentication/)
         .first()
         .waitFor();
+      await click(owner, "Back");
+      await owner.getByLabel(/events.read/).check();
+      for (const selector of await owner.locator("[name=new-class]").all())
+        await selector.selectOption("marketing");
+      await click(owner, "Next");
+      await owner
+        .getByRole("button", { name: "Create closed", exact: true })
+        .click();
+      await owner.fill(
+        "#confirm [name=scope]",
+        "sample/owner/notify/production",
+      );
+      await owner.fill("#confirm [name=reason]", "LAB-415");
+      await click(owner, "Confirm");
+      await owner
+        .getByText(/sample\/owner\/notify\/production · r2/)
+        .first()
+        .waitFor();
+      const saved = await tx(db, async (client) => {
+        const scope = "sample/owner/notify/production";
+        await client.query("select set_config('hc.anchor',$1,true)", [scope]);
+        return (
+          await client.query(
+            "select phase,spec from staff.proposal where scope=$1 and revision=2",
+            [scope],
+          )
+        ).rows[0];
+      });
+      assert.equal(saved.phase, "closed");
+      assert.deepEqual(saved.spec.keys, []);
+      assert.deepEqual(
+        saved.spec.provision.senders.map((x) => x.class),
+        ["marketing", "marketing"],
+      );
       await owner.close();
     }
     assert.deepEqual([...PortalService.failures], []);
@@ -2007,4 +2357,41 @@ try {
   }
   if (api?.exitCode === null) api.kill();
   await Promise.all(pools.map((p) => p.end()));
+}
+
+// Render the production-only commercial workspace with a synthetic
+// report. Keep the actual local route and all writes untouched.
+async function commercialReport(route) {
+  const action = route.request().postDataJSON().command.action;
+  if (!["profile", "providers", "controls"].includes(action))
+    return route.fallback();
+  const response = await route.fetch();
+  const data = await response.json();
+  if (action === "controls")
+    data.head = {
+      ...data.head,
+      unexpired: true,
+      mode: "check",
+      expires: new Date(Date.now() + 60000).toISOString(),
+      recorded: new Date().toISOString(),
+      generation: 1,
+      route: "ses-production",
+      matches: true,
+      identities: [],
+    };
+  else if (action === "profile")
+    Object.assign(data, {
+      commercial: true,
+      provider: "ses-production",
+      environment: "production",
+    });
+  else {
+    Object.assign(data, {
+      synthetic: false,
+      testing: false,
+      alternative: null,
+    });
+    data.primary.region = "eu-north-1";
+  }
+  return route.fulfill({ response, json: data });
 }

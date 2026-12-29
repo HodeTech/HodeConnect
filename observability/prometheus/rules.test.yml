@@ -757,3 +757,89 @@ tests:
       - eval_time: 125s
         alertname: HodeConnectNotificationWorker
         exp_alerts: []
+  - name: commercial lifecycle hold is separate from pauses and generic failures
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_commercial_ready{instance="w",service_id="id"}'
+        values: '0+0x105'
+      - series: 'hodeconnect_commercial_expected{instance="w",service_id="id"}'
+        values: '1+0x105'
+      - series: 'hodeconnect_paused{instance="w",service_id="id"}'
+        values: '0+0x19 1+0x85'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="w",service_id="id"}'
+        values: '0+5x105'
+      - series: 'hodeconnect_commercial_ready{instance="w",service_id="idle"}'
+        values: '0+0x105'
+      - series: 'hodeconnect_commercial_expected{instance="w",service_id="idle"}'
+        values: '0+0x105'
+      - series: 'hodeconnect_paused{instance="w",service_id="idle"}'
+        values: '0+0x105'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="w",service_id="idle"}'
+        values: '0+5x105'
+      - series: 'hodeconnect_commercial_ready{instance="w",service_id="missing"}'
+        values: '0+0x105'
+      - series: 'hodeconnect_commercial_expected{instance="w",service_id="missing"}'
+        values: '1+0x105'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="w",service_id="missing"}'
+        values: '0+5x105'
+      - series: 'hodeconnect_commercial_ready{instance="w",service_id="stale"}'
+        values: '0+0x105'
+      - series: 'hodeconnect_commercial_expected{instance="w",service_id="stale"}'
+        values: '1+0x105'
+      - series: 'hodeconnect_paused{instance="w",service_id="stale"}'
+        values: '0+0x105'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="w",service_id="stale"}'
+        values: '0+5x4 20+0x100'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="503",reason="commercial",service_id="api"}'
+        values: '0+10x105'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="202",reason="normal",service_id="api"}'
+        values: '0+2x105'
+    alert_rule_test:
+      - eval_time: 55s
+        alertname: HodeConnectCommercialHold
+        exp_alerts: []
+      - eval_time: 90s
+        alertname: HodeConnectCommercialHold
+        exp_alerts:
+          - exp_labels: {instance: "w", service_id: "id", severity: warning, owner: delivery}
+            exp_annotations: {summary: "Check commercial lifecycle access, witness and queue before resuming."}
+      - eval_time: 120s
+        alertname: HodeConnectCommercialHold
+        exp_alerts: []
+      - eval_time: 420s
+        alertname: HodeConnectCommercialRequests
+        exp_alerts:
+          - exp_labels: {service_id: "api", severity: warning, owner: backend}
+            exp_annotations: {summary: "Check commercial API access and reconcile the pinned witness."}
+      - eval_time: 420s
+        alertname: HodeConnectServerErrors
+        exp_alerts: []
+      - eval_time: 420s
+        alertname: HodeConnectBudgetBurn
+        exp_alerts: []
+    promql_expr_test:
+      - expr: 'hodeconnect_commercial_expected and on (job,instance,service_id) hodeconnect:snapshot:fresh'
+        eval_time: 90s
+        exp_samples:
+          - labels: 'hodeconnect_commercial_expected{instance="w",service_id="id"}'
+            value: 1
+          - labels: 'hodeconnect_commercial_expected{instance="w",service_id="idle"}'
+            value: 0
+          - labels: 'hodeconnect_commercial_expected{instance="w",service_id="missing"}'
+            value: 1
+      - expr: 'hodeconnect_commercial_ready and on (job,instance,service_id) hodeconnect:snapshot:fresh'
+        eval_time: 90s
+        exp_samples:
+          - labels: 'hodeconnect_commercial_ready{instance="w",service_id="id"}'
+            value: 0
+          - labels: 'hodeconnect_commercial_ready{instance="w",service_id="idle"}'
+            value: 0
+          - labels: 'hodeconnect_commercial_ready{instance="w",service_id="missing"}'
+            value: 0
+      - expr: 'hodeconnect_paused and on (job,instance,service_id) hodeconnect:snapshot:fresh and on (job,instance,service_id) hodeconnect_commercial_expected'
+        eval_time: 90s
+        exp_samples:
+          - labels: 'hodeconnect_paused{instance="w",service_id="id"}'
+            value: 0
+          - labels: 'hodeconnect_paused{instance="w",service_id="idle"}'
+            value: 0

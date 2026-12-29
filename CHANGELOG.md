@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### 30 December 2026 · M7 PR review
+
+- M7-02, M7-03 · A detected primary change stops concurrent commercial settlement, including at the final commit check. Count the first commercial 503 after a baseline scrape for each operation, including validation.
+
+- M7-01…03 · Split provider evidence checks, original claim tracking and portal error navigation into focused helpers. The restore rehearsal now checks each paused commercial signal explicitly. No protocol change.
+
+- M7-01…03 · [Second review](docs/roadmap/phases/07-campaigns/implementation.md#pr-10-ikinci-inceleme) binds settlement across a control change to the original worker claim, refreshes post-quota admission time, checks shared SES capacity, separates commercial API and worker alerts and verifies signed recovery. The portal distinguishes installed rights from current access and preserves edits on publication holds. Regenerate both contract pins. [Drain in-flight results before planned restart](docs/runbooks/commercial.md#tanığı-uzlaştırma). No live activation.
+
+### 29 December 2026 · M7 local implementation
+
+- M7-02 · Record the result of a commercial handoff that was already in flight when the operator paused the scope or revoked a credential. The worker still rejects new claims until reconciliation. No API or schema changes.
+
+- M7-01…03 · Recheck the selected adapter on every handoff and reject invalid database timestamps. Clarify the distinction between a request retry and a provider retry. [Candidate checks](docs/roadmap/phases/07-campaigns/implementation.md#aday-doğrulaması) preserve both generated OpenAPI files from the 29 December PR review fix.
+
+- M7-01…03 · [PR #10 review](docs/roadmap/phases/07-campaigns/implementation.md#pr-10-incelemesi) covers primary-clock delivery expiry, warm connection checks, commercial recovery, SES throttling, joint DKIM evidence, pool allocation and publication holds. Re-pin both contracts. Reconcile before reactivation. No commercial stream may return to an incompatible binary.
+
+- M7-01…03 second review · Protect active renewal records from draft saves, reconcile rolling provider usage, recheck authorization after quota evaluation and verify a paused certificate change. Commercial setup now distinguishes installed credentials from active grants and shows SES-specific instructions.
+- M7-01…03 first review · Pin the traffic family and client certificate lifetime, check provider headroom before handoff, and rehearse cancellation after a signed control change.
+
+- M7-01 · [Explicit commercial scope](docs/decisions/0024-commercial.md), profile discovery, staff setup and template class. REST v2 2.2.0 and staff 1.6.0. No schema migration.
+- M7-02 · [One recipient and one-click headers](docs/integrations/subscriptions.md) per intent, including batch items. Products own consent, withdrawal and cancellation.
+- M7-03 · [Separate traffic and spend](docs/runbooks/commercial.md) with scoped pause, shared safety and provider ceilings. Synthetic tests only. No live grant or provider qualification.
+
+### 29 December 2026 · PR #9 merged
+
+- M6-01…04, M6-06 · [All five email tasks](docs/roadmap/acceptance.md#pr-9-merge) merged into `main` at `b8dcfdb`. [Source, contracts and package digests](docs/roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) identify the tested build. Service schema 015 and staff schema 004 are unchanged. SMS stays outside this delivery.
+- M4f-03, M4f-15, M4f-16 · [Consumer rehearsals](docs/roadmap/phases/04f-fleet/step6.md#pr-9-uyumluluğu) use temporary copies. Each product must pin and validate the deployment revision in its own CI. Production rollout and sending remain separate decisions.
+
 ### 29 December 2026 · M6 review
 
 Local synthetic qualification only. No production or provider approval.

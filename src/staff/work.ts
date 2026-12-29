@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import {
   routeCheck,
   routeChange,
@@ -202,6 +203,7 @@ export function trialAllowed(
 ) {
   return (
     !!app.messaging &&
+    !commercial(app.route) &&
     ((app.environment === "development" && app.route.type === "sink") ||
       (live(app) && app.deliveryTest?.credential === digest(lib.token))) &&
     app.enabled &&
@@ -263,10 +265,7 @@ export class Work {
     const head = state.head;
     if (
       state.stopped ||
-      (head &&
-        (!head.matches ||
-          head.mode !== "active" ||
-          +head.expires <= Date.now()))
+      (head && (!head.matches || head.mode !== "active" || !head.unexpired))
     )
       return closed;
     const live = (token: string | undefined) => {
@@ -292,6 +291,8 @@ export class Work {
   preview() {
     return providerPreview(this.app, this.proof?.());
   }
+  // Installation inventory includes eligible spares for the next proposal.
+  // Live rights additionally require a current bound key and certificate.
   async entitlements() {
     const db = await this.data.connect();
     try {
@@ -358,6 +359,7 @@ export class Work {
     return (
       this.app.environment === "development" &&
       this.app.route.type === "sink" &&
+      !commercial(this.app.route) &&
       !this.app.deliveryTest &&
       this.ready(this.studio?.trial, "messages.write")
     );

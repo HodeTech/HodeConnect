@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import { itemCodes } from "../shared/batch.js";
 import { binding, followsRenewals } from "../access/binding.js";
 import { syntheticCapacity } from "../access/capacity.js";
@@ -14,6 +15,8 @@ import { type Kind, type State } from "../messages/model.js";
 import { type Signals, type Role } from "./signals.js";
 import type { DispatchResult, FeedbackKind } from "../../contracts/provider.js";
 
+export type RequestReason =
+  "budget" | "paused" | "commercial" | "quota" | "throttled";
 export type Loop = "sweep" | "dispatch" | "feedback";
 export type Transition = {
   kind: Kind;
@@ -105,6 +108,8 @@ export interface Snapshot {
   held: number;
   awaiting: number;
   paused: boolean;
+  commercialReady?: boolean;
+  commercialExpected?: boolean;
 }
 export class Observability {
   readonly registry = new Registry();
@@ -274,6 +279,16 @@ export class Observability {
     "Age since oldest submitted or delayed transition",
     identity,
   );
+  private readonly commercialExpected = this.gauge(
+    "commercial_expected",
+    "Enabled commercial scope configured for active service",
+    identity,
+  );
+  private readonly commercialReady = this.gauge(
+    "commercial_ready",
+    "Commercial lifecycle and control readiness at last observation",
+    identity,
+  );
   private readonly pause = this.gauge(
     "paused",
     "Scope dispatch stop in effect",
@@ -400,7 +415,7 @@ export class Observability {
     this.db.set(0);
     this.available.set(0);
   }
-  private registerHttp(tags: typeof unidentified) {
+  private registerHttp(tags: typeof unidentified, isCommercial = false) {
     // Include the first server error in a low-volume observation window.
     for (const operation of [
       "submit",
@@ -415,16 +430,15 @@ export class Observability {
       "cancel",
       "events",
     ]) {
-      this.http.inc(
-        {
-          ...tags,
-          operation,
-          status: "503",
-          status_family: "5xx",
-          reason: "normal",
-        },
-        0,
-      );
+      const failure = {
+        ...tags,
+        operation,
+        status: "503",
+        status_family: "5xx",
+      };
+      this.http.inc({ ...failure, reason: "normal" }, 0);
+      // A changed commercial witness may reject any scoped operation.
+      if (isCommercial) this.http.inc({ ...failure, reason: "commercial" }, 0);
       this.http.inc(
         {
           ...tags,
@@ -490,8 +504,7 @@ export class Observability {
       finish: (
         status: number,
         app?: App,
-        reason:
-          "budget" | "paused" | "quota" | "throttled" | "normal" = "normal",
+        reason: RequestReason | "normal" = "normal",
       ) =>
         this.record(() => {
           const tags = {
@@ -534,7 +547,8 @@ export class Observability {
       this.renewing.add(app);
     const tags = labels(app);
     this.inventory.set(tags, 1);
-    if (this.role === "api" || this.role === "all") this.registerHttp(tags);
+    if (this.role === "api" || this.role === "all")
+      this.registerHttp(tags, commercial(app.route));
     for (const outcome of ["accepted", "unknown", "not_accepted"])
       this.results.inc({ ...tags, outcome }, 0);
     // The first increase after a scrape must include a one-shot transition.
@@ -654,8 +668,16 @@ export class Observability {
   snapshot(app: App, s?: Snapshot) {
     this.record(() => {
       const tag = labels(app);
+      this.snapshotAt.set(tag, 0);
+      this.eligible.set(tag, 0);
+      if (commercial(app.route)) {
+        this.commercialExpected.set(
+          tag,
+          Number(s?.commercialExpected === true),
+        );
+        this.commercialReady.set(tag, Number(s?.commercialReady === true));
+      }
       if (!s) {
-        this.snapshotAt.set(tag, 0);
         this.signals?.finish(
           undefined,
           "worker.error",
@@ -664,8 +686,6 @@ export class Observability {
         );
         return;
       }
-      // Invalidate before publishing. A recorder fault must never leave partial fresh data.
-      this.snapshotAt.set(tag, 0);
       for (const profile of trafficClasses) {
         const row = s.classes[profile];
         this.classSize.set({ ...tag, profile }, row.ready);
@@ -677,7 +697,15 @@ export class Observability {
       )?.application;
       this.eligible.set(
         tag,
-        Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
+        Number(
+          Boolean(
+            limit &&
+            app.enabled &&
+            !s.paused &&
+            (!commercial(app.route) || s.commercialReady === true) &&
+            s.ledger,
+          ),
+        ),
       );
       this.deliveryFailure.set(tag, Number(s.delivery_failure));
       this.quarantineAge.set(tag, s.quarantine_age);

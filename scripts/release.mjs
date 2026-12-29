@@ -214,6 +214,8 @@ function manifest(files) {
     "dist/src/staff/main.js",
     "dist/src/staff/usage.js",
     "dist/src/messaging/submission.js",
+    "dist/src/messaging/commercial.js",
+    "dist/src/access/commercial.js",
     ...notificationFiles,
     "dist/src/platform/plan.js",
     ...panelAssets,
@@ -374,10 +376,29 @@ function validate(bytes, proof, expected, now, reference) {
   const { paths, info, webhooks } = JSON.parse(
     artifact.files["contracts/v2.openapi.json"],
   );
+  const staffContract = JSON.parse(
+    artifact.files["contracts/staff.openapi.json"],
+  );
+  const capabilities =
+    paths["/v2/capabilities"].get.responses[200].content["application/json"]
+      .schema.properties;
   check(
-    info.version === "2.1.0" &&
-      JSON.parse(artifact.files["contracts/staff.openapi.json"]).info
-        .version === "1.5.0" &&
+    staffContract.components.schemas.Inventory.properties.messaging.properties.senders.items.properties.class.enum.includes(
+      "marketing",
+    ) &&
+      staffContract.components.schemas.Inventory.properties.oneClickOrigins
+        .maxItems === 16 &&
+      staffContract.paths["/staff/v1/command"].post.responses[423].content[
+        "application/json"
+      ].example.field === "publication" &&
+      capabilities.senders.items.properties.class.enum.includes("marketing") &&
+      capabilities.oneClickOrigins.maxItems === 16 &&
+      staffContract.components.schemas.ProfileResponse.properties.commercial
+        .const === true,
+  );
+  check(
+    info.version === "2.2.0" &&
+      staffContract.info.version === "1.6.0" &&
       paths["/v2/extensions"]?.get?.operationId === "extensions" &&
       paths["/v2/submissions/batch"]?.post?.operationId === "batch" &&
       webhooks?.deliveryEvent?.post?.operationId === "receiveNotification" &&
@@ -489,6 +510,8 @@ function rehearse(allowDirty) {
     "contracts/v2.openapi.json",
     "contracts/notification-vector.json",
     "dist/src/messaging/submission.js",
+    "dist/src/messaging/commercial.js",
+    "dist/src/access/commercial.js",
     "dist/src/staff/usage.js",
     "db/010.sql",
     "dist/src/delivery/zoho/send.js",

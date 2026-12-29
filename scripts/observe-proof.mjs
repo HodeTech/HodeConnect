@@ -140,7 +140,7 @@ if (mode === "db-down") {
   const panels = JSON.parse(
     readFileSync("/work/dashboard.json", "utf8"),
   ).panels;
-  assert.equal(panels.length, 33);
+  assert.equal(panels.length, 34);
   for (const p of panels) {
     for (const { expr } of p.targets) {
       if (p.datasource.uid === "hc-loki") {
@@ -148,6 +148,12 @@ if (mode === "db-down") {
         continue;
       }
       const rows = await prom(expr);
+      // This lab has no commercial installation. The positive case uses
+      // the same queries with commercial series in the promtool fixture.
+      if (p.id === 34) {
+        assert.equal(rows.length, 0, "Unexpected commercial scope");
+        continue;
+      }
       // A percentile without observations can be NaN even with a valid series.
       assert(rows.length > 0, "Empty panel: " + p.title);
     }

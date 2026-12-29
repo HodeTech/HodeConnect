@@ -1,4 +1,7 @@
-import { stoppedSql } from "../access/control.js";
+import { commercial } from "../access/commercial.js";
+import { binding, expectedWitness } from "../access/binding.js";
+import { commercialDeadline } from "../messaging/commercial.js";
+import { stoppedSql, accessWitness } from "../access/control.js";
 import { observeConnectionLoss } from "../access/database.js";
 import { profileLimits } from "../access/domains.js";
 import { join } from "node:path";
@@ -16,7 +19,11 @@ export async function snapshot(pool: Pool, app: App) {
   const db = await pool.connect();
   let discard = false;
   try {
-    await db.query("begin read only");
+    await db.query(
+      commercial(app.route)
+        ? "begin isolation level repeatable read read only"
+        : "begin read only",
+    );
     await db.query("select set_config('hodeconnect.scope',$1,true)", [
       scope(app),
     ]);
@@ -52,8 +59,30 @@ export async function snapshot(pool: Pool, app: App) {
     ${stoppedSql} or coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
       [scope(app), profileLimits(app)],
     );
+    const data = rows[0]!;
+    if (commercial(app.route)) {
+      const s = scope(app);
+      const until = await commercialDeadline({ db, s }, app);
+      const current =
+        app.environment !== "production" ||
+        (await accessWitness(db, s)) === expectedWitness(app);
+      const installed = binding(app);
+      data.commercialExpected =
+        app.enabled &&
+        (installed
+          ? installed.policy.mode === "active"
+          : app.environment === "development" &&
+            app.route.type === "sink" &&
+            !app.workload);
+      data.commercialReady = !!(
+        data.commercialExpected &&
+        !data.paused &&
+        current &&
+        until > data.observed * 1000
+      );
+    }
     await db.query("commit");
-    return rows[0]!;
+    return data;
   } catch (err) {
     try {
       await db.query("rollback");

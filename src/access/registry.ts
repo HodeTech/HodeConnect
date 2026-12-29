@@ -1,3 +1,4 @@
+import { assertCommercial, assertSeparateSenders } from "./commercial.js";
 import { origins } from "../delivery/unsubscribe.js";
 import {
   settings,
@@ -55,11 +56,13 @@ const channel = z.discriminatedUnion("type", [
     support: mailbox.optional(),
     aliases: aliases(mailbox),
     oneClickOrigins: origins,
+    commercial: z.literal(true).optional(),
   }),
   z.strictObject({
     type: z.literal("sink"),
     aliases: aliases(address),
     oneClickOrigins: origins,
+    commercial: z.literal(true).optional(),
   }),
   z.strictObject({ type: z.literal("ses-simulator"), ...ses }),
   z.strictObject({ type: z.literal("ses-sandbox"), ...ses }),
@@ -360,6 +363,7 @@ export function registry(input: unknown): App[] {
   for (const a of apps) {
     unique(scope(a));
     assertSettings(a);
+    assertCommercial(a);
     validateProviders(a, unique);
     validateReadersAndLimits(a);
     if (a.workload) unique(a.workload);
@@ -374,6 +378,7 @@ export function registry(input: unknown): App[] {
     }
     validateDelivery(a, unique);
   }
+  assertSeparateSenders(apps);
   return apps;
 }
 export function authenticate(

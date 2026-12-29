@@ -82,6 +82,7 @@ const profile = object(
   {
     destinations: array(object({ scope, domain: str })),
     management: { const: true },
+    commercial: { const: true },
     organization: str,
     project: str,
     app: str,
@@ -377,6 +378,7 @@ const controls = object(
       expires: time,
       proposal: digest,
       identities: array(object(identity, { until: time })),
+      unexpired: bool,
       requested: bool,
       matches: bool,
     }),
@@ -646,7 +648,16 @@ export function staffResponses(product, request) {
         "application/json"
       ].schema,
     StoredProposal: shape(proposal),
-    Inventory: inventory,
+    Inventory: {
+      ...inventory,
+      properties: {
+        ...inventory.properties,
+        oneClickOrigins:
+          product.paths["/v2/capabilities"].get.responses[200].content[
+            "application/json"
+          ].schema.properties.oneClickOrigins,
+      },
+    },
     OperationsReport: operations,
     FinanceReport: finance,
     Rule: shape(rule),

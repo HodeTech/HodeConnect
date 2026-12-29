@@ -47,13 +47,13 @@ groups:
       - record: hodeconnect:rejected:increase5m
         expr: sum by (reason) (increase(hodeconnect_http_requests_total{status="429",reason=~"quota|throttled"}[5m]) or label_replace(increase(hodeconnect_batch_items_total{status="429",reason=~"quota|throttled"}[5m]), "rejection_unit", "item", "reason", ".+"))
       - record: hodeconnect:eligible:increase5m
-        expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[5m]))
+        expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!~"paused|commercial",status=~"2..|5.."}[5m]))
       - record: hodeconnect:burn:ratio5m
-        expr: (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m])) / hodeconnect:eligible:increase5m) / 0.001
+        expr: (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!~"paused|commercial",status=~"5.."}[5m])) / hodeconnect:eligible:increase5m) / 0.001
       - record: hodeconnect:eligible:increase1h
-        expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[1h]))
+        expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!~"paused|commercial",status=~"2..|5.."}[1h]))
       - record: hodeconnect:burn:ratio1h
-        expr: (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[1h])) / hodeconnect:eligible:increase1h) / 0.001
+        expr: (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!~"paused|commercial",status=~"5.."}[1h])) / hodeconnect:eligible:increase1h) / 0.001
       - record: hodeconnect:transitions:increase5m
         expr: sum by (state,provider) (increase(hodeconnect_transitions_total[5m]))
   - name: hodeconnect.alerts
@@ -94,9 +94,23 @@ groups:
         for: 30s
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Inspect outstanding provider evidence, delays and redrive."}
+      - alert: HodeConnectCommercialHold
+        expr: |
+          (hodeconnect_commercial_ready == 0)
+            and on (job,instance,service_id) (hodeconnect_commercial_expected == 1)
+            and on (job,instance,service_id) (hodeconnect_paused == 0)
+            and on (job,instance,service_id) hodeconnect:snapshot:fresh
+        for: 1m
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Check commercial lifecycle access, witness and queue before resuming."}
+      - alert: HodeConnectCommercialRequests
+        expr: sum by (service_id) (increase(hodeconnect_http_requests_total{status="503",reason="commercial"}[5m])) > 0
+        for: 1m
+        labels: {severity: warning, owner: backend}
+        annotations: {summary: "Check commercial API access and reconcile the pinned witness."}
       - alert: HodeConnectServerErrors
         expr: |
-          (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m]))
+          (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!~"paused|commercial",status=~"5.."}[5m]))
             / hodeconnect:eligible:increase5m > 0.05)
             and on (operation) hodeconnect:eligible:increase5m >= 20
         for: 1m

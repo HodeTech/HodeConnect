@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import type { Pool } from "pg";
 import { z } from "zod";
 import {
@@ -310,6 +311,7 @@ export class Service {
       editorAvailable: studio.designs || studio.editing,
       freshUntil: new Date(+a.authenticated + 300000),
       messaging: !!app?.messaging,
+      ...(app && commercial(app.route) && { commercial: true }),
       ...this.searchOptions(a),
       csrf: csrf(token),
       offers,

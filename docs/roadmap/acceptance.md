@@ -616,3 +616,38 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 29 Aralık 2026 · Codex · M6-04 · T108. [Denetim, etkinleştirme ve iptal](phases/06-service-mail/implementation.md#t108--yerel-keşif-ve-iptal) yerel HTTPS ve ayrı sertifikalarla geçti. Üretim onayı verilmedi.
 
 29 Aralık 2026 · Codex · M6-03, M6-04, M6-06 · T107–109. [PR #9 ikinci incelemesi](phases/06-service-mail/implementation.md#pr-9-ikinci-inceleme) ve [hedef ön kontrolü](../integrations/notifications.md) için yerel kanıt eklendi. T107 ve T109 tarayıcıda bağlantı kesintisinden sonra tüm özgün sorgu anahtarlarının korunmasını ve kendiliğinden gönderim yapılmamasını kapsar. İki tüketici aynı aday revizyon ve ortamda doğrulanmalı. Saha yayını ve bağımsız onay açık kalır.
+
+## PR 9 merge
+
+**29 Aralık 2026 · İnceleyen Codex · M6-01, M6-02, M6-03, M6-04, M6-06 · T105–109.** [PR #9](https://github.com/HodeTech/HodeConnect/pull/9) saat 14.56 TSİ’de 13 commit ve 90 dosyayla `main` dalına alındı. [`b8dcfdb`](https://github.com/HodeTech/HodeConnect/commit/b8dcfdb9cec8753165650ac9ccea4b0480ff7aee) ve `9eca0dc` aynı Git ağacını içeriyor. [Beş e-posta görevinin](phases/06-service-mail/README.md) geliştirmesi ve sentetik doğrulaması tamamlandı.
+
+| Denetim | Sonuç ve sınır |
+| --- | --- |
+| GitHub Actions · Ubuntu 24.04 | [development](https://github.com/HodeTech/HodeConnect/actions/runs/52512782423) ve [PR #9](https://github.com/HodeTech/HodeConnect/actions/runs/52512790856) geçti. [main](https://github.com/HodeTech/HodeConnect/actions/runs/52515306200) doğrulaması da geçti. Özel ortam ve sunucu şablonları, Chrome, geri yükleme, sentetik yük, izleme ve temiz yayın paketi sınandı. |
+| SonarCloud · M2-09, M4e-17 | [PR](https://github.com/HodeTech/HodeConnect/runs/162463084217) ve [main](https://github.com/HodeTech/HodeConnect/runs/162471670542) kalite kapıları geçti. PR’da 35 açık kayıt sıfırlandı. [Ana dalda](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main) önceki 77 bakım kaydının kimlikleri aynı. 49’u S1192, 13’ü S3776, 15’i diğer kurallar. Açık hata, güvenlik açığı ve inceleme bekleyen güvenlik noktası yok. |
+| Yerel · T105–109 | [355 hizmet ve 10 araç testi, 7 entegrasyon testi](phases/06-service-mail/implementation.md#pr-9-ikinci-inceleme), üç ekran genişliğinde konsol, altı rol ve iki dilde panel geçti. [Birleşmiş sürüm](phases/06-service-mail/implementation.md#birleşmiş-sürüm) ile amd64 ve arm64 imajları ağsız sınandı. |
+| Ürünler · M4f-03, 15, 16 · T88, T100–101 | [Geçici kopyalarda](phases/04f-fleet/step6.md#pr-9-uyumluluğu) 7 Portal testi ve 30 UptimeFinch örneği geçti. Kalıcı sabitlemeler, iki ürünün kendi CI sonuçları, etkinleştirme ve hedef yükü açık. |
+
+**Kabul kararı.** M6-08 · T110 kapsam dışı ve planlı. M6 e-posta görevleri `local` durumunda. [M4, M4e ve M4f saha koşulları](phases/06-service-mail/README.md), bağımsız yayın onayı ve [hedefte mTLS tekrar deneyi](phases/06-service-mail/implementation.md#açık-kanıt-ve-kararlar) açık. Yeni yetenekler varsayılan olarak kapalı. [Son kayıtlı yönetim yayını](#pr-6-merge-and-manual-management) değişmedi.
+
+## M7 yerel doğrulama
+
+29 Aralık 2026 · Codex · [M7-01, M7-02, M7-03 uygulama kaydı ve ölçüm](phases/07-campaigns/implementation.md) · [Yerel test](../../test/commercial.test.ts) · [Panel](../../scripts/portal-check.mjs). Sentetik geliştirme ortamı.
+
+| Görev ve senaryo | Gözlenen sonuç | Saha kanıtı |
+| --- | --- | --- |
+| M7-01 · T111 | İzinli açık profil keşfedildi. Karma kapsam ve eksik kanıt reddedildi. İptal hakkı kaybında profil gizlendi, yeni aktarım durdu. | İmzalı kurulum, itibar ayrımı, sorumlu ve üretim kararı |
+| M7-02 · T112 | Başlıklar test adaptöründe, GET ve yinelenen POST sentetik ürün örneğinde sınandı. Bekleyen iptal ve geç sonuç uzlaştırıldı. | Ürün izin kaynağı ve kalıcı işlem, gerçek alıcı kopyasında aynı DKIM imzası ve M6-06 |
+| M7-03 · T113 | Ticari duraklatma sırasında işlemsel akış ve geç kanıt sürdü. Ayrı tahminler ve üç gecikme örneklemi kaydedildi. | Hedef ortamda bağımsız durdurma, kapasite, sağlayıcı ve bütçe hedefleri |
+
+M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları](../runbooks/commercial.md) tamamlanmadan gerçek trafik açılmaz.
+
+**29 Aralık · ilk inceleme · Codex otomatik incelemesi · M7-01…03, T111–113.** İnsan ve saha onayı açık. İki farklı açık istemci sertifikasıyla süre aşımını, iptal kimliğinin eksik kanıtını ve [ayrı veritabanı rolleriyle](../../test/commercial.test.ts) duraklatma sonrasında yeni bağlantıyı sınadık. Eski tanık reddedildi, doğrulanmış yeniden başlatmadan sonra iptal ve olay okuma sürdü. İşçi desteklemediği ticari rota için kapasite tüketmedi. Aynı kimlikte trafik türünün değiştirilmesi iki yönde de reddedildi.
+
+**29 Aralık 2026 · PR #10 · Codex · M7-02, T112.** [Duraklatma ve sağlayıcı sonucu](phases/07-campaigns/implementation.md#duraklatma-sırasında-sonuç-kaydı) senaryosunda aynı kapsamda bir çağrı sürerken bir deneme henüz gönderilmemiştir. Kabul kimliği, tek borç, diğer rezervasyonun iadesi ve yeni çağrı yasağı ayrı denetlenir. Gerçek SES kabulü saha koşuludur.
+
+**29 Aralık 2026 · PR #10 · Codex · M7-01…03, T111–113.** [İnceleme ve yerel kanıt](phases/07-campaigns/implementation.md#pr-10-incelemesi) son yetki anını, bağlantı havuzunu, duraklatmada gönderilmemiş deneme iadesini, kapalı geri yüklemeyi ve panelde yayın kilidini kapsar. Gerçek ürün ve sağlayıcı onayı açık.
+
+**29 Aralık · ikinci inceleme · Codex · M7-01…03, T111–113.** Aynı makinedeki yalıtılmış PostgreSQL rollerinde imzalı etkin işçi sentetik SES adaptörüne bir çağrı yaptı. Aynı anahtar tek maliyet kaydı bıraktı. Kanıt sırası değişen yenileme ve duraklatılmış sertifika geçişi başarılı oldu. Eski çift reddedildi. Kota okumasında yetki süresi dolunca yeni kabul ve rezervasyon oluşmadı. [Panel testi](../../scripts/portal-check.mjs) kapalı ticari kayıt, etkin izinler ve iki dilde sağlayıcı yönlendirmesini doğruladı. Ticari sağlayıcı ekranı için sentetik rapor kullanıldı. [İncelenen revizyon ve ölçümler](phases/07-campaigns/implementation.md#yerel-doğrulama-kaydı) yalnız geliştirme ortamına aittir. Saha ve insan onayı açık.
+
+**30 Aralık 2026 · M7-01…03 · Codex · PR #10 ikinci inceleme.** [14 senaryonun ayrı karşılıkları](phases/07-campaigns/implementation.md#pr-10-ikinci-inceleme) T111’de imzalı kurulum ve panel kilidini, T112’de özgün denemenin sonuçlandırılmasını, T113’te ticari API ve işçi uyarılarının ayrımını kapsar. Yerel doğrulama üretim onayı sağlamaz.

@@ -11,6 +11,51 @@ function certificateState(peer, now) {
 function validNow(peer, now) {
   return ["valid", "renew", "unknown"].includes(certificateState(peer, now));
 }
+// Installed inventory can include rotation spares. Only the current
+// signed pairs qualify for live access. The local demo has no signed head.
+const commercialRights = [
+  "messages.write",
+  "messages.read",
+  "messages.cancel",
+  "events.read",
+];
+export function effectiveRights(
+  status,
+  now,
+  local = false,
+  commercial = false,
+) {
+  const head = status.head;
+  const current = head
+    ? head.matches &&
+      head.mode === "active" &&
+      head.unexpired === true &&
+      Date.parse(head.expires) > now
+    : local && !status.peers.length;
+  if (!status.enabled || status.stopped || !current) return new Set();
+  const active = new Set(
+    status.keys
+      .filter(
+        (key) =>
+          !key.revoked &&
+          !key.notificationRelay &&
+          Date.parse(key.expiresAt) > now &&
+          (!status.head ||
+            status.peers.some(
+              (peer) =>
+                peer.key === key.id &&
+                !peer.until &&
+                !peer.revoked &&
+                validNow(peer, now),
+            )),
+      )
+      .flatMap((key) => key.scopes)
+      .filter((scope) => !status.paused || scope !== "messages.write"),
+  );
+  if (commercial && commercialRights.some((right) => !active.has(right)))
+    active.delete("messages.write");
+  return active;
+}
 function keyState(key, delta) {
   if (key.revoked) return "revoked";
   if (delta <= 0) return "expired";
@@ -114,7 +159,12 @@ export async function applications(ui, user, controls, navigate, appView) {
     "events.read": t("Teslimat olaylarını oku", "Read delivery events"),
     "templates.manage": t("Şablonları yönet", "Manage templates"),
   };
+  const commercialHint = t(
+    "Ticari e-posta için ayrı uygulama ve gönderici alan adı kullanın. Ürün izni doğrular ve her alıcı için tek tıkla ayrılma bağlantısı sağlar. Gönderme, durum, iptal ve olay okuma yetkileri birlikte gerekir.",
+    "Use a separate application and sender domain for commercial mail. The product checks consent and supplies a one-click link per recipient. Send, status, cancellation and event access are all required.",
+  );
   const deliveryClasses = {
+    marketing: t("Ticari · tek alıcı", "Commercial · single recipient"),
     notification: t("Bildirim", "Notification"),
     transactional: t("İşlemsel", "Transactional"),
     identity: t("Kimlik doğrulama", "Authentication"),
@@ -160,6 +210,19 @@ export async function applications(ui, user, controls, navigate, appView) {
   }
   root.append(heading);
   const head = status?.head;
+  const publicationLocked = user.commercial && head && head.unexpired !== false;
+  const publicationHold = ui.errorMessage({
+    status: 423,
+    field: "publication",
+  });
+  function guardEdit(button, parent, id) {
+    if (!publicationLocked) return;
+    button.setAttribute("aria-disabled", "true");
+    const reason = hint(publicationHold);
+    reason.id = id;
+    button.setAttribute("aria-describedby", id);
+    parent.append(reason);
+  }
   // Preserve all six digits on the round trip, including at the largest allowed limit.
   const dollars = (micros) => {
     const digits = String(micros).padStart(7, "0");
@@ -278,10 +341,16 @@ export async function applications(ui, user, controls, navigate, appView) {
     search.after(empty);
   }
   async function editInstalled(refresh) {
+    if (publicationLocked) {
+      notice(publicationHold, true);
+      return;
+    }
     const page = await command("applicationStatus", {
       currentOnly: true,
     });
     if (
+      (user.commercial &&
+        (await command("controls")).head?.unexpired !== head?.unexpired) ||
       page.controlRevision !== status.revision ||
       page.generation !== head?.generation
     ) {
@@ -343,17 +412,28 @@ export async function applications(ui, user, controls, navigate, appView) {
     const current =
       head &&
       status.enabled &&
+      head.unexpired === true &&
       head.matches &&
       Date.parse(head.expires) > now &&
       !status.stopped;
+    function localLabel() {
+      return user.commercial
+        ? t(
+            "Yerel taşıma · deneme gönderimi kapalı",
+            "Local transport · test sends disabled",
+          )
+        : t("Yerel test etkin", "Local test enabled");
+    }
     function publicationLabel() {
       if (status.stopped) return t("Erişim durduruldu", "Access stopped");
       if (status.paused) return t("Duraklatıldı", "Paused");
       if (!status.enabled)
         return t("Yapılandırmada kapalı", "Disabled in configuration");
       if (!head)
-        return user.provider === "sink"
-          ? t("Yerel test etkin", "Local test enabled")
+        return user.provider === "sink" &&
+          env === "development" &&
+          !status.peers.length
+          ? localLabel()
           : t("İmzalı yapılandırma yok", "No signed configuration");
       if (!head.matches)
         return t("Yapılandırma eşleşmiyor", "Configuration mismatch");
@@ -388,12 +468,13 @@ export async function applications(ui, user, controls, navigate, appView) {
           tab("connection", true),
         ),
       );
-      if (admin)
-        tools.append(
-          button(t("Ayarları düzenle", "Edit settings"), () =>
-            editInstalled(refresh),
-          ),
+      if (admin) {
+        const edit = button(t("Ayarları düzenle", "Edit settings"), () =>
+          editInstalled(refresh),
         );
+        tools.append(edit);
+        guardEdit(edit, tools, "settings-hold");
+      }
       const stop = panel.querySelector("[data-stop]");
       if (stop) {
         const danger = box("app-risk", stop);
@@ -545,7 +626,13 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "All keys using this certificate lose access.",
               ) +
                 " · " +
-                peer.certificate.slice(0, 16),
+                peer.certificate.slice(0, 16) +
+                (user.commercial
+                  ? t(
+                      " · Son durum, iptal veya olay okuyucusu kaybolursa ticari kuyruk bekler. Tanığı uzlaştırıp API ve işçiyi yeniden başlatın.",
+                      " · Losing the last status, cancellation or event reader holds the commercial queue. Reconcile the witness and restart API and worker.",
+                    )
+                  : ""),
               peer.certificate,
             ),
           );
@@ -980,10 +1067,68 @@ export async function applications(ui, user, controls, navigate, appView) {
     const { about, cap } = grantDetails();
     const menu = box("row application-sections");
     const content = box("stack app-content");
+    function commercialCard() {
+      if (!user.commercial)
+        return hint(
+          t(
+            "Ticari gönderim kapalı. Abonelik başlığı bu yetkiyi vermez.",
+            "Commercial sending is off. An unsubscribe header cannot enable it.",
+          ),
+        );
+      const card = box(
+        "stack",
+        el("h3", t("Ticari taşıma", "Commercial transport")),
+        fact(t("Kapsam durumu", "Scope status"), publication),
+        hint(commercialHint),
+      );
+      if (user.role === "admin") {
+        const active = effectiveRights(
+          status,
+          now,
+          env === "development" && user.provider === "sink",
+          true,
+        );
+        const missing = commercialRights.filter((k) => !active.has(k));
+        if (missing.length)
+          card.append(
+            el(
+              "strong",
+              t("Etkin olmayan işlemler · ", "Inactive operations · ") +
+                missing.map((k) => rights[k]).join(", "),
+              "attention",
+            ),
+          );
+        card.append(
+          fact(
+            t("İzinli ayrılma kökenleri", "Approved unsubscribe origins"),
+            (inv.oneClickOrigins ?? []).join(" · ") || "—",
+          ),
+        );
+        if (!inv.routes.includes("sink"))
+          card.append(
+            hint(
+              t(
+                "Yayın için ticari kullanım, ayrı gönderici itibarı ve iki başlığı kapsayan DKIM kanıtı gerekir. Etkin profilleri yazıcıyla doğrulayın.",
+                "Publication requires commercial approval, reputation isolation and DKIM covering both headers. Verify available profiles with the writer.",
+              ),
+            ),
+          );
+      }
+      card.append(
+        hint(
+          t(
+            "İzni geri çekilen niyetleri özgün anahtarla iptal edin. Tüm ticari kuyruğu bekletmek için bu uygulamanın Genel bakış sekmesinden gönderimi duraklatın.",
+            "Cancel withdrawn intents by key. To hold the commercial queue, pause sending in this application’s Overview tab.",
+          ),
+        ),
+      );
+      return card;
+    }
     function senderDetails() {
       const senders = box(
         "card",
         h(t("Göndericiler ve DNS", "Senders and DNS")),
+        commercialCard(),
         ...(inv.messaging?.senders ?? []).map((x) => {
           const row = box(
             "app-record profile-record",
@@ -1009,8 +1154,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         hint(
           inv.routes.includes("sink")
             ? t(
-                "İki yerel rota da gerçek posta göndermez. DNS kaydı gerekmez.",
-                "Both local routes are offline. No DNS records are required.",
+                "Yerel rotalar gerçek posta göndermez. DNS kaydı gerekmez.",
+                "Local routes are offline. No DNS records are required.",
               )
             : t(
                 "DKIM, DMARC, MAIL FROM ve SPF ile birlikte yanıt kutusunu doğrulayın. Üretimde null MX için yanıtsız gönderim ayrıca onaylanabilir. DNS değişikliği alan adı sahibine aittir.",
@@ -1049,8 +1194,33 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "p",
                 row.domain +
                   " · " +
-                  (row.errors.join(", ") ||
-                    t("Kayıtlar eşleşiyor", "Records match")),
+                  (row.errors
+                    .map(
+                      (x) =>
+                        ({
+                          commercial: t(
+                            "Ticari kullanım onayı eksik",
+                            "Commercial approval missing",
+                          ),
+                          one_click: t(
+                            "Tek tıkla ayrılma kanıtı eksik",
+                            "One-click proof missing",
+                          ),
+                          provider_policy: t(
+                            "Sağlayıcı kanıtı, rota, olay veya tahsis uyumsuz.",
+                            "Check provider evidence, route, events and allocation.",
+                          ),
+                          provider_capacity: t(
+                            "Ortak havuz sağlayıcının kullanılabilir kotasını aşıyor",
+                            "Shared capacity exceeds the available provider quota",
+                          ),
+                          reputation: t(
+                            "İtibar ayrımı doğrulanmadı",
+                            "Reputation isolation unverified",
+                          ),
+                        })[x] ?? x,
+                    )
+                    .join(", ") || t("Kayıtlar eşleşiyor", "Records match")),
               ),
             ),
           );
@@ -1099,12 +1269,14 @@ export async function applications(ui, user, controls, navigate, appView) {
       searchRows(
         senderRows,
         t("Profil veya adres ara", "Find profile or address"),
-        Object.entries(deliveryClasses),
+        Object.entries(deliveryClasses).filter(([key]) =>
+          senderRows.some((row) => row.dataset.group === key),
+        ),
         t("Gönderici sınıfı", "Sender class"),
       );
     const providers =
       user.role === "admin" && inv.messaging && user.providerManagement
-        ? providerWorkspace(ui, time)
+        ? providerWorkspace(ui, time, user.commercial)
         : null;
     if (providers)
       senders.append(
@@ -1117,51 +1289,54 @@ export async function applications(ui, user, controls, navigate, appView) {
       t("Son bağlantı denetimi", "Last connection check"),
       latestCheck ?? t("Henüz yapılmadı", "Not checked yet"),
     );
-    const byId = new Map(status.keys.map((key) => [key.id, key]));
-    const credentialsRows = [...credentials.querySelectorAll(".credential")];
-    for (const row of credentialsRows) {
-      const k = byId.get(row.dataset.key);
-      if (!k) continue;
-      const heading = row.querySelector("strong");
-      heading.after(el("small", k.scopes.join(", "), "mono"));
-      heading.textContent = k.scopes
-        .map((right) => rights[right] ?? right)
-        .join(" · ");
-      const delta = Date.parse(k.expiresAt) - now;
-      const state = keyState(k, delta);
-      row.dataset.group = state;
-      let title = t("Süresi geçerli", "In date");
-      if (state === "soon")
-        title =
-          delta <= 86400000
-            ? t("24 saat içinde dolacak", "Expires within 24 hours")
-            : t("7 gün içinde dolacak", "Expires within 7 days");
-      if (state === "valid" || state === "soon")
-        row.firstChild.after(
-          el("span", title, state === "soon" ? "pill review" : "pill active"),
+    decorateCredentials();
+    function decorateCredentials() {
+      const byId = new Map(status.keys.map((key) => [key.id, key]));
+      const credentialsRows = [...credentials.querySelectorAll(".credential")];
+      for (const row of credentialsRows) {
+        const k = byId.get(row.dataset.key);
+        if (!k) continue;
+        const heading = row.querySelector("strong");
+        heading.after(el("small", k.scopes.join(", "), "mono"));
+        heading.textContent = k.scopes
+          .map((right) => rights[right] ?? right)
+          .join(" · ");
+        const delta = Date.parse(k.expiresAt) - now;
+        const state = keyState(k, delta);
+        row.dataset.group = state;
+        let title = t("Süresi geçerli", "In date");
+        if (state === "soon")
+          title =
+            delta <= 86400000
+              ? t("24 saat içinde dolacak", "Expires within 24 hours")
+              : t("7 gün içinde dolacak", "Expires within 7 days");
+        if (state === "valid" || state === "soon")
+          row.firstChild.after(
+            el("span", title, state === "soon" ? "pill review" : "pill active"),
+          );
+      }
+      if (credentialsRows.length > 1)
+        searchRows(
+          credentialsRows,
+          t("Anahtar öneki, yetki veya profil", "Key prefix, right or profile"),
+          [
+            ["valid", t("7 gün ve üzeri", "At least 7 days")],
+            ["soon", t("7 gün içinde dolacak", "Expires within 7 days")],
+            ["expired", t("Süresi doldu", "Expired")],
+            ["revoked", t("İptal edildi", "Revoked")],
+          ],
+          t("Anahtar durumu", "Key status"),
+        );
+      if (!credentialsRows.length)
+        credentials.append(
+          hint(
+            t(
+              "Anahtar bulunmuyor. Yetkileri kurulum talebinde belirleyin.",
+              "No keys. Select permissions in the setup request.",
+            ),
+          ),
         );
     }
-    if (credentialsRows.length > 1)
-      searchRows(
-        credentialsRows,
-        t("Anahtar öneki, yetki veya profil", "Key prefix, right or profile"),
-        [
-          ["valid", t("7 gün ve üzeri", "At least 7 days")],
-          ["soon", t("7 gün içinde dolacak", "Expires within 7 days")],
-          ["expired", t("Süresi doldu", "Expired")],
-          ["revoked", t("İptal edildi", "Revoked")],
-        ],
-        t("Anahtar durumu", "Key status"),
-      );
-    if (!credentialsRows.length)
-      credentials.append(
-        hint(
-          t(
-            "Anahtar bulunmuyor. Yetkileri kurulum talebinde belirleyin.",
-            "No keys. Select permissions in the setup request.",
-          ),
-        ),
-      );
     const nextStep = box(
       "card app-next",
       h(t("Bağlantı ve erişim", "Connection and access")),
@@ -1323,8 +1498,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         "Review the active connection. Saved requests take effect after signed installation.",
       ),
       keys: t(
-        "Yetkileri ve süreleri karşılaştırın. İptal işlemi yalnız seçilen anahtarı etkiler.",
-        "Compare rights and expiry. Revocation applies to the selected key only.",
+        "Yetkileri ve süreleri karşılaştırın. İptal öncesinde bağlı işlemleri kontrol edin.",
+        "Compare rights and expiry. Review dependent operations before revoking a key.",
       ),
       certificates: t(
         "Sertifikayı değiştirmeden önce bağlı anahtarları kontrol edin.",
@@ -1425,6 +1600,12 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
       snapshot.textContent = t("Durumu yenileyin", "Refresh status");
       verification.remove();
+      const decision = summary.querySelector("#settings-hold");
+      if (decision && Date.parse(head.expires) <= Date.now())
+        decision.textContent = t(
+          "Bağ süresini ve ayar kilidini yeniden doğrulamak için durumu yenileyin.",
+          "Refresh status to recheck binding expiry and the settings lock.",
+        );
       checks.replaceChildren(
         h(t("Tekrar doğrulayın", "Verify again")),
         button(t("Durumu yenile", "Refresh status"), () =>
@@ -1638,6 +1819,15 @@ export async function applications(ui, user, controls, navigate, appView) {
         results.removeAttribute("aria-busy");
       }
     }
+    function canReview(item) {
+      return (
+        admin &&
+        (item.scope === user.scope ||
+          (data.create &&
+            !user.readonly &&
+            (item.saved_phase ?? item.phase) === "draft"))
+      );
+    }
     function applicationRow(item) {
       const line = box(
         "row application-choice",
@@ -1700,13 +1890,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         }
         line.append(details);
       }
-      if (
-        admin &&
-        (item.scope === user.scope ||
-          (data.create &&
-            !user.readonly &&
-            (item.saved_phase ?? item.phase) === "draft"))
-      ) {
+      if (canReview(item)) {
         const review = button(t("İncele", "Review"), () =>
           item.scope === user.scope
             ? editInstalled(() => navigate("controls", false, false, "list"))
@@ -1717,6 +1901,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           review.textContent + " · " + item.scope,
         );
         line.append(review);
+        if (item.scope === user.scope) guardEdit(review, line, "review-hold");
       }
       return line;
     }
@@ -1774,26 +1959,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     }
     rows(data);
   }
-  function wizard(item, installed) {
-    if (installed && !user.management && inv.apiVersion !== 2)
-      return notice(
-        t(
-          "Bu uygulamanın tüm kimliklerini REST v2 ile yenileyin, ardından ayarları açın.",
-          "Reissue all credentials for REST v2 before editing this application.",
-        ),
-        true,
-      );
-    const pages = [
-      t("Uygulama ve ortam", "Application and environment"),
-      t("İçerik ve gönderici", "Content and sender"),
-      installed
-        ? t("Yetkiler ve bütçe", "Rights and budget")
-        : t("Göndericiler ve erişim", "Senders and access"),
-      t("Kontrol ve teslim", "Review and submit"),
-    ];
-    const order = installed ? [0, 1, 2, 3] : [0, 2, 3];
-    const opener = document.activeElement;
-    const baseline = installed ? data.effective?.spec : undefined;
+  function initialSpec(item, installed, baseline) {
     const s = structuredClone(
       item?.spec ??
         baseline ?? {
@@ -1816,6 +1982,29 @@ export async function applications(ui, user, controls, navigate, appView) {
       delete s.second;
       delete s.monthlyMicros;
     }
+    return s;
+  }
+  function wizard(item, installed) {
+    if (installed && !user.management && inv.apiVersion !== 2)
+      return notice(
+        t(
+          "Bu uygulamanın tüm kimliklerini REST v2 ile yenileyin, ardından ayarları açın.",
+          "Reissue all credentials for REST v2 before editing this application.",
+        ),
+        true,
+      );
+    const pages = [
+      t("Uygulama ve ortam", "Application and environment"),
+      t("İçerik ve gönderici", "Content and sender"),
+      installed
+        ? t("Yetkiler ve bütçe", "Rights and budget")
+        : t("Göndericiler ve erişim", "Senders and access"),
+      t("Kontrol ve teslim", "Review and submit"),
+    ];
+    const order = installed ? [0, 1, 2, 3] : [0, 2, 3];
+    const opener = document.activeElement;
+    const baseline = installed ? data.effective?.spec : undefined;
+    const s = initialSpec(item, installed, baseline);
     const labels = {
       provision: t("Kurulum talebi", "Setup request"),
       apiVersion: t("API sürümü", "API version"),
@@ -1863,6 +2052,26 @@ export async function applications(ui, user, controls, navigate, appView) {
       return String(value);
     };
     const copiesAllowed = () => installed && !!inv.messaging?.copies;
+    const dedicated = installed && user.commercial;
+    const installedPlan = () => ({
+      senders: (inv.messaging?.senders ?? []).map(
+        ({ profile, address, class: kind }) => ({
+          profile,
+          address,
+          class: kind,
+        }),
+      ),
+      rights: [
+        ...new Set([
+          ...(dedicated ? commercialRights : []),
+          ...(dedicated || !s.keys.length ? inv.keys : s.keys),
+        ]),
+      ],
+    });
+    if (dedicated && !s.provision) {
+      s.provision = installedPlan();
+      if (item) setDirty(true);
+    }
 
     let slug = item?.scope.split("/")[2] ?? (installed ? user.app : "");
     const subject = () =>
@@ -2144,18 +2353,31 @@ export async function applications(ui, user, controls, navigate, appView) {
         (s.second ?? inv.allocation?.second ?? Infinity) > p.ceiling.second
       );
     }
+    function validationPage(field) {
+      if (["keys", "route", "second", "day", "monthlyMicros"].includes(field))
+        return 2;
+      if (installed && ["copies", "grants"].includes(field)) return 1;
+      return 0;
+    }
     async function saveFailed(error) {
+      if (error.status === 423 && error.field === "publication") {
+        held = true;
+        step(3);
+        notice(publicationHold, true);
+        return;
+      }
       if (error.status === 422 || error.field === "slug") {
-        let page = 0;
-        if (
-          ["keys", "route", "second", "day", "monthlyMicros"].includes(
-            error.field,
-          )
-        )
-          page = 2;
-        else if (installed && ["copies", "grants"].includes(error.field))
-          page = 1;
-        step(page);
+        step(validationPage(error.field));
+        if (error.field === "route") {
+          notice(
+            t(
+              "Ortamın rotasını, sağlayıcı doğrulamasını ve kapasiteyi kontrol edin. Ticari gönderim için geliştirmede yerel rota, üretimde SES gerekir.",
+              "Check environment route, provider evidence and capacity. Commercial mail requires a development sink or production SES.",
+            ),
+            true,
+          );
+          return;
+        }
         if (error.field === "provision") {
           step(installed ? 1 : 2);
           notice(
@@ -2185,8 +2407,10 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (![409, 412].includes(error.status)) throw error;
       await compareLatest();
     }
+    let held = false;
     let invalidSetup = false;
     function readyForSave(submit) {
+      if (held) return false;
       if (!form.reportValidity()) return false;
       if (invalidSetup) {
         step(installed ? 1 : 2);
@@ -2286,7 +2510,8 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (s.provision) {
         form.append(
           button(t("Kurulu ayarları kullan", "Use installed settings"), () => {
-            delete s.provision;
+            if (dedicated) s.provision = installedPlan();
+            else delete s.provision;
             invalidSetup = false;
             setDirty(true);
             step(1);
@@ -2296,21 +2521,12 @@ export async function applications(ui, user, controls, navigate, appView) {
       } else {
         form.append(
           button(t("Kurulum değişikliği öner", "Propose setup changes"), () => {
-            s.provision = {
-              senders: currentSenders.map(
-                ({ profile, address, class: kind }) => ({
-                  profile,
-                  address,
-                  class: kind,
-                }),
-              ),
-              rights: [...(s.keys.length ? s.keys : inv.keys)],
-            };
+            s.provision = installedPlan();
             if (!s.provision.senders.length)
               s.provision.senders.push({
                 profile: "",
                 address: "",
-                class: "notification",
+                class: dedicated ? "marketing" : "notification",
               });
             setDirty(true);
             step(1);
@@ -2335,6 +2551,13 @@ export async function applications(ui, user, controls, navigate, appView) {
         form.append(l);
       }
     }
+    const requiredRoute = {
+      development: "sink",
+      production: "ses-production",
+    }[env];
+    const commercialRoute = inv.routes.includes(requiredRoute)
+      ? requiredRoute
+      : undefined;
     function provisioning() {
       form.append(
         h(t("Kurulum talebi", "Setup request")),
@@ -2345,6 +2568,10 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
         ),
       );
+      const note = el("p", commercialHint, "hint");
+      note.setAttribute("role", "status");
+      note.hidden = true;
+      form.append(note);
       const addSender = () => {
         s.provision ??= {
           rights: [
@@ -2358,7 +2585,10 @@ export async function applications(ui, user, controls, navigate, appView) {
         s.provision.senders.push({
           profile: "",
           address: "",
-          class: "notification",
+          class:
+            dedicated || s.provision.senders[0]?.class === "marketing"
+              ? "marketing"
+              : "notification",
         });
         setDirty(true);
         step(installed ? 1 : 2);
@@ -2409,7 +2639,11 @@ export async function applications(ui, user, controls, navigate, appView) {
           t("Teslimat sınıfı", "Delivery class"),
           "class",
           select(
-            Object.entries(deliveryClasses),
+            Object.entries(deliveryClasses).filter(([kind]) =>
+              installed
+                ? (kind === "marketing") === !!dedicated
+                : kind !== "marketing" || !!commercialRoute,
+            ),
             t("Teslimat sınıfı", "Delivery class"),
           ),
         );
@@ -2452,6 +2686,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         const input = el("input");
         input.type = "checkbox";
         input.checked = plan.rights.includes(k);
+        input.value = k;
         options.push(input);
         input.onchange = () => {
           plan.rights = input.checked
@@ -2464,7 +2699,49 @@ export async function applications(ui, user, controls, navigate, appView) {
         label.prepend(input);
         form.append(label);
       }
+      function setupProblem(commercial, mixed, missing) {
+        if (!commercial) return "";
+        if (!commercialRoute)
+          return t(
+            "Bu ortam ticari gönderimi desteklemiyor.",
+            "Commercial delivery is unavailable in this environment.",
+          );
+        if (s.route !== commercialRoute)
+          return (
+            t(
+              "Ticari gönderim için gereken rota · ",
+              "Required commercial route · ",
+            ) + routeName(commercialRoute)
+          );
+        if (mixed)
+          return t(
+            "Ticari ve işlemsel profilleri ayrı uygulamalarda tanımlayın.",
+            "Separate commercial and service profiles into different applications.",
+          );
+        if (missing.length)
+          return (
+            t("Eksik yetkiler · ", "Missing permissions · ") +
+            missing.map((k) => rights[k]).join(", ")
+          );
+        return "";
+      }
       function validate() {
+        const commercial = plan.senders.some((x) => x.class === "marketing");
+        note.hidden = !commercial;
+        const mixed =
+          commercial && plan.senders.some((x) => x.class !== "marketing");
+        const missing = commercial
+          ? commercialRights.filter((k) => !plan.rights.includes(k))
+          : [];
+        const route = form.querySelector('[name="delivery-route"]');
+        for (const option of route?.options ?? [])
+          option.disabled = commercial && option.value !== commercialRoute;
+        const problem = setupProblem(commercial, mixed, missing);
+        const routeError = commercial && route && s.route !== commercialRoute;
+        route?.setCustomValidity(routeError ? problem : "");
+        const text = problem || commercialHint;
+        if (note.textContent !== text) note.textContent = text;
+        note.className = problem ? "attention" : "hint";
         const seen = new Set();
         form.querySelectorAll('[name="new-address"]').forEach((field, i) => {
           const row = plan.senders[i];
@@ -2479,17 +2756,22 @@ export async function applications(ui, user, controls, navigate, appView) {
           );
           seen.add(k);
         });
-        options[0].setCustomValidity(
+        const permissionError = routeError ? "" : problem;
+        for (const option of options) option.setCustomValidity("");
+        const problemField =
+          options.find((option) => option.value === missing[0]) ?? options[0];
+        problemField.setCustomValidity(
           plan.rights.length
-            ? ""
+            ? permissionError
             : t("En az bir işlem seçin.", "Select at least one operation."),
         );
         invalidSetup = !!form.querySelector(":invalid");
       }
       validate();
+      return validate;
     }
     function deliveryFields() {
-      if (!installed) provisioning();
+      const validateRoute = !installed ? provisioning() : undefined;
       if (installed && !inv.routes.includes("sink")) {
         const capacity = (v) =>
           v ? v.second + " / s · " + v.day + " / " + t("gün", "day") : "—";
@@ -2550,15 +2832,18 @@ export async function applications(ui, user, controls, navigate, appView) {
           inv.routes.map((x) => [x, routeName(x)]),
           t("Rota", "Route"),
         );
+        route.name = "delivery-route";
         route.required = true;
         route.value = s.route;
         route.onchange = () => {
           s.route = route.value;
           setDirty(true);
+          validateRoute?.();
         };
         const routeLabel = el("label", t("Gönderim rotası", "Delivery route"));
         routeLabel.append(route);
         form.append(routeLabel);
+        validateRoute?.();
       }
       form.append(
         budget(s),
@@ -2658,6 +2943,30 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     function checkSubmission(i, next) {
+      if (
+        i === 3 &&
+        installed &&
+        dedicated &&
+        (!s.provision || commercialRights.some((k) => !s.keys.includes(k)))
+      ) {
+        next.disabled = true;
+        const absent = commercialRights.filter((k) => !inv.keys.includes(k));
+        form.append(
+          el(
+            "p",
+            absent.length
+              ? t(
+                  "Etkin kimlik eksik. İmzalı bakımda bu yetkileri kurup durumu yenileyin · ",
+                  "No active credential. Provision these rights during signed maintenance and refresh · ",
+                ) + absent.map((k) => rights[k]).join(", ")
+              : t(
+                  "İçerik ve gönderici adımında ticari profilleri belirtin. Yetkiler ve bütçe adımında gönderme, durum, iptal ve olay okuma haklarını seçin.",
+                  "List commercial profiles under Content and sender. Select send, status, cancellation and event permissions under Rights and budget.",
+                ),
+            "attention",
+          ),
+        );
+      }
       if (i === 3 && needsSetup()) {
         next.disabled = true;
         form.append(
@@ -2702,6 +3011,8 @@ export async function applications(ui, user, controls, navigate, appView) {
           (node, index) => (node.id = "app-blocker-" + index),
         );
         next.setAttribute("aria-describedby", blockers.join(" "));
+        const first = form.querySelector(".attention");
+        if (first) first.tabIndex = 0;
       }
     }
     function step(i) {
@@ -2753,7 +3064,31 @@ export async function applications(ui, user, controls, navigate, appView) {
       const foot = box("app-actions app-foot");
       if (i)
         foot.append(button(t("Geri", "Back"), () => step(order[index - 1])));
-      foot.append(button(t("Taslak kaydet", "Save draft"), () => save(false)));
+      const draftButton = button(t("Taslak kaydet", "Save draft"), () =>
+        save(false),
+      );
+      draftButton.disabled = held;
+      foot.append(draftButton);
+      if (held) {
+        form.append(hint(publicationHold));
+        foot.append(
+          button(
+            t("Kilidi yeniden kontrol et", "Recheck publication lock"),
+            async () => {
+              const fresh = await command("controls");
+              if (fresh.head && fresh.head.unexpired !== false)
+                return notice(publicationHold, true);
+              if (
+                fresh.revision !== status.revision ||
+                fresh.head?.generation !== head?.generation
+              )
+                return notice(stale, true);
+              held = false;
+              step(i);
+            },
+          ),
+        );
+      }
       const finalLabel = installed
         ? t("Yayın talebi kaydet", "Request publication")
         : t("Kapalı oluştur", "Create closed");
@@ -2763,6 +3098,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         "primary",
       );
       checkSubmission(i, next);
+      if (held && i === 3) next.disabled = true;
       next.type = "submit";
       foot.append(next);
       form.append(foot);

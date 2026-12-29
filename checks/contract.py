@@ -21,12 +21,29 @@ COPY_ADDRESS = "copy@example.org"
 BCC_FIELD = "to.bcc"
 ADDRESS_FIELD = "to.address"
 
+def unique_fields(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f"Repeated JSON key {name}")
+        result[name] = value
+    return result
+
+
+def read_json(raw):
+    return json.loads(raw, object_pairs_hook=unique_fields)
+
+
+def response_headers(headers):
+    return unique_fields((name.lower(), value) for name, value in headers.items())
+
+
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
 library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text())
 validate(library)
-v2 = json.loads((root / "contracts/v2.openapi.json").read_text())
+v2 = read_json((root / "contracts/v2.openapi.json").read_text())
 validate(v2)
 
 
@@ -50,9 +67,10 @@ for path, methods in v2["paths"].items():
             response = v2_response(response)
             if not response.get("description", "").strip():
                 raise ValueError(f"Missing explanation on {path} {code}")
-            if "X-Request-Id" not in response.get("headers", {}):
+            headers = response_headers(response.get("headers", {}))
+            if "x-request-id" not in headers:
                 raise ValueError(f"Missing request correlation on {path} {code}")
-            if code == "429" and response["headers"]["Retry-After"].get("required") is not True:
+            if code == "429" and headers["retry-after"].get("required") is not True:
                 raise ValueError(f"Missing delay on {path}")
         if "429" not in op["responses"]:
             raise ValueError(f"Missing throttling contract on {path}")
@@ -98,9 +116,9 @@ for path, endpoint in v2["paths"].items():
 webhook = v2["webhooks"]["deliveryEvent"]["post"]
 media = webhook["requestBody"]["content"][JSON_MEDIA]
 check_v2_example("Notification", media["example"])
-vector = json.loads((root / "contracts/notification-vector.json").read_text())
+vector = read_json((root / "contracts/notification-vector.json").read_text())
 settings = webhook["x-hodeconnect-signature"]
-if settings["vector"] != vector or json.loads(vector["rawBody"]) != media["example"]:
+if settings["vector"] != vector or read_json(vector["rawBody"]) != media["example"]:
     raise ValueError("Notification vector or webhook example differs")
 subprocess.run(["node", "checks/notification-vector.mjs"], cwd=root, check=True)
 signature = vector["signature"]
@@ -134,6 +152,15 @@ def expected_permissions():
     return expected
 
 
+def permission_text(path, endpoint, explanation):
+    rights = re.findall(r"`((?:messages|events|templates)\.[a-z]+)`", explanation)
+    if not rights and "Geçerli v2 kimliği" in explanation:
+        rights.append("Geçerli kimlik")
+    if "/v2/assets" in endpoint and "`assets: true`" not in explanation:
+        raise ValueError(f"Missing asset capability in {path}")
+    return ", ".join(rights)
+
+
 def check_permissions(path):
     expected = expected_permissions()
     actual = {}
@@ -144,12 +171,7 @@ def check_permissions(path):
         for endpoint in re.findall(r"`([A-Z]+ /v2/[^`]+)`", endpoints):
             if endpoint in actual:
                 raise ValueError(f"Duplicate {endpoint} in {path}")
-            rights = re.findall(r"`((?:messages|events|templates)\.[a-z]+)`", explanation)
-            if not rights and "Geçerli v2 kimliği" in explanation:
-                rights.append("Geçerli kimlik")
-            if "/v2/assets" in endpoint and "`assets: true`" not in explanation:
-                raise ValueError(f"Missing asset capability in {path}")
-            actual[endpoint] = ", ".join(rights)
+            actual[endpoint] = permission_text(path, endpoint, explanation)
     if actual != expected:
         differences = actual.items() ^ expected.items()
         raise ValueError(f"Incorrect endpoint or permission in {path}: {differences}")
@@ -178,7 +200,7 @@ for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.
         if block.type != "fence":
             continue
         if block.info == "json":
-            value = json.loads(block.content)
+            value = read_json(block.content)
             if path.stem == "notifications":
                 check_v2_example("Notification", value)
             elif path.stem == "batch":
@@ -193,16 +215,22 @@ for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.
             schema = response["content"][JSON_MEDIA]["schema"]
             head, body = block.content.split("\n\n", 1)
             first, *lines = head.splitlines()
-            headers = {key: val for key, val in (line.split(": ", 1) for line in lines)}
-            value = json.loads(body)
+            headers = {}
+            for line in lines:
+                name, header_value = line.split(": ", 1)
+                name = name.lower()
+                if name in headers:
+                    raise ValueError(f"Repeated response header {name} in {path}")
+                headers[name] = header_value
+            value = read_json(body)
             v2_validator({"components": v2["components"], **schema},
                          format_checker=FormatChecker()).validate(value)
-            if int(first.split()[1]) != status or not headers.get("X-Request-Id"):
+            if int(first.split()[1]) != status or not headers.get("x-request-id"):
                 raise ValueError(f"Wrong HTTP status or missing request ID in {path}")
             samples[path.stem] = value
             if status == 429:
-                delay = int(headers["Retry-After"])
-                if delay < 1 or headers["X-Request-Id"] != value["requestId"]:
+                delay = int(headers["retry-after"])
+                if delay < 1 or headers["x-request-id"] != value["requestId"]:
                     raise ValueError(f"Inconsistent throttle example in {path}")
                 samples["retry_after"] = delay
 
@@ -237,10 +265,35 @@ def staff_pattern(validator, pattern, value, schema):
     yield from address_pattern(validator, pattern, value, schema)
 
 
-staff = json.loads((root / "contracts/staff.openapi.json").read_text())
-if v2["info"]["version"] != "2.1.0" or staff["info"]["version"] != "1.5.0":
-    raise ValueError("Unexpected M6 product or staff contract revision")
+staff = read_json((root / "contracts/staff.openapi.json").read_text())
+if v2["info"]["version"] != "2.2.0" or staff["info"]["version"] != "1.6.0":
+    raise ValueError("Unexpected product or staff contract revision")
 validate(staff)
+
+
+def class_enums(node, document):
+    if isinstance(node, list):
+        for child in node:
+            yield from class_enums(child, document)
+    elif isinstance(node, dict):
+        field = node.get("properties", {}).get("class")
+        if field and "const" not in field and "pattern" not in field:
+            if "$ref" in field:
+                field = document["components"]["schemas"][field["$ref"].split("/")[-1]]
+            yield field.get("enum", [])
+        for child in node.values():
+            yield from class_enums(child, document)
+
+
+for document, minimum in ((v2, 4), (staff, 5)):
+    definitions = list(class_enums([document["components"]["schemas"], document["paths"]], document))
+    expected = {"identity", "notification", "transactional", "marketing"}
+    if len(definitions) < minimum or any(len(values) != len(expected) or set(values) != expected for values in definitions):
+        raise ValueError("Sender class contract drift")
+    for methods in document["paths"].values():
+        for op in methods.values():
+            for response in op["responses"].values():
+                response_headers(response.get("headers", {}))
 command = staff["paths"]["/staff/v1/command"]["post"]
 if not any(x["name"] == "Origin" and x["required"] for x in command["parameters"]):
     raise ValueError("Missing staff Origin header")
@@ -252,6 +305,30 @@ staff_validator = validators.extend(Draft202012Validator, {"pattern": staff_patt
 requests = staff_validator({"components": staff["components"], **payload["schema"]}, format_checker=FormatChecker())
 for example in payload["examples"].values():
     requests.validate(example["value"])
+commercial = payload["examples"]["applicationSave"]["value"]
+publish = deepcopy(commercial)
+publish["command"]["submit"] = True
+rights = publish["command"]["spec"]["provision"]["rights"]
+publish["command"]["spec"]["keys"] = rights
+requests.validate(publish)
+for right in rights:
+    partial = deepcopy(publish)
+    partial["command"]["spec"]["keys"] = [r for r in rights if r != right]
+    if requests.is_valid(partial):
+        raise ValueError(f"Commercial publication missing {right}")
+closed = deepcopy(commercial)
+closed["command"].update(submit=True, subject="hodetech/sample/new/development", confirm="hodetech/sample/new/development")
+requests.validate(closed)
+for change in ({"copies": True}, {"route":"ses-production"}, {"route": "ses-sandbox"}, {"provision": {"senders": [
+        {"profile":"news", "address":"news@example.org", "class":"marketing"}
+    ], "rights": ["messages.write"]}}):
+    altered = {**commercial["command"]["spec"], **change}
+    if requests.is_valid({**commercial, "command": {**commercial["command"], "spec": altered}}):
+        raise ValueError("Invalid commercial setup accepted")
+if command["responses"]["423"]["content"][JSON_MEDIA]["example"].get("field") != "publication":
+    raise ValueError("Missing commercial publication hold")
+if staff["components"]["schemas"]["Inventory"]["properties"]["oneClickOrigins"] != v2["paths"]["/v2/capabilities"]["get"]["responses"]["200"]["content"][JSON_MEDIA]["schema"]["properties"]["oneClickOrigins"]:
+    raise ValueError("Staff and product origins disagree")
 success = command["responses"]["200"]
 by_action = success["x-command-responses"]
 actions = {example["value"]["command"]["action"] for example in payload["examples"].values()}
@@ -306,7 +383,7 @@ if not retry["required"] or retry["schema"] != {"type": "integer", "minimum": 1}
 problem = throttled["content"][JSON_MEDIA]
 if problem["schema"] != {"$ref": "#/components/schemas/Problem"} or problem["example"]["code"] != "throttled":
     raise ValueError("Expected a throttled Problem")
-if spec["info"]["version"] != json.loads((root / "package.json").read_text())["version"]:
+if spec["info"]["version"] != read_json((root / "package.json").read_text())["version"]:
     raise ValueError("Contract and service release metadata disagree")
 checker = FormatChecker()
 
@@ -321,12 +398,12 @@ def accepts(name, item, expected=True):
 examples = spec["paths"]["/v1/messages"]["post"]["requestBody"]["content"][JSON_MEDIA]["examples"]
 fixtures = {}
 for key, example in examples.items():
-    sample = json.loads((root / "contracts" / example["externalValue"]).read_text())
+    sample = read_json((root / "contracts" / example["externalValue"]).read_text())
     accepts("Submission", sample)
     fixtures[key] = sample
 
 check_relavium(fixtures, accepts)
-addresses = json.loads((root / "contracts/examples/recipient-cases.json").read_text())
+addresses = read_json((root / "contracts/examples/recipient-cases.json").read_text())
 def rejected(component, value):
     try:
         check_v2_example(component, value)

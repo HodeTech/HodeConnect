@@ -1,4 +1,9 @@
-import type { DispatchResult, ProviderPort } from "../../contracts/provider.js";
+import { commercial } from "../access/commercial.js";
+import type {
+  DispatchResult,
+  ProviderPort,
+  RenderedMail,
+} from "../../contracts/provider.js";
 import type { App } from "../access/registry.js";
 import type { Store } from "../storage/store.js";
 import type { Observability } from "../observability/metrics.js";
@@ -18,10 +23,10 @@ function availableAccess(fence: Awaited<ReturnType<Store["fence"]>>) {
   if (remaining <= 0) throw new Error("Expired dispatch policy");
   return remaining;
 }
-async function releaseUnsent(store: Store, app: App, attemptId: string) {
+async function releaseUnsent(store: Store, app: App, mail: RenderedMail) {
   // Only this caller knows that sendOnce has never started.
   try {
-    await store.releaseUnsent(app, attemptId);
+    await store.releaseUnsent(app, mail);
   } catch {
     // Keep an unresolved hold for recovery if the database is unavailable.
     console.error("Unable to release unsent attempt");
@@ -59,6 +64,17 @@ function selectPort(
   } else if (secondary) port = secondaryPort(app, port);
   return { port, rehearsal };
 }
+function requireHandoff(app: App, port: ProviderPort) {
+  // A released reservation would still consume rolling rate capacity.
+  // Commercial scopes have only this primary port.
+  if (
+    commercial(app.route) &&
+    (!port.features.purposes.includes("marketing") ||
+      !port.features.supportsOneClickUnsubscribe ||
+      !port.features.canDisableTracking)
+  )
+    throw new Error("Unsupported commercial handoff");
+}
 export async function dispatch(
   store: Store,
   app: App,
@@ -70,7 +86,8 @@ export async function dispatch(
   // A committed reservation consumes rolling quota even when released.
   // Pin credentials first. No other work may rotate this serial worker's port.
   let port = "prepare" in source ? await source.prepare() : source;
-  const job = await store.claim(app, source.features.maxEncodedBytes, target);
+  requireHandoff(app, port);
+  const job = await store.claim(app, port.features.maxEncodedBytes, target);
   if (!job) return false;
   const { traceParent, secondary, pin, ...mail } = job;
   let rehearsal: ReturnType<typeof rehearsalPort> | undefined;
@@ -85,10 +102,11 @@ export async function dispatch(
       pin,
       alternative,
     ));
+    requireHandoff(app, port);
     fence = await store.fence(app, mail.attemptId);
     access = availableAccess(fence);
   } catch (error) {
-    await releaseUnsent(store, app, mail.attemptId);
+    await releaseUnsent(store, app, job);
     throw error;
   }
   const remaining = fence
@@ -123,6 +141,6 @@ export async function dispatch(
       result.receiptId,
       rehearsal.feedback(store.clock()),
     );
-  } else await store.settle(app, mail, result);
+  } else await store.settle(app, job, result);
   return true;
 }

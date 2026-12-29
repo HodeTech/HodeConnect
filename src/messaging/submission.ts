@@ -1,3 +1,5 @@
+import { commercial } from "../access/commercial.js";
+import { commercialReady } from "./commercial.js";
 import { isDeepStrictEqual } from "node:util";
 import { directory, senderSlot, probeBody } from "../delivery/directory.js";
 import { selectRoute } from "../delivery/portability.js";
@@ -52,7 +54,7 @@ export const destination = z
       localPart.source +
         "(?:" +
         dnsLabel.source +
-        "\\.)+(?!\\d)" +
+        String.raw`\.)+(?!\d)` +
         dnsLabel.source +
         "$",
       "u",
@@ -154,6 +156,7 @@ export function routePin(app: App, vault: Vault) {
 // hm_message.profile is the bounded delivery lane used by retry, feedback,
 // queue and operator reports. Only a profile-bound sender digest is used for exact searches.
 const deliveryClass = {
+  marketing: { lane: "billing", priority: 3, purpose: "marketing" },
   identity: { lane: "accounts", priority: 1, purpose: "authentication" },
   transactional: { lane: "billing", priority: 3, purpose: "transactional" },
   notification: { lane: "alerts", priority: 2, purpose: "alert" },
@@ -234,11 +237,28 @@ function resolveReply(
     throw new Problem(422, "invalid_message", "/replyTo");
   return sender.reply[key];
 }
+async function requireCommercial(
+  t: Tx,
+  c: Caller,
+  q: Request,
+  sender: ReturnType<typeof choose>,
+) {
+  if (sender.class === "marketing") {
+    if (!commercial(c.app.route) || !c.key.profiles?.includes(sender.profile))
+      throw new ItemForbidden();
+    if (!q.unsubscribe)
+      throw new Problem(422, "invalid_message", "/unsubscribe");
+    if (!(await commercialReady(t, c.app)))
+      throw new Problem(503, "unavailable", undefined, 30, "commercial");
+  }
+}
+
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
   if (!v.senders.includes(sender))
     throw new Problem(422, "sender_unavailable", "/sender");
+  await requireCommercial(t, c, q, sender);
   const probe = await checkProbe(t, c, q, sender);
   const all = destinations(c.app, q);
   validateOptions(c, q, all.length);
@@ -365,8 +385,12 @@ async function recheck(
   // A shared restriction can hold the transaction past a credential or
   // envelope deadline. Charge this admission to the period after that wait.
   t.now =
-    t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
+    t.epoch !== undefined || clock === Date.now
+      ? await primaryTime(t.db, clock)
+      : new Date(clock());
   verifyAccess(c, t.now);
+  if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil)
+    throw new Problem(503, "unavailable", undefined, 30, "commercial");
   const { due, end } = timing(t, c, q);
   if (+end !== +preparedEnd) {
     if (q.attachments) await files(t, c, vault, q.attachments, end);
@@ -447,6 +471,24 @@ function submissionMetadata(
     capacity: capacityKey(sender, choice?.pin.provider),
   };
 }
+async function verifyAdmissionTime(
+  t: Tx,
+  c: Caller,
+  clock: () => number,
+  end: Date,
+) {
+  // Quota reads can outlive a grant, credential or message in any scope.
+  const now =
+    t.epoch !== undefined || clock === Date.now
+      ? await primaryTime(t.db, clock)
+      : new Date(clock());
+  if (t.commercialUntil !== undefined && +now >= t.commercialUntil)
+    throw new Problem(503, "unavailable", undefined, 30, "commercial");
+  t.now = now;
+  verifyAccess(c, now);
+  if (now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
+}
+
 export async function submitV2(
   t: Tx,
   c: Caller,
@@ -502,6 +544,7 @@ export async function submitV2(
     recipientTags,
   );
   await quota(t, meta, recipientTags, undefined, { maxCost, end });
+  await verifyAdmissionTime(t, c, clock, end);
   const recipients = [];
   const readyState = due > t.now ? "scheduled" : "queued";
   for (const [i, j] of jobs.entries()) {
@@ -649,6 +692,7 @@ export async function verifiedMail(
     !app.messaging ||
     r.route !== routePin(app, vault) ||
     !mail.version2 ||
+    (commercial(app.route) && !mail.version2.unsubscribe) ||
     (mail.version2.unsubscribe !== undefined &&
       (!!mail.visible ||
         mail.version2.extraTo.length > 0 ||

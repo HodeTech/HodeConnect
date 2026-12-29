@@ -1606,6 +1606,62 @@
         },
         "overrides": []
       }
+    },
+    {
+      "title": "Ticari gönderim · hazırlık ve duraklatma",
+      "id": 34,
+      "description": "Yerel bütçe süreç başına 6.000 seri.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{service_id}} · etkin kurulum",
+          "expr": "hodeconnect_commercial_expected and on (job,instance,service_id) hodeconnect:snapshot:fresh"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "{{service_id}} · hazır",
+          "expr": "hodeconnect_commercial_ready and on (job,instance,service_id) hodeconnect:snapshot:fresh"
+        },
+        {
+          "refId": "C",
+          "legendFormat": "{{service_id}} · duraklatıldı",
+          "expr": "hodeconnect_paused and on (job,instance,service_id) hodeconnect:snapshot:fresh and on (job,instance,service_id) hodeconnect_commercial_expected"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 126,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1
+        },
+        "overrides": []
+      }
     }
   ]
 }

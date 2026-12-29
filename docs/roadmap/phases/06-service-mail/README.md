@@ -6,17 +6,21 @@
 
 **28 Aralık 2026 · Geliştirme kararı.** [Karar 0023](../../../decisions/0023-service-mail.md) kapsamındaki çalışmalar sentetik ortamda yapılır. SMS, kullanıcı kararıyla bu sürümün kapsamı dışında kalır. M6-08 yalnız ileride ihtiyaç doğarsa ele alınır.
 
-**Yerel sonuç.** [Sürüm geçişi](../../../engineering/delivery.md#m6--rest-v2-extensions-and-staff-150) ürün sözleşmesi 2.1.0 ve personel sözleşmesi 1.5.0 ile birlikte doğrulanır. E-posta kapsamındaki beş görev T105–109 ile doğrulandı. [İki adım, inceleme bulguları ve sonuçlar](implementation.md) ayrı kaydedildi. M6-08 kapsam dışı olduğundan fazın tamamı açık kalır.
+**29 Aralık 2026 · [PR #9 birleşti](../../acceptance.md#pr-9-merge).** Kapsamdaki beş e-posta görevi tamamlandı. `local` durumu geliştirme ve sentetik doğrulamayı kaydeder. [Birleşmiş sürüm](implementation.md#birleşmiş-sürüm) REST v2 2.1.0 ve personel API’si 1.5.0 kullanır. M6-08 ayrı bir ihtiyaç kararı beklediğinden tüm faz `active` kalır.
 
-**Saha başlangıcı.** M4 saha kabulü ve geliştirilecek yeteneğe ait ihtiyaç. [M4e](../04e-messaging/README.md) ve [M4f](../04f-fleet/README.md) kanıtlarını dağıtılacak aynı revizyon ve hedef ortamla eşleştirin. Her iki ürünün bu adayı sabitlediğini ve kendi CI’ında sınadığını doğrulayın. Eşleşme veya sonuç eksikse saha geçişini durdurun. Ürüne ait iş senaryosunun doğruluğunu ürün sahibi sınar. Şema uyumunu ve taşıma sonucunu platform sınar.
+- [x] **M6-01, 02, 03, 06 · T105–107, T109** · [Tekil ve toplu kabul, süre, iptal ve uzlaştırma](implementation.md#adım-1--m6-01-m6-02-m6-03-m6-06).
+- [x] **M6-04 · T108** · [İmzalı olay bildirimi, tekrar, kesinti ve yetki iptali](implementation.md#t108--yerel-keşif-ve-iptal).
+- [ ] **Ürün ve ortam doğrulaması** · [Geçici eşleşme deneyi](../04f-fleet/step6.md#pr-9-uyumluluğu) sonrasında ürün CI’ları ve [hedef ortamda geçiş](../../../engineering/delivery.md#m6--rest-v2-extensions-and-staff-150) bekleniyor.
+
+**Saha başlangıcı.** M4 saha kabulünü ve açılacak yetenek için ürün ihtiyacını doğrulayın. [M4e](../04e-messaging/README.md) ve [M4f](../04f-fleet/README.md) kanıtlarını dağıtılacak aynı revizyon ve hedef ortamla eşleştirin. Her iki ürünün bu adayı sabitlediğini ve kendi CI’ında sınadığını doğrulayın. Eşleşme veya sonuç eksikse saha geçişini durdurun. Ürüne ait iş senaryosunun doğruluğunu ürün sahibi sınar. Şema uyumunu ve taşıma sonucunu platform sınar.
 
 | Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M6-01 | local | Kısa ömürlü iletilerde kuyruk bekleme süresi, öncelik, yeniden deneme ve mutlak son gönderim anını farklı içerik ve dillerle doğrula. | T05, T07, T31, T72, T105 | [Uygulama kaydı](implementation.md) |
-| M6-02 | local | Daha önce tanımlanmamış iki iş olayını platform sürümü çıkarmadan taşı. Bir uygulama doğrudan içerik kullansın, diğeri kendi değişken şemasıyla sürüm yayımlasın. | T03, T09, T65, T83, T85, T106 | [Uygulama kaydı](implementation.md) |
-| M6-03 | local | Farklı içerikli bağımsız öğeler için toplu kabulü tasarla. Öğe anahtarı, kısmi sonuç, tekrar, kota ve maliyeti ayrı tut. Dosya yeteneğini bağımsız doğrula. | T01, T02, T12, T68, T71, T107 | [Uygulama kaydı](implementation.md) |
-| M6-04 | local | İsteğe bağlı, imzalı teslimat olaylarını ürün sunucusuna ilet. [Ayrı kimlik](../../../integrations/network.md), hedef sahipliği, izinli çıkış, anahtar devri, sınırlı tekrar, kayıp ve geri kazanımı doğrula. | T08, T09, T10, T73, T108 | [Uygulama kaydı](implementation.md) |
-| M6-06 | local | Ürün kararının değişmesi halinde planlı iletinin iptalini, kayıp yanıtı ve gerekirse yeni niyeti uzlaştır. Aynı senaryoyu iki farklı iş alanında dene. | T01, T05, T30, T70, T94, T109 | [Uygulama kaydı](implementation.md) |
+| M6-01 | local | Farklı içerik ve dillerde öncelik, kuyrukta süre aşımı ve yeniden deneme öncesinde son gönderim zamanı doğrulandı. | T05, T07, T31, T72, T105 | [Uygulama kaydı](implementation.md) |
+| M6-02 | local | İki yeni iş olayı platform sürümü gerektirmeden taşındı. Bir uygulama doğrudan içerik kullandı, diğeri kendi değişken şemasıyla şablon yayımladı. | T03, T09, T65, T83, T85, T106 | [Uygulama kaydı](implementation.md) |
+| M6-03 | local | Farklı içerikli bağımsız öğeler için toplu kabul, özgün anahtar, kısmi sonuç, tekrar, kota ve maliyet ayrımı doğrulandı. Dosyalı öğeler yalnız sentetik taşıyıcıda sınandı. | T01, T02, T12, T68, T71, T107 | [Uygulama kaydı](implementation.md) |
+| M6-04 | local | İmzalı olaylar yerel ürün alıcısına iletildi. [Ayrı kimlik](../../../integrations/network.md), hedef doğrulaması, izinli çıkış, anahtar devri, sınırlı tekrar, kayıp ve kurtarma sınandı. | T08, T09, T10, T73, T108 | [Uygulama kaydı](implementation.md) |
+| M6-06 | local | İki farklı iş alanında planlı iletinin iptali, kayıp yanıtın uzlaştırılması ve gerekiyorsa yeni niyet oluşturulması sınandı. | T01, T05, T30, T70, T94, T109 | [Uygulama kaydı](implementation.md) |
 | M6-08 | planned | Doğrulanmış ihtiyaç varsa SMS için ayrı kanal kararı hazırla. Teknik adresleme, gönderici, izin sınırı, segment ücreti, teslimat kanıtı, iptal ve hata koşullarını değerlendir. | T09, T11, T38, T110 | [Kanal sınırı](../../../decisions/0012-message-channels.md) |
 
 **29 Aralık 2026 · M6-03, M6-04 ve M6-06.** [PR #9 ikinci incelemesi](implementation.md#pr-9-ikinci-inceleme) SonarCloud takibini, toplu gönderimde kısmi kabulü, bağlantı kaybından sonra özgün anahtarlarla sorgulamayı, hedef sertifikası onayını ve işçi kesintisinden dönüşü kapsar. Ürünler aday sözleşmeyi yeniden sabitlemeli. Bildirim isteyen ürünlerde HEAD kabulünü ayrıca sınayın.

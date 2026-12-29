@@ -140,11 +140,13 @@ export function studio(ui, user) {
       disable: t("Kapalı", "Disabled"),
       archive: t("Arşivlendi", "Archived"),
     })[action];
-  const classNames = {
-    notification: t("Bildirim", "Notification"),
-    transactional: t("İşlemsel", "Transactional"),
-    identity: t("Kimlik doğrulama", "Authentication"),
-  };
+  const classNames = user.commercial
+    ? { marketing: t("Ticari", "Commercial") }
+    : {
+        notification: t("Bildirim", "Notification"),
+        transactional: t("İşlemsel", "Transactional"),
+        identity: t("Kimlik doğrulama", "Authentication"),
+      };
   async function change(op, info) {
     if (ui.readonly) return;
     const decision = await confirmChange(
@@ -365,6 +367,13 @@ export function studio(ui, user) {
       if (recent.answer)
         appendReceipt(recent.body, recent.answer, recent.expires);
     }
+    function rememberTrial(fingerprint, body) {
+      const expires = Date.now() + 300000;
+      memory.trial = { intent, fingerprint, body, expires };
+      setTimeout(() => {
+        if (memory.trial?.expires === expires) delete memory.trial;
+      }, 300000);
+    }
     async function test(send) {
       const body = parse(payload);
       if (!body) return;
@@ -384,13 +393,7 @@ export function studio(ui, user) {
         intent = crypto.randomUUID();
         previousBody = fingerprint;
       }
-      if (send) {
-        const expires = Date.now() + 300000;
-        memory.trial = { intent, fingerprint, body, expires };
-        setTimeout(() => {
-          if (memory.trial?.expires === expires) delete memory.trial;
-        }, 300000);
-      }
+      if (send) rememberTrial(fingerprint, body);
       const answer = send
         ? await command("trialSend", { ...confirm, body, intent })
         : await command("trial", { body });
@@ -759,6 +762,16 @@ export function studio(ui, user) {
         t("Yazı yönü", "Text direction"),
       ),
       cls = select(Object.entries(classNames), t("Sınıf", "Class"));
+    if (d.class && !Object.hasOwn(classNames, d.class)) {
+      const legacy = el(
+        "option",
+        d.class +
+          t(" · bu kapsamda kullanılamaz", " · unavailable in this scope"),
+      );
+      legacy.value = d.class;
+      legacy.disabled = true;
+      cls.append(legacy);
+    }
     cls.value = d.class;
     const original = d.translations[d.defaultLocale];
     const subject = input(original.subject),
@@ -1186,6 +1199,30 @@ export function studio(ui, user) {
       const definition = parse(source);
       if (!definition) return;
       if (
+        !["marketing", "identity", "notification", "transactional"].includes(
+          definition.class,
+        )
+      ) {
+        advanced.open = true;
+        return ui.invalidField(
+          source,
+          t(
+            "Geçerli bir şablon sınıfı seçin.",
+            "Choose a valid template class.",
+          ),
+        );
+      }
+      if (Boolean(user.commercial) !== (definition.class === "marketing")) {
+        if (cls.disabled) advanced.open = true;
+        return ui.invalidField(
+          cls.disabled ? source : cls,
+          t(
+            "Şablon sınıfı uygulamanın ticari gönderim ayarıyla eşleşmiyor.",
+            "The template class must match this application's commercial sending setting.",
+          ),
+        );
+      }
+      if (
         revision &&
         (definition.key !== d.key ||
           definition.class !== d.class ||
@@ -1295,7 +1332,7 @@ export function studio(ui, user) {
     edit({
       key: "notice",
       name: t("Bildirim", "Notice"),
-      class: "notification",
+      class: user.commercial ? "marketing" : "notification",
       contractVersion: 1,
       defaultLocale: t("tr", "en"),
       variables: {

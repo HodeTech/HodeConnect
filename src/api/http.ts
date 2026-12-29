@@ -15,7 +15,7 @@ import {
 import { validKey, validId, validCursor } from "./openapi.js";
 import { Problem } from "../messages/model.js";
 import { decode } from "../shared/json.js";
-import type { Observability } from "../observability/metrics.js";
+import type { Observability, RequestReason } from "../observability/metrics.js";
 import {
   type App,
   type Right,
@@ -183,7 +183,10 @@ async function readRoute(
     return {
       scope: caps.scope,
       notifications: notificationApproval(caller),
-      batch: batchEnabled(caller) ? { maxItems, maxBytes } : null,
+      batch:
+        caps.senders.length && batchEnabled(caller)
+          ? { maxItems, maxBytes }
+          : null,
     };
   }
   if (path === "/v2/templates") {
@@ -326,7 +329,7 @@ function respondError(
   requestId: string,
   error: unknown,
 ) {
-  let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
+  let reason: RequestReason | undefined;
   const p = error instanceof Problem ? error : new Problem(503, "unavailable");
   if (!req.complete) {
     res.setHeader("Connection", "close");
@@ -358,7 +361,7 @@ export function transport(dispatch: typeof route) {
       let releaseSource: (() => void) | undefined,
         releaseKey: (() => void) | undefined;
       let authenticatedApp: App | undefined;
-      let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
+      let reason: RequestReason | undefined;
       const requestId = opaque("req");
       const observed = obs?.request(req.method, req.url, requestId);
       res.setHeader("X-Request-Id", requestId);

@@ -16,6 +16,7 @@ import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
 import { inWindow } from "../canary.js";
 import { allowedRecipient } from "../routing.js";
+import { horizonSeconds } from "../../messaging/settings.js";
 import { permitsUnsubscribe } from "../unsubscribe.js";
 import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
@@ -104,10 +105,22 @@ function transport(r: SesRoute, session?: Session): ManagedSend {
   const send: Send = (cmd, signal) => client.send(cmd, { abortSignal: signal });
   return Object.assign(send, { close: () => client.destroy() });
 }
+function retryDelay(error: SESv2ServiceException, now: number) {
+  const value = Object.entries(error.$response?.headers ?? {}).find(
+    ([key]) => key.toLowerCase() === "retry-after",
+  )?.[1];
+  const raw = typeof value === "string" ? value.trim() : undefined;
+  if (typeof raw !== "string" || raw.length > 64) return undefined;
+  if (/^\d+$/.test(raw)) return Math.min(Number(raw), horizonSeconds);
+  const date = new Date(raw);
+  if (!Number.isFinite(+date) || date.toUTCString() !== raw) return undefined;
+  return Math.min(horizonSeconds, Math.max(0, Math.ceil((+date - now) / 1000)));
+}
 // A later rejection cannot disprove an earlier handoff. Only a recognized
 // client response with one attempt and a request id settles a refusal.
 function refusal(
   error: unknown,
+  now: number,
 ): Extract<DispatchResult, { outcome: "not_accepted" }> | undefined {
   if (
     !(error instanceof SESv2ServiceException) ||
@@ -120,8 +133,14 @@ function refusal(
     name,
     $metadata: { httpStatusCode: status },
   } = error;
-  if (status === 429 && name === "TooManyRequestsException")
-    return { outcome: "not_accepted", reason: "throttled" };
+  if (status === 429 && name === "TooManyRequestsException") {
+    const retryAfterSeconds = retryDelay(error, now);
+    return {
+      outcome: "not_accepted",
+      reason: "throttled",
+      ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
+    };
+  }
   if (
     (status === 400 &&
       [
@@ -150,6 +169,8 @@ function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {
   const v = mail.version2!;
   return (
     route.type === "ses-production" &&
+    (route.commercial === true) === (mail.purpose === "marketing") &&
+    (!route.commercial || !!v.unsubscribe) &&
     // Local asset support does not grant provider qualification. Never
     // silently discard a file or expose another recipient by guessing To.
     (v.unsubscribe === undefined ||
@@ -172,6 +193,11 @@ function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {
 function permitted(route: SesRoute, mail: RenderedMail, now: number) {
   if (!allowedRecipient(route, mail.to.address)) return false;
   if (mail.version2) return permittedV2(route, mail, now);
+  if (
+    mail.purpose === "marketing" ||
+    (route.type === "ses-production" && route.commercial)
+  )
+    return false;
   if (route.type === "ses-canary")
     return (
       !mail.visible &&
@@ -243,7 +269,13 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
   });
 }
 
-function transportFeatures(route: SesRoute) {
+function transportFeatures(route: SesRoute): ProviderPort["features"] {
+  if (route.type === "ses-production" && route.commercial)
+    return {
+      ...features,
+      purposes: ["marketing"],
+      supportsOneClickUnsubscribe: true,
+    };
   return route.type === "ses-production" && route.oneClickOrigins?.length
     ? { ...features, supportsOneClickUnsubscribe: true }
     : features;
@@ -306,7 +338,7 @@ export class SesTransport implements ProviderPort {
       const receiptId = (await this.send(cmd, signal)).MessageId;
       if (receiptId) return { outcome: "accepted", receiptId };
     } catch (error) {
-      const rejected = refusal(error);
+      const rejected = refusal(error, now);
       if (
         (this.route.type === "ses-test" || this.route.type === "ses-sandbox") &&
         rejected?.reason === "permission"

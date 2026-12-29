@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect private staff",
-    "version": "1.5.0"
+    "version": "1.6.0",
+    "description": "Check closed sender class enums for marketing before updating clients."
   },
   "components": {
     "schemas": {
@@ -190,7 +191,7 @@
               "oneClick"
             ],
             "additionalProperties": false,
-            "description": "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required."
+            "description": "Required on marketing profiles and otherwise optional. A one-click POST needs one individual recipient and a listed HTTPS origin. The product manages consent."
           },
           "content": {
             "type": "object",
@@ -335,6 +336,24 @@
             }
           },
           {
+            "sender": {
+              "profile": "news"
+            },
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Update",
+              "text": "News. Unsubscribe at https://example.org/out/unique-test-token"
+            },
+            "unsubscribe": {
+              "url": "https://example.org/out/unique-test-token",
+              "oneClick": true
+            }
+          },
+          {
             "to": [
               {
                 "address": "reader@example.org"
@@ -454,9 +473,10 @@
           "class": {
             "type": "string",
             "enum": [
-              "transactional",
               "identity",
-              "notification"
+              "notification",
+              "transactional",
+              "marketing"
             ]
           },
           "contractVersion": {
@@ -1080,7 +1100,8 @@
                       "enum": [
                         "identity",
                         "notification",
-                        "transactional"
+                        "transactional",
+                        "marketing"
                       ]
                     },
                     "variables": {
@@ -1392,7 +1413,8 @@
                       "enum": [
                         "identity",
                         "notification",
-                        "transactional"
+                        "transactional",
+                        "marketing"
                       ]
                     }
                   },
@@ -1767,8 +1789,9 @@
                       "type": "string",
                       "enum": [
                         "identity",
+                        "notification",
                         "transactional",
-                        "notification"
+                        "marketing"
                       ]
                     },
                     "reply": {
@@ -1802,6 +1825,16 @@
               "senders"
             ],
             "additionalProperties": false
+          },
+          "oneClickOrigins": {
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 260,
+              "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$(?![\\s\\S])"
+            }
           }
         }
       },
@@ -3905,6 +3938,9 @@
           "management": {
             "const": true
           },
+          "commercial": {
+            "const": true
+          },
           "organization": {
             "type": "string"
           },
@@ -5135,6 +5171,7 @@
               "expires",
               "proposal",
               "identities",
+              "unexpired",
               "requested",
               "matches"
             ],
@@ -5211,6 +5248,9 @@
                     }
                   }
                 }
+              },
+              "unexpired": {
+                "type": "boolean"
               },
               "requested": {
                 "type": "boolean"
@@ -7329,11 +7369,26 @@
                         "name": "Sample",
                         "team": "Platform",
                         "backup": "Operations",
-                        "purpose": "Alerts",
+                        "purpose": "Newsletter",
                         "grants": [],
                         "keys": [],
                         "copies": false,
                         "route": "sink",
+                        "provision": {
+                          "senders": [
+                            {
+                              "profile": "news",
+                              "address": "news@example.org",
+                              "class": "marketing"
+                            }
+                          ],
+                          "rights": [
+                            "messages.write",
+                            "messages.read",
+                            "messages.cancel",
+                            "events.read"
+                          ]
+                        },
                         "apiVersion": 2
                       },
                       "submit": false
@@ -9621,7 +9676,8 @@
                                         "events.read",
                                         "templates.manage"
                                       ]
-                                    }
+                                    },
+                                    "uniqueItems": true
                                   },
                                   "copies": {
                                     "type": "boolean"
@@ -9662,7 +9718,8 @@
                                               "enum": [
                                                 "identity",
                                                 "notification",
-                                                "transactional"
+                                                "transactional",
+                                                "marketing"
                                               ]
                                             }
                                           },
@@ -9711,7 +9768,79 @@
                                   "route",
                                   "apiVersion"
                                 ],
-                                "additionalProperties": false
+                                "additionalProperties": false,
+                                "description": "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. On submission an empty keys list is reserved for closed creation (subject differs from session scope). Installed commercial publication requires all four keys. The server checks scope equality. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.",
+                                "if": {
+                                  "required": [
+                                    "provision"
+                                  ],
+                                  "properties": {
+                                    "provision": {
+                                      "properties": {
+                                        "senders": {
+                                          "contains": {
+                                            "properties": {
+                                              "class": {
+                                                "const": "marketing"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "then": {
+                                  "properties": {
+                                    "route": {
+                                      "enum": [
+                                        "sink",
+                                        "ses-production"
+                                      ]
+                                    },
+                                    "copies": {
+                                      "const": false
+                                    },
+                                    "provision": {
+                                      "properties": {
+                                        "senders": {
+                                          "items": {
+                                            "properties": {
+                                              "class": {
+                                                "const": "marketing"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "rights": {
+                                          "uniqueItems": true,
+                                          "allOf": [
+                                            {
+                                              "contains": {
+                                                "const": "messages.write"
+                                              }
+                                            },
+                                            {
+                                              "contains": {
+                                                "const": "messages.read"
+                                              }
+                                            },
+                                            {
+                                              "contains": {
+                                                "const": "messages.cancel"
+                                              }
+                                            },
+                                            {
+                                              "contains": {
+                                                "const": "events.read"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
                               },
                               "submit": {
                                 "type": "boolean"
@@ -9726,7 +9855,114 @@
                               "spec",
                               "submit"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": false,
+                            "allOf": [
+                              {
+                                "if": {
+                                  "properties": {
+                                    "spec": {
+                                      "required": [
+                                        "provision"
+                                      ],
+                                      "properties": {
+                                        "provision": {
+                                          "properties": {
+                                            "senders": {
+                                              "contains": {
+                                                "properties": {
+                                                  "class": {
+                                                    "const": "marketing"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "then": {
+                                  "oneOf": [
+                                    {
+                                      "properties": {
+                                        "subject": {
+                                          "pattern": "/development$"
+                                        },
+                                        "spec": {
+                                          "properties": {
+                                            "route": {
+                                              "const": "sink"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "properties": {
+                                        "subject": {
+                                          "pattern": "/production$"
+                                        },
+                                        "spec": {
+                                          "properties": {
+                                            "route": {
+                                              "const": "ses-production"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "if": {
+                                    "properties": {
+                                      "submit": {
+                                        "const": true
+                                      }
+                                    }
+                                  },
+                                  "then": {
+                                    "properties": {
+                                      "spec": {
+                                        "properties": {
+                                          "keys": {
+                                            "anyOf": [
+                                              {
+                                                "maxItems": 0
+                                              },
+                                              {
+                                                "uniqueItems": true,
+                                                "allOf": [
+                                                  {
+                                                    "contains": {
+                                                      "const": "messages.write"
+                                                    }
+                                                  },
+                                                  {
+                                                    "contains": {
+                                                      "const": "messages.read"
+                                                    }
+                                                  },
+                                                  {
+                                                    "contains": {
+                                                      "const": "messages.cancel"
+                                                    }
+                                                  },
+                                                  {
+                                                    "contains": {
+                                                      "const": "events.read"
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
                           }
                         ]
                       }
@@ -10315,7 +10551,7 @@
             }
           },
           "423": {
-            "description": "Writes held",
+            "description": "Writes held. Field publication identifies a commercial binding lock until expiry, including check mode and paused delivery.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10334,7 +10570,8 @@
                   }
                 },
                 "example": {
-                  "error": 423
+                  "error": 423,
+                  "field": "publication"
                 }
               }
             }

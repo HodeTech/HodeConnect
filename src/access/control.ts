@@ -53,6 +53,26 @@ async function accessState(db: PoolClient, s: string) {
   return state;
 }
 
+// Only complete a prior attempt across one pause or revocation. The worker
+// may record the provider result or return an unsent reservation. It must
+// never adopt the changed controls or start another handoff here.
+export async function canFinishAttempt(
+  db: PoolClient,
+  s: string,
+  expected: string,
+) {
+  const state = await accessState(db, s);
+  const { rows } = await db.query<{ revision: string; action: string }>(
+    "select revision::text,action from hm_control where scope=$1 order by hm_control.revision desc limit 2",
+    [s],
+  );
+  if (!rows[0] || !["pause", "revoke"].includes(rows[0].action)) return false;
+  return (
+    fingerprint({ scope: s, ...state, revision: rows[1]?.revision ?? null }) ===
+    expected
+  );
+}
+
 // A missing file may be retried only on the immediate successor with no
 // changes to the controls pinned by the independent witness.
 export async function renewalPossible(
@@ -155,11 +175,12 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         matches: boolean;
         mode: string;
         expires: Date;
+        unexpired: boolean;
         recorded: Date;
         proposal: string;
         identities: Identity[];
       }>(
-        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,recorded,proposal,identities,(monthly is not null or flexible) as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
+        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,expires>clock_timestamp() as unexpired,recorded,proposal,identities,(monthly is not null or flexible) as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
         [s, fingerprint(app)],
       )
     ).rows[0];
@@ -168,10 +189,13 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       (app.workload
         ? [{ key: "", certificate: certificateId(app.workload) }]
         : []);
+    const certificates = [app.workload, app.nextWorkload].flatMap((cert) =>
+      cert ? [certificateId(cert)] : [],
+    );
     if (
       id &&
       !(action === "certificate"
-        ? peers.some((x) => x.certificate === id)
+        ? certificates.includes(id) || peers.some((x) => x.certificate === id)
         : keys.some((x) => x.id === id))
     )
       throw new ControlConflict("Unknown identity");
@@ -220,8 +244,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         const blocked = new Set([
           ...keys.map((k) => k.id),
           ...peers.flatMap((p) => [p.key, p.certificate]).filter(Boolean),
-          ...(app.nextWorkload ? [certificateId(app.nextWorkload)] : []),
-          ...(app.workload ? [certificateId(app.workload)] : []),
+          ...certificates,
         ]);
         for (const identifier of blocked) {
           await db.query(

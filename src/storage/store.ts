@@ -1,3 +1,4 @@
+import { commercialReady } from "../messaging/commercial.js";
 import { describeV2, access } from "../messaging/policy.js";
 import { profileLimits } from "../access/domains.js";
 import { bound, specFor, binding } from "../access/binding.js";
@@ -125,14 +126,17 @@ export class Store extends Transactions {
   }
 
   describeV2(caller: Caller) {
-    return this.authorized(caller, null, async (t) => describeV2(t, caller));
+    return this.authorized(caller, null, (t, paused) =>
+      describeV2(t, caller, paused),
+    );
   }
   private async probeResponse(
     t: import("./transaction.js").Tx,
     caller: Caller,
     templates: boolean,
+    paused: boolean,
   ) {
-    if (caller.key.apiVersion === 2) return describeV2(t, caller);
+    if (caller.key.apiVersion === 2) return describeV2(t, caller, paused);
     ensureCurrent(t, caller.app);
     if (templates)
       return describeTemplates(caller, await publishedContent(t, caller.app));
@@ -142,7 +146,7 @@ export class Store extends Transactions {
     return this.authorized(
       caller,
       null,
-      async (t) => {
+      async (t, paused) => {
         const head = binding(caller.app);
         const v2 = caller.key.apiVersion === 2;
         if (v2) {
@@ -160,7 +164,7 @@ export class Store extends Transactions {
           (templates && !caller.key.scopes.includes("messages.write"))
         )
           throw new Problem(403, "forbidden");
-        const response = await this.probeResponse(t, caller, templates);
+        const response = await this.probeResponse(t, caller, templates, paused);
         if (
           templates &&
           (!head.policy.request ||
@@ -391,7 +395,11 @@ export class Store extends Transactions {
       if (t.catalog.payload_version !== this.vault.version)
         throw new Error("Stale worker key");
       await bound(t.db, app);
-      if (!app.enabled || (await policy(t.db, t.s)).paused)
+      if (
+        !app.enabled ||
+        (await policy(t.db, t.s)).paused ||
+        !(await commercialReady(t, app))
+      )
         throw new Problem(503, "unavailable");
       await this.checkRoute(t, app, attempt);
       const r = await findAttempt(t, attempt, true);
@@ -420,7 +428,11 @@ export class Store extends Transactions {
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
       const expires = binding(app)?.leaf.expires;
-      if (t.epoch === undefined && !expires) return;
+      const until = Math.min(
+        expires ? Date.parse(expires) : Infinity,
+        t.commercialUntil ?? Infinity,
+      );
+      if (t.epoch === undefined && until === Infinity) return;
       if (t.epoch !== undefined) await verifyGate(t, app, t.epoch, attempt);
       // Bound the provider timeout by the database deadline. Charge the
       // last round trip and commit against the measured remaining duration.
@@ -429,15 +441,43 @@ export class Store extends Transactions {
         "select clock_timestamp() instant",
       );
       const instant = Number(rows[0]!.instant);
+      if (!Number.isFinite(instant) || Number.isNaN(until) || instant >= until)
+        throw new Problem(503, "unavailable");
       return {
         start,
         remaining: +r.deadline - instant,
-        access: expires ? Date.parse(expires) - instant : Infinity,
+        access: until - instant,
       };
     });
   }
-  releaseUnsent(app: App, attempt: string) {
-    return this.run(app, (t) => releaseUnsent(t, attempt));
+  // Only the worker holding the original claim can cross one control change.
+  // Bare attempt IDs still require the current witness (e.g. normal recovery).
+  private readonly claims = new WeakMap<
+    RenderedMail,
+    { app: App; attempt: string }
+  >();
+  private rememberClaim(app: App, item: RenderedMail | undefined) {
+    if (
+      item &&
+      this.deployment?.role === "worker" &&
+      app.route.type === "ses-production" &&
+      app.route.commercial
+    )
+      this.claims.set(item, { app, attempt: item.attemptId });
+  }
+  private finishMode(app: App, mail: RenderedMail) {
+    const owner = this.claims.get(mail);
+    if (owner?.app !== app || owner.attempt !== mail.attemptId) return false;
+    this.claims.delete(mail);
+    return "finishAttempt" as const;
+  }
+  releaseUnsent(app: App, claim: string | RenderedMail) {
+    const attempt = typeof claim === "string" ? claim : claim.attemptId;
+    return this.run(
+      app,
+      (t) => releaseUnsent(t, attempt),
+      typeof claim !== "string" && this.finishMode(app, claim),
+    );
   }
   async settleSink(app: App, mail: RenderedMail, receiptId: string) {
     if (app.route.type !== "sink") throw new Error("Local confirmation only");
@@ -490,7 +530,10 @@ export class Store extends Transactions {
         revoked++;
         continue;
       }
-      if (!item || !("deferred" in item)) return item;
+      if (!item || !("deferred" in item)) {
+        this.rememberClaim(app, item);
+        return item;
+      }
       skipped.push(item.deferred);
       if (target === undefined && item.position && skipped.length === scanLimit)
         this.continuation.set(app, item.position);
@@ -498,7 +541,12 @@ export class Store extends Transactions {
     return undefined;
   }
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
-    return this.run(app, (t) => settle(t, mail.attemptId, result));
+    const attempt = mail.attemptId;
+    return this.run(
+      app,
+      (t) => settle(t, attempt, result),
+      this.finishMode(app, mail),
+    );
   }
   async settleRehearsal(
     app: App,

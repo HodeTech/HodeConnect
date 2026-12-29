@@ -1,3 +1,4 @@
+import { commercial } from "../access/commercial.js";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { ItemForbidden, Problem } from "../messages/model.js";
@@ -220,8 +221,9 @@ function checkPublication(
     throw new Problem(409, "contract_changed");
   if (
     (action === "publish" || action === "draft") &&
-    ((action === "publish" &&
-      !access(c).senders.some((s) => s.class === def.class)) ||
+    (commercial(c.app.route) !== (def.class === "marketing") ||
+      (action === "publish" &&
+        !access(c).senders.some((s) => s.class === def.class)) ||
       def.profiles?.some(
         (p) =>
           !access(c).senders.some(
@@ -261,12 +263,24 @@ async function selectEdition(
     throw new Problem(409, "conflict", "/contentVersion");
   return { head, chosen };
 }
+async function checkStoredSize(t: Tx, draft: Design) {
+  if (
+    (
+      await t.db.query(
+        "select octet_length($1::jsonb::text)>524288 as oversized",
+        [draft],
+      )
+    ).rows[0].oversized
+  )
+    throw new Problem(413, "oversized", "/definition");
+}
 export async function edit(t: Tx, c: Caller, raw: unknown) {
   if (!access(c).managed) throw new Problem(403, "forbidden");
   const op = parse(actions, raw);
   if (op.action === "list") return catalog(t, c, op, true);
   if (op.action === "preview") {
     const d = design(op.definition);
+    checkPublication(c, "draft", undefined, d);
     return compose(d, {
       key: d.key,
       contractVersion: d.contractVersion,
@@ -295,16 +309,7 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
   }
   const { head, chosen } = await selectEdition(t, args, op);
   const def = draft ?? (chosen && storedDesign(chosen.definition));
-  if (
-    draft &&
-    (
-      await t.db.query(
-        "select octet_length($1::jsonb::text)>524288 as oversized",
-        [draft],
-      )
-    ).rows[0].oversized
-  )
-    throw new Problem(413, "oversized", "/definition");
+  if (draft) await checkStoredSize(t, draft);
   if (!def) throw new Problem(404, "missing");
   if (op.action === "version") return { definition: def };
   checkPublication(c, op.action, head, def);

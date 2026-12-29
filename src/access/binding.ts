@@ -1,12 +1,23 @@
-import { accessWitness, credentialId, certificateId } from "./control.js";
-import { createPublicKey, verify } from "node:crypto";
+import {
+  accessWitness,
+  credentialId,
+  certificateId,
+  policy as controlPolicy,
+} from "./control.js";
+import { createPublicKey, verify, X509Certificate } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { scope, type App, type Caller } from "./registry.js";
 import { Problem } from "../messages/model.js";
-import { flexible, proposal, matchesProvision } from "./proposal.js";
+import {
+  flexible,
+  proposal,
+  matchesProvision,
+  commercialProposal,
+} from "./proposal.js";
+import { commercial } from "./commercial.js";
 import { eligible, evidence } from "./provider.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const counter = z.int().positive().max(2147483647);
@@ -27,6 +38,11 @@ const policy = z.strictObject({
     .strictObject({ operation: z.uuid(), generation: z.uuid(), spec: proposal })
     .optional(),
   provider: evidence.optional(),
+  clientCertificates: z
+    .array(z.string().max(16384).base64())
+    .min(1)
+    .max(2)
+    .optional(),
   trust: hash,
 });
 import { verifyPrivileges } from "./database.js";
@@ -120,6 +136,7 @@ function verifyRequest(
         request.spec.route !== app.route.type) ||
       (request.spec.provision &&
         !matchesProvision(app, request.spec.provision)) ||
+      !commercialProposal(app, request.spec) ||
       (request.spec.apiVersion === 2 && !flexible(app)) ||
       (p.mode === "active" &&
         !eligible(app, request.spec, p.provider, now, end))
@@ -150,6 +167,69 @@ function verifySlot(
     throw new Error("Review the provider workload");
   return key;
 }
+// Only public DER leaves are accepted. A past successful probe does not
+// guarantee that the cancellation client can connect until the next renewal.
+function verifyCommercialClients(b: z.infer<typeof record>) {
+  const clients = new Set(
+    [b.leaf, ...(b.leaf.extra ?? [])].map((p) => p.certificate),
+  );
+  for (const der of b.policy.clientCertificates ?? []) {
+    const cert = new X509Certificate(Buffer.from(der, "base64"));
+    const start = Date.parse(cert.validFrom),
+      end = Date.parse(cert.validTo);
+    if (
+      cert.ca ||
+      !cert.keyUsage?.includes("1.3.6.1.5.5.7.3.2") ||
+      cert.raw.toString("base64") !== der ||
+      !clients.delete(cert.fingerprint256.replaceAll(":", "").toLowerCase()) ||
+      !(
+        start <= Date.parse(b.leaf.notBefore) &&
+        end >= Date.parse(b.leaf.expires) &&
+        end - start <= 86400000
+      )
+    )
+      throw new Error("Invalid commercial client certificate");
+  }
+  if (clients.size) throw new Error("Missing commercial client certificate");
+}
+function verifyGroup(
+  app: App,
+  group: Pick<Binding["leaf"], "credential" | "certificate" | "extra">,
+  request: Binding["policy"]["request"],
+  until: number,
+  overlap: { credential: string; certificate: string }[],
+) {
+  const covered = new Set<string>();
+  const seen = new Set<string>();
+  let productSlots = 0,
+    hasRelay = false,
+    hasReader = false;
+  for (const pair of [group, ...(group.extra ?? [])]) {
+    if (
+      overlap.some(
+        (old) =>
+          old.credential === pair.credential ||
+          old.certificate === pair.certificate,
+      )
+    )
+      throw new Error("Invalid overlap");
+    if (seen.has(pair.credential)) throw new Error("Duplicate slot");
+    seen.add(pair.credential);
+    const key = verifySlot(app, pair, request, until);
+    if (key.notifications) {
+      hasRelay = true;
+    } else {
+      productSlots++;
+      const right = key.scopes[0]!;
+      if (right === "events.read") hasReader = true;
+      covered.add(right);
+    }
+  }
+  if (productSlots > 5) throw new Error("At most five product slots");
+  if (hasRelay && !hasReader)
+    throw new Error("Notification relay needs an independent product reader");
+  return covered;
+}
 function verifySlots(
   app: App,
   l: Binding["leaf"],
@@ -159,40 +239,14 @@ function verifySlots(
   const covered = new Set<string>();
   const retiring = l.previous ? [l.previous, ...(l.previous.extra ?? [])] : [];
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
-    const seen = new Set<string>();
-    let productSlots = 0,
-      hasRelay = false,
-      hasReader = false;
-    const overlap = group === l ? retiring : [];
-    for (const pair of [group, ...(group.extra ?? [])]) {
-      if (
-        overlap.some(
-          (old) =>
-            old.credential === pair.credential ||
-            old.certificate === pair.certificate,
-        )
-      )
-        throw new Error("Invalid overlap");
-      if (seen.has(pair.credential)) throw new Error("Duplicate slot");
-      seen.add(pair.credential);
-      const key = verifySlot(
-        app,
-        pair,
-        request,
-        "until" in group ? Date.parse(group.until) : end,
-      );
-      if (key.notifications) {
-        hasRelay = true;
-      } else {
-        productSlots++;
-        const right = key.scopes[0]!;
-        if (right === "events.read") hasReader = true;
-        if (group === l) covered.add(right);
-      }
-    }
-    if (productSlots > 5) throw new Error("At most five product slots");
-    if (hasRelay && !hasReader)
-      throw new Error("Notification relay needs an independent product reader");
+    const rights = verifyGroup(
+      app,
+      group,
+      request,
+      "until" in group ? Date.parse(group.until) : end,
+      group === l ? retiring : [],
+    );
+    if (group === l) for (const right of rights) covered.add(right);
   }
   if (request?.spec.keys.some((right) => !covered.has(right)))
     throw new Error("Missing requested workload right");
@@ -236,9 +290,13 @@ export function verifyBinding(
     throw new Error("Binding mismatch");
   verifyRequest(app, p, now, end);
   verifySlots(app, l, p.request, end);
+  if (commercial(app.route)) verifyCommercialClients(r);
+  else if (p.clientCertificates)
+    throw new Error("Unexpected client certificates");
   if (
     l.previous &&
-    ((app.route.type === "ses-production" && p.mode === "active") ||
+    (commercial(app.route) ||
+      (app.route.type === "ses-production" && p.mode === "active") ||
       l.generation === 1 ||
       Date.parse(l.previous.until) <= start ||
       Date.parse(l.previous.until) > Math.min(start + 900000, end))
@@ -346,12 +404,32 @@ export const followsRenewals = (app: App) => refreshers.has(app);
 export const expectedWitness = (app: App) =>
   refreshers.get(app)?.witness ?? process.env.HC_ACCESS_WITNESS;
 export function continuity(b: Binding) {
-  const { provider, validUntil: _until, ...fixed } = b.policy;
+  const {
+    provider,
+    validUntil: _until,
+    clientCertificates,
+    ...fixed
+  } = b.policy;
   return fingerprint({
-    fixed,
+    // The signed policy retains its exact representation. Only comparisons
+    // between renewals treat the verified public certificates as a set.
+    fixed: clientCertificates
+      ? {
+          ...fixed,
+          clientCertificates: [...clientCertificates].sort((a, b) => {
+            if (a === b) return 0;
+            return a < b ? -1 : 1;
+          }),
+        }
+      : fixed,
     root: b.root,
     pair: pairPin(b.leaf),
     oneClick: provider?.oneClickVerified === true,
+    ...(provider?.commercialApproved && {
+      commercialApproved: true,
+      oneClickDkim: provider.oneClickDkim,
+      reputationIsolated: provider.reputationIsolated === true,
+    }),
     noReply: provider?.noReplyApproved === true,
   });
 }
@@ -535,6 +613,54 @@ function verifyOverlap(b: Binding, old: (Head & { pair: string }) | undefined) {
   )
     throw new Error("Unapproved overlap");
 }
+async function requireMaintenance(
+  db: PoolClient,
+  app: App,
+  s: string,
+  b: Binding,
+  old?: Head,
+) {
+  // Replacing a commercial identity or returning from expired access
+  // goes through check mode. Keep the queue paused through reactivation
+  // until an operator explicitly resumes after reconciliation.
+  if (
+    commercial(app.route) &&
+    old &&
+    (b.policy.mode === "check" ||
+      (old.mode === "check" && old.generation > 1)) &&
+    !(await controlPolicy(db, s)).paused
+  )
+    throw new Error("Pause commercial delivery before requalification");
+}
+async function verifyPublication(
+  db: PoolClient,
+  s: string,
+  b: Binding,
+  old?: Head,
+) {
+  if (
+    b.policy.provider &&
+    !(
+      await db.query(
+        "select from (select clock_timestamp() t) q where t >= $1::timestamptz",
+        [b.policy.provider.observed],
+      )
+    ).rowCount
+  )
+    throw new Error("Future observation");
+  if (
+    old?.digest === b.digest &&
+    (
+      await db.query(
+        `select from hm_binding b where b.scope=$1 and b.digest=$2 and exists(
+       select from hm_control c where c.scope=b.scope and ((c.action='stop' and c.revision>b.after_stop)
+       or exists(select from jsonb_array_elements(b.identities) i where c.credential_id in (i->>'key',i->>'certificate'))))`,
+        [s, b.digest],
+      )
+    ).rowCount
+  )
+    throw new Error("Stopped identity");
+}
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
   if (!b) throw new Error("Missing binding");
@@ -558,29 +684,9 @@ export async function publishBinding(pool: Pool, app: App) {
         [s],
       )
     ).rows[0];
-    if (
-      b.policy.provider &&
-      !(
-        await db.query(
-          "select from (select clock_timestamp() t) q where t >= $1::timestamptz",
-          [b.policy.provider.observed],
-        )
-      ).rowCount
-    )
-      throw new Error("Future observation");
-    if (
-      old?.digest === b.digest &&
-      (
-        await db.query(
-          `select from hm_binding b where b.scope=$1 and b.digest=$2 and exists(
-       select from hm_control c where c.scope=b.scope and ((c.action='stop' and c.revision>b.after_stop)
-       or exists(select from jsonb_array_elements(b.identities) i where c.credential_id in (i->>'key',i->>'certificate'))))`,
-          [s, b.digest],
-        )
-      ).rowCount
-    )
-      throw new Error("Stopped identity");
+    await verifyPublication(db, s, b, old);
     if (old?.digest !== b.digest) {
+      await requireMaintenance(db, app, s, b, old);
       if (app.route.type === "ses-production" && b.policy.mode === "active")
         await requireActivation(db, b);
       // An overlap can carry only the last live identity forward, and never

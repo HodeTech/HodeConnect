@@ -17,7 +17,7 @@ function configKey(config) {
   );
   return JSON.stringify(copy);
 }
-export function providerWorkspace(ui, time) {
+export function providerWorkspace(ui, time, commercial = false) {
   const {
     t,
     el,
@@ -101,10 +101,10 @@ export function providerWorkspace(ui, time) {
     return [
       ...(inherit ? [["", inherit]] : []),
       ["primary", name("primary")],
-      ...(draft.zoho && !report.alternative?.testOnly
+      ...(!commercial && draft.zoho && !report.alternative?.testOnly
         ? [["zoho", name("zoho")]]
         : []),
-      ["hold", t("Gönderimi beklet", "Hold delivery")],
+      ...(commercial ? [] : [["hold", t("Gönderimi beklet", "Hold delivery")]]),
     ];
   }
   function routeInput(profile, sender) {
@@ -169,6 +169,17 @@ export function providerWorkspace(ui, time) {
     return row;
   }
   function rules() {
+    if (commercial)
+      return box(
+        "card",
+        el("h3", t("Gönderim kuralları", "Routing rules")),
+        hint(
+          t(
+            "Ticari gönderim yalnızca birincil rotayı kullanır. Gönderimi duraklatmak için Genel bakış sekmesini kullanın.",
+            "Commercial mail uses only the primary route. Pause delivery from Overview.",
+          ),
+        ),
+      );
     const baseLabel = t("Uygulama varsayılanı", "Application default");
     const base = select(optionList(), baseLabel, (value) => {
       draft.primary = value;
@@ -460,7 +471,12 @@ export function providerWorkspace(ui, time) {
         }).finally(() => heading.focus()),
       "primary",
     );
-    save.disabled = locked() || !!incompatible.length || !!invalid || waiting;
+    save.disabled =
+      locked() ||
+      incompatiblePlan(draft) ||
+      !!incompatible.length ||
+      !!invalid ||
+      waiting;
     review.replaceChildren(
       el(
         "strong",
@@ -471,7 +487,7 @@ export function providerWorkspace(ui, time) {
       ),
       hint(
         t("Yeni gönderimler için ", "New mail · ") +
-          ["primary", "zoho", "hold"]
+          (commercial ? ["primary"] : ["primary", "zoho", "hold"])
             .map((x) => name(x) + " " + count(draft, x))
             .join("  ·  "),
       ),
@@ -550,7 +566,16 @@ export function providerWorkspace(ui, time) {
       "card provider-tests",
       el("h3", t("Bağlantı ve teslimat testi", "Connection and delivery test")),
     );
-    if (!report.testing) {
+    if (commercial) {
+      panel.append(
+        hint(
+          t(
+            "Yalnız onaylı Amazon SES rotası kullanılabilir. Bağ etkinleştikten sonra yazıcıyla /v2/capabilities ve /v2/messages/validate üzerinden gönderici ve ayrılma bağlantısını doğrulayın. Gerçek teslimat ve DKIM kontrolü için ayrı operasyon onayı gerekir.",
+            "Only the approved Amazon SES route is available. Once the binding is active, check the sender and unsubscribe link with the writer via /v2/capabilities and /v2/messages/validate. Live delivery and DKIM verification require separate operational approval.",
+          ),
+        ),
+      );
+    } else if (!report.testing) {
       panel.append(
         hint(
           t(
@@ -835,7 +860,7 @@ export function providerWorkspace(ui, time) {
       ),
       el("small", "v" + report.revision + " · " + time(report.checkedAt)),
     );
-    if (report.previous && !locked())
+    if (report.previous && !incompatiblePlan(report.previous) && !locked())
       status.append(
         button(t("Önceki ayarları getir", "Restore previous settings"), () => {
           if (changed && !ui.leave()) return;
@@ -855,7 +880,7 @@ export function providerWorkspace(ui, time) {
           ),
         ),
       );
-    if (report.stale)
+    if (report.stale || incompatiblePlan(draft))
       body.append(
         alert(
           t(
@@ -879,9 +904,9 @@ export function providerWorkspace(ui, time) {
       );
     const links = box("tools section-links");
     const accounts = box(
-      "provider-pair",
+      commercial ? "stack" : "provider-pair",
       card("primary", report.primary),
-      card("zoho", report.alternative),
+      ...(commercial ? [] : [card("zoho", report.alternative)]),
     );
     const routing = rules(),
       probe = tests(),
@@ -889,7 +914,12 @@ export function providerWorkspace(ui, time) {
     for (const [caption, target] of [
       [t("Bağlantılar", "Connections"), accounts],
       [t("Kurallara git", "Go to rules"), routing],
-      [t("Testlere git", "Go to tests"), probe],
+      [
+        commercial
+          ? t("Doğrulama adımları", "Verification steps")
+          : t("Testlere git", "Go to tests"),
+        probe,
+      ],
       [t("Performansa git", "Go to performance"), costs],
     ]) {
       target.tabIndex = -1;
@@ -912,6 +942,14 @@ export function providerWorkspace(ui, time) {
   }
   function load(saved) {
     return exclusive(() => refresh(saved));
+  }
+  function incompatiblePlan(config) {
+    return (
+      commercial &&
+      (config.zoho ||
+        config.primary !== "primary" ||
+        config.overrides.some((x) => x.use !== "primary"))
+    );
   }
   async function refresh(saved) {
     body.setAttribute("aria-busy", "true");

@@ -373,6 +373,68 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
     ["SES mailbox handoff denied", "403 AccessDeniedException"],
   ]);
   const deadline = new Date(mail.expiresAt);
+  const start = Math.floor(Date.now() / 1000) * 1000;
+  const { horizonSeconds } = await import("../src/messaging/settings.js");
+  for (const [header, seconds] of [
+    [" 17 ", 17],
+    [new Date(start + 300000).toUTCString(), 300],
+    [new Date(start - 10000).toUTCString(), 0],
+    ["-1", undefined],
+    ["invalid", undefined],
+    ["999999999999", horizonSeconds],
+    [
+      new Date(start + (horizonSeconds + 1) * 1000).toUTCString(),
+      horizonSeconds,
+    ],
+  ] as const) {
+    const adapter = new SesTransport(r, async () => {
+      throw Object.assign(service("TooManyRequestsException", 429, 1), {
+        $response: { headers: { "Retry-After": header } },
+      });
+    });
+    const refusal = await adapter.sendOnce(
+      mail,
+      new AbortController().signal,
+      start,
+    );
+    assert.ok(
+      refusal.outcome === "not_accepted" && refusal.reason === "throttled",
+    );
+    assert.equal(refusal.retryAfterSeconds, seconds);
+    const due = new Date(start + Math.max(1, seconds ?? 0) * 1000);
+    assert.deepEqual(
+      settlement(
+        "dispatching",
+        refusal,
+        new Date(start),
+        new Date(start + horizonSeconds * 1000),
+        1,
+        3,
+        0,
+      ),
+      seconds === horizonSeconds
+        ? { state: "failed" }
+        : { state: "retry_wait", due },
+    );
+    if (!seconds) continue;
+    const now = new Date(+deadline - 10000);
+    assert.deepEqual(
+      settlement("dispatching", refusal, now, deadline, 1, 3, 0),
+      { state: "failed" },
+    );
+    assert.deepEqual(
+      settlement(
+        "dispatching",
+        refusal,
+        new Date(+deadline - 600000),
+        deadline,
+        3,
+        3,
+        0,
+      ),
+      { state: "failed" },
+    );
+  }
   assert.deepEqual(
     settlement("dispatching", result, deadline, deadline, 1, 3, 0),
     { state: "expired" },

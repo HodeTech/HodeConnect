@@ -132,6 +132,7 @@ function confirmChange(title, info, targetScope = user.scope) {
   });
 }
 const ui = {
+  errorMessage,
   sessionView: {},
   t,
   stateText: (key) => deliveryState(t, key),
@@ -672,6 +673,16 @@ function rememberDraft(error, action, fields, version) {
   if (action === "applicationSave")
     error.draft = { version, subject: fields.subject };
 }
+function mapQuotaField(error, action) {
+  if (
+    error.status === 422 &&
+    ["quota", "simulate"].includes(action) &&
+    error.field
+  ) {
+    const leaf = String(error.field).split("/").at(-1);
+    error.field = leaf === "zone" ? "ruleZone" : "rule-" + leaf;
+  }
+}
 async function command(action, fields = {}) {
   const write = [
     "applicationSave",
@@ -715,14 +726,7 @@ async function command(action, fields = {}) {
   try {
     data = await post({ action, ...fields }, operation);
   } catch (error) {
-    if (
-      error.status === 422 &&
-      ["quota", "simulate"].includes(action) &&
-      error.field
-    ) {
-      const leaf = String(error.field).split("/").at(-1);
-      error.field = leaf === "zone" ? "ruleZone" : "rule-" + leaf;
-    }
+    mapQuotaField(error, action);
     if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
       rememberDraft(error, action, fields, version);
@@ -785,6 +789,11 @@ function issue(e) {
   if (e.status === 412) $("#view [data-conflict] button")?.focus();
 }
 function errorMessage(e) {
+  if (e.status === 423 && e.field === "publication")
+    return t(
+      "Ticari bağın süresi dolana kadar ayarlar kilitli. Duraklatmak ayar kilidini açmaz. Üründe yeni işleri durdurun, gönderimi duraklatın ve son gönderim sonuçlarıyla iptalleri uzlaştırın. Planlı bakımda otomatik bağ yenilemeyi durdurup süre dolunca durumu yenileyin.",
+      "Settings are locked until the commercial binding expires, even while paused. Stop new product jobs, pause sending and reconcile outstanding handoffs and cancellations. During planned maintenance stop automatic binding renewal, then refresh after expiry.",
+    );
   let text;
   if (e.stop) text = stopWarning();
   else if (e.field === "testing")

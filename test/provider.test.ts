@@ -22,7 +22,10 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
       account: "100000000000",
     },
   } as App;
-  app.capacity = syntheticCapacity;
+  app.capacity = {
+    ...syntheticCapacity,
+    provider: { ...syntheticCapacity.provider, day: 49000, second: 13 },
+  };
   const now = Date.now();
   const p = evidence.parse({
     account: "100000000000",
@@ -158,6 +161,11 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
     )?.ceiling.day,
     0,
   );
+  for (const tooSmall of [{ second: 13 }, { day: 49111 }]) {
+    const denied = providerPreview(continuous, { ...silent, ...tooSmall }, now);
+    assert.deepEqual(denied?.rows[0]?.errors, ["provider_capacity"]);
+    assert.equal(denied?.ceiling.day, 0);
+  }
   const preview = providerPreview(continuous, silent, now);
   assert.equal(preview?.ceiling.day, 100);
   assert.deepEqual(preview?.rows[0]?.errors, []);

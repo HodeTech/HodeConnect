@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect email",
-    "version": "2.1.0",
-    "description": "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB)."
+    "version": "2.2.0",
+    "description": "Check closed sender class enums for marketing before updating clients. Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB)."
   },
   "security": [
     {
@@ -215,7 +215,7 @@
               "oneClick"
             ],
             "additionalProperties": false,
-            "description": "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required."
+            "description": "Required on marketing profiles and otherwise optional. A one-click POST needs one individual recipient and a listed HTTPS origin. The product manages consent."
           },
           "content": {
             "type": "object",
@@ -357,6 +357,24 @@
             "content": {
               "subject": "Report",
               "text": "Ready"
+            }
+          },
+          {
+            "sender": {
+              "profile": "news"
+            },
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Update",
+              "text": "News. Unsubscribe at https://example.org/out/unique-test-token"
+            },
+            "unsubscribe": {
+              "url": "https://example.org/out/unique-test-token",
+              "oneClick": true
             }
           },
           {
@@ -672,7 +690,8 @@
                   "enum": [
                     "identity",
                     "notification",
-                    "transactional"
+                    "transactional",
+                    "marketing"
                   ]
                 },
                 "variables": {
@@ -838,7 +857,8 @@
                       "enum": [
                         "identity",
                         "notification",
-                        "transactional"
+                        "transactional",
+                        "marketing"
                       ]
                     },
                     "variables": {
@@ -1319,9 +1339,10 @@
           "class": {
             "type": "string",
             "enum": [
-              "transactional",
               "identity",
-              "notification"
+              "notification",
+              "transactional",
+              "marketing"
             ]
           },
           "contractVersion": {
@@ -2310,7 +2331,7 @@
         }
       },
       "Error503": {
-        "description": "Bekleyin. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin.",
+        "description": "Varsa Retry-After süresini bekleyin. Ticari yaşam döngüsü beklemesinde bu süre 30 saniyedir. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin.",
         "content": {
           "application/json": {
             "schema": {
@@ -2559,7 +2580,8 @@
                             "enum": [
                               "identity",
                               "notification",
-                              "transactional"
+                              "transactional",
+                              "marketing"
                             ]
                           },
                           "replyProfiles": {
@@ -4857,7 +4879,7 @@
       "415": "Gövdeyi UTF-8 ve application/json ile gönderin.",
       "422": "İşaretli alanı, gönderici seçimini, dosya veya şablonun hazır olduğunu doğrulayın.",
       "429": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
-      "503": "Bekleyin. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin."
+      "503": "Varsa Retry-After süresini bekleyin. Ticari yaşam döngüsü beklemesinde bu süre 30 saniyedir. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin."
     },
     "authorization": "Sunucu kapsam ve yetki başlıklarını ekler. Ürün bağlantısında kendi kapsamınız ve mTLS zorunludur.",
     "trace": "Sorunları X-Request-Id ile izleyin. Alıcıları veya içeriği günlüğe yazmayın.",

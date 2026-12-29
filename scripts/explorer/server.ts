@@ -224,27 +224,36 @@ export function createExplorer(
     const accept = req.headers.accept ?? "application/json";
     if (!accepts.includes(accept)) return stop(400, "bad_request");
     headers.accept = accept;
-    let body: Buffer<ArrayBuffer> | undefined;
+
     if (req.method === "POST" && !path.startsWith("/v2/messages/msg_")) {
-      const format = req.headers["content-type"];
-      if (!format || !formats.includes(format))
-        return stop(415, "unsupported_media");
-      const max = path === "/v2/template-library" ? 544 * 1024 : 32768;
-      if (Number(req.headers["content-length"]) > max)
-        return stop(413, "oversized");
-      body = await payload(req, max);
-      if (!body) return stop(413, "oversized");
-      headers["content-type"] = format;
-      const intent = req.headers["idempotency-key"];
-      if (path === "/v2/submissions/batch" && intent !== undefined)
-        return stop(400, "bad_request");
-      if (path === "/v2/messages" && typeof intent === "string")
-        headers["idempotency-key"] = intent;
+      return postData(req, stop, path, headers);
     } else if (
       req.headers["transfer-encoding"] ||
       Number(req.headers["content-length"] ?? 0) > 0
     )
       return stop(400, "bad_request");
+    return { headers, body: undefined };
+  }
+  async function postData(
+    req: IncomingMessage,
+    stop: Stop,
+    path: string,
+    headers: Record<string, string>,
+  ) {
+    const format = req.headers["content-type"];
+    if (!format || !formats.includes(format))
+      return stop(415, "unsupported_media");
+    const max = path === "/v2/template-library" ? 544 * 1024 : 32768;
+    if (Number(req.headers["content-length"]) > max)
+      return stop(413, "oversized");
+    const body = await payload(req, max);
+    if (!body) return stop(413, "oversized");
+    headers["content-type"] = format;
+    const intent = req.headers["idempotency-key"];
+    if (path === "/v2/submissions/batch" && intent !== undefined)
+      return stop(400, "bad_request");
+    if (path === "/v2/messages" && typeof intent === "string")
+      headers["idempotency-key"] = intent;
     return { headers, body };
   }
   async function forward(

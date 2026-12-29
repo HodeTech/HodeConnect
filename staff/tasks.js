@@ -1307,6 +1307,12 @@ export function tasks(ui, view, user, navigate) {
           "attention",
         ),
       );
+    const revokeNote = user.commercial
+      ? t(
+          "Son durum, iptal veya ürün olay okuma yetkisini kaldırmak ticari kuyruğu bekletir. Yazıcıyı kaldırmak kuyruktaki işleri durdurmaz. Yetkiyi geri vermeden önce gönderimi duraklatın ve işleri uzlaştırın. Üretimde tanığı doğrulayıp API ve işçiyi yeniden başlatın.",
+          "Losing the last status, cancellation or product event reader holds commercial dispatch. Revoking a writer leaves queued work eligible. Pause and reconcile before restoring access. In production verify the witness and restart API and worker.",
+        )
+      : "";
     const keyList = box("card");
     credentials.append(keyList);
     panel.append(credentials);
@@ -1314,10 +1320,11 @@ export function tasks(ui, view, user, navigate) {
       el("h2", t("Uygulama anahtarları", "Application credentials")),
       el(
         "p",
-        t(
-          "Anahtar iptali yalnız seçilen kimliği etkiler. Duraklatma gönderimi, tam durdurma tüm ürün erişimini kapatır.",
-          "Revocation affects one credential. Pause blocks sending. Stop all access blocks every product operation.",
-        ),
+        revokeNote ||
+          t(
+            "Anahtar iptali yalnız seçilen kimliği etkiler. Duraklatma gönderimi, tam durdurma tüm ürün erişimini kapatır.",
+            "Revocation affects one credential. Pause blocks sending. Stop all access blocks every product operation.",
+          ),
         "caption",
       ),
     );
@@ -1347,7 +1354,14 @@ export function tasks(ui, view, user, navigate) {
           .join(" · ") +
           " · " +
           key.id.slice(0, 12) +
-          t(" · Geri alınamaz", " · Irreversible"),
+          t(" · Geri alınamaz", " · Irreversible") +
+          (revokeNote &&
+          !key.notificationRelay &&
+          key.scopes.some(
+            (k) => k.startsWith("messages.") || k === "events.read",
+          )
+            ? " · " + revokeNote
+            : ""),
         key.id,
       );
     }

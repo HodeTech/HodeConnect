@@ -1,3 +1,4 @@
+import { commercial } from "./commercial.js";
 import { leaseRoute } from "../messages/render.js";
 import { z } from "zod";
 import { scope, type App } from "./registry.js";
@@ -26,6 +27,18 @@ export const evidence = z.strictObject({
   verified: z.literal(true),
   signedDKIM: z.literal(true),
   oneClickVerified: z.literal(true).optional(),
+  // Digest of the redacted, independently reviewed evidence for all senders.
+  oneClickDkim: z
+    .strictObject({
+      reviewDigest: z.string().regex(/^[a-f0-9]{64}$/),
+      signedTogether: z.tuple([
+        z.literal("List-Unsubscribe"),
+        z.literal("List-Unsubscribe-Post"),
+      ]),
+    })
+    .optional(),
+  commercialApproved: z.literal(true).optional(),
+  reputationIsolated: z.literal(true).optional(),
   rejectOnMxFailure: z.literal(true),
   feedback: z.literal(true),
   events: z.array(z.string()).max(20),
@@ -34,6 +47,9 @@ export const evidence = z.strictObject({
   day: amount,
   second: amount,
   used: amount,
+  // Independently reconciled SES recipients already counted by the same
+  // rolling pool through the entire observation window. Never infer overlap.
+  retainedInPool: amount.optional(),
   reserveDay: amount,
   reserveSecond: amount,
   allocations: z.array(allocation).min(1).max(100),
@@ -154,16 +170,9 @@ export function eligible(
   );
 }
 
-export function providerPreview(app: App, raw: unknown, now = Date.now()) {
-  const result = evidence.safeParse(raw),
-    route = app.route;
-  if (route.type === "sink" || !result.success) return null;
-  const p = result.data;
-  if (route.account !== p.account || route.region !== p.region) return null;
-  const names = new Set(
-    Object.values(app.from).map((a) => a!.split("@")[1]!.toLowerCase()),
-  );
-  const noReply =
+function permitsNoReply(app: App, p: z.infer<typeof evidence>) {
+  const route = app.route;
+  return (
     route.type === "ses-production" &&
     !app.support &&
     !route.support &&
@@ -174,12 +183,68 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
       app.messaging.senders.every((x) => x.class === "notification")) &&
     p.noReplyApproved === true &&
     !p.replyTested &&
-    p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .");
+    p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .")
+  );
+}
+
+function matchesRoute(app: App, p: z.infer<typeof evidence>) {
+  const route = app.route;
+  return (
+    (route.type !== "ses-production" || p.events.includes("DELIVERY_DELAY")) &&
+    (route.type !== "ses-production" ||
+      !route.oneClickOrigins ||
+      p.oneClickVerified === true) &&
+    p.route === leaseRoute(app) &&
+    ((route.type !== "ses-canary" && route.type !== "ses-production") ||
+      p.productionAccessEnabled) &&
+    (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&
+    ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((x) =>
+      p.events.includes(x),
+    )
+  );
+}
+
+export function providerPreview(app: App, raw: unknown, now = Date.now()) {
+  const result = evidence.safeParse(raw),
+    route = app.route;
+  if (route.type === "sink" || !result.success) return null;
+  const p = result.data;
+  if (route.account !== p.account || route.region !== p.region) return null;
+  const retained = p.retainedInPool ?? 0;
+  if (
+    p.retainedInPool !== undefined &&
+    (!commercial(route) ||
+      retained > p.used ||
+      retained > (app.capacity?.provider.day ?? 0))
+  )
+    return null;
+  const outside = p.used - retained;
+  const names = new Set(
+    Object.values(app.from).map((a) => a!.split("@")[1]!.toLowerCase()),
+  );
+  const noReply = permitsNoReply(app, p);
+  const pool = app.capacity?.provider;
+  const allocatedSecond = p.allocations.reduce((n, x) => n + x.second, 0);
+  const allocatedDay = p.allocations.reduce((n, x) => n + x.day, 0);
+  // A proof can omit neighbouring scopes. Bound the whole configured pool.
+  const overCapacity = pool
+    ? allocatedSecond > pool.second ||
+      allocatedDay > pool.day ||
+      pool.second + p.reserveSecond > p.second ||
+      pool.day + p.reserveDay + outside > p.day
+    : commercial(route);
   const rows = Array.from(names, (domain) => {
     const d = p.identities.find((x) => x.domain === domain);
     if (!d) return { domain, errors: ["missing"], records: [] };
     const errors = dnsReview(d).filter((e) => !(noReply && e === "reply_mx"));
-    if (!p.replyTested && !noReply) errors.push("reply_test");
+    if ((!p.replyTested || p.noReplyApproved) && !noReply)
+      errors.push("reply_test");
+    if (overCapacity) errors.push("provider_capacity");
+    if (commercial(route)) {
+      if (!p.oneClickVerified || !p.oneClickDkim) errors.push("one_click");
+      if (!p.commercialApproved) errors.push("commercial");
+      if (!p.reputationIsolated) errors.push("reputation");
+    }
     const records = [
       ...d.selectors.map((x) => ({
         name: x.token + "._domainkey." + domain,
@@ -225,24 +290,16 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const fits =
     rows.every((row) => !row.errors.length) &&
     ((p.replyTested && !p.noReplyApproved) || noReply) &&
-    (route.type !== "ses-production" || p.events.includes("DELIVERY_DELAY")) &&
-    (route.type !== "ses-production" ||
-      !route.oneClickOrigins ||
-      p.oneClickVerified === true) &&
-    p.route === leaseRoute(app) &&
-    ((route.type !== "ses-canary" && route.type !== "ses-production") ||
-      p.productionAccessEnabled) &&
-    (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&
+    matchesRoute(app, p) &&
     p.identities.length === names.size &&
-    ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((x) =>
-      p.events.includes(x),
-    ) &&
     !!share &&
     p.reserveDay > 0 &&
     p.reserveSecond > 0 &&
     new Set(p.allocations.map((x) => x.scope)).size === p.allocations.length &&
-    p.allocations.reduce((n, x) => n + x.day, p.used + p.reserveDay) <= p.day &&
-    p.allocations.reduce((n, x) => n + x.second, p.reserveSecond) <= p.second;
+    allocatedDay + outside + p.reserveDay <= p.day &&
+    allocatedSecond + p.reserveSecond <= p.second;
+  if (!fits && rows.every((row) => !row.errors.length))
+    for (const row of rows) row.errors.push("provider_policy");
   return {
     until,
     observed: p.observed,

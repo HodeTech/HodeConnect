@@ -377,7 +377,9 @@ function v2Client(
             typeof s.address === "string" &&
             /^[^\s@]+@[^\s@]+$/.test(s.address) &&
             (s.name === undefined || typeof s.name === "string") &&
-            ["identity", "notification", "transactional"].includes(s.class) &&
+            ["identity", "notification", "transactional", "marketing"].includes(
+              s.class,
+            ) &&
             Array.isArray(s.replyProfiles) &&
             s.replyProfiles.every(slug),
         ) &&

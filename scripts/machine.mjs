@@ -97,6 +97,15 @@ function verifyCertificate(cert, issuer, key, conf, client) {
     throw new Error("Invalid machine state");
   return { start, end };
 }
+function saveCredentials(rights, draft, save) {
+  for (const right of rights ?? [null]) {
+    const folder = right ? join("rights", right) : "";
+    if (right) mkdirSync(join(draft, folder), { recursive: true, mode: 0o700 });
+    const bearer = randomToken();
+    save(join(folder, "token"), bearer);
+    save(join(folder, "verifier"), digest(bearer));
+  }
+}
 export async function certificate(dir, mode, send = post) {
   z.enum(["enroll", "renew"]).parse(mode);
   const target = versions(dir);
@@ -180,16 +189,7 @@ export async function certificate(dir, mode, send = post) {
       expires: cert.validTo,
       renewAt: new Date((start + end) / 2).toISOString(),
     };
-    if (client) {
-      for (const right of conf.rights ?? [null]) {
-        const folder = right ? join("rights", right) : "";
-        if (right)
-          mkdirSync(join(draft, folder), { recursive: true, mode: 0o700 });
-        const bearer = randomToken();
-        save(join(folder, "token"), bearer);
-        save(join(folder, "verifier"), digest(bearer));
-      }
-    }
+    if (client) saveCredentials(conf.rights, draft, save);
     save("status.json", JSON.stringify(result));
     renameSync(draft, join(target, result.certificate));
     return result;

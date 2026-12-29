@@ -41,8 +41,8 @@ require(sources == {"hc-prom", "hc-loki", "hc-tempo"}, "Missing data source")
 rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
-require(len(alerts) == 24 and len(records) == 22 and len(rules) == 46, "Unexpected rule inventory")
-require(len(panels) == len({p["id"] for p in panels}) == 33, "Unexpected dashboard inventory")
+require(len(alerts) == 26 and len(records) == 22 and len(rules) == 48, "Unexpected rule inventory")
+require(len(panels) == len({p["id"] for p in panels}) == 34, "Unexpected dashboard inventory")
 fixtures = load("prometheus/rules.test.yml")["tests"]
 readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]
 tested_ready = next(case for case in fixtures if case["name"] == "discovered role readiness")
@@ -73,7 +73,16 @@ for r in rules:
 for p in panels:
     require(p["datasource"]["uid"] in sources, p["title"])
     expressions.extend(t["expr"] for t in p["targets"])
-for metric in ("template_failure_recent","delivery_failure_recent","asset_quarantine_count","asset_quarantine_oldest_seconds"):
+commercial_panel = next(p for p in panels if p["id"] == 34)
+tested_commercial = next(f for f in fixtures if f["name"].startswith("commercial lifecycle"))
+require([t["expr"] for t in commercial_panel["targets"]] ==
+        [c["expr"] for c in tested_commercial["promql_expr_test"]], "Exercise commercial panel queries")
+hold_rule = next(r for r in rules if r.get("alert") == "HodeConnectCommercialHold")
+require(hold_rule["for"] == "1m" and all(s in hold_rule["expr"] for s in (
+    "commercial_expected == 1", "commercial_ready == 0", "paused == 0", "hodeconnect:snapshot:fresh")), "Commercial readiness gate")
+accounting = [r["expr"] for r in rules if r.get("record", "").startswith(("hodeconnect:eligible:", "hodeconnect:burn:")) or r.get("alert") == "HodeConnectServerErrors"]
+require(len(accounting) == 5 and all('reason!~"paused|commercial"' in expr for expr in accounting), "Separate held submissions from generic failure accounting")
+for metric in ("commercial_ready","commercial_expected","paused","template_failure_recent","delivery_failure_recent","asset_quarantine_count","asset_quarantine_oldest_seconds"):
     require(any("hodeconnect_"+metric in t["expr"] and "hodeconnect:snapshot:fresh" in t["expr"] for p in panels for t in p["targets"]),metric)
 require(not compose["services"]["receiver"].get("depends_on"), "Watcher must start independently")
 for name in ("hodeconnect:burn:ratio5m", "hodeconnect:burn:ratio1h", "hodeconnect:ledger_usd_micros:max", "hodeconnect:class_oldest_seconds:max"):
