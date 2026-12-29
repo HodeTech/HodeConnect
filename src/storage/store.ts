@@ -451,7 +451,7 @@ export class Store extends Transactions {
     });
   }
   releaseUnsent(app: App, attempt: string) {
-    return this.run(app, (t) => releaseUnsent(t, attempt), "returnUnsent");
+    return this.run(app, (t) => releaseUnsent(t, attempt), "finishAttempt");
   }
   async settleSink(app: App, mail: RenderedMail, receiptId: string) {
     if (app.route.type !== "sink") throw new Error("Local confirmation only");
@@ -512,7 +512,11 @@ export class Store extends Transactions {
     return undefined;
   }
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
-    return this.run(app, (t) => settle(t, mail.attemptId, result));
+    return this.run(
+      app,
+      (t) => settle(t, mail.attemptId, result),
+      "finishAttempt",
+    );
   }
   async settleRehearsal(
     app: App,

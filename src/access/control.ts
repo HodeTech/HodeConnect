@@ -53,9 +53,10 @@ async function accessState(db: PoolClient, s: string) {
   return state;
 }
 
-// An unsent reservation can be returned across exactly one pause or
-// revocation. Reconstruct the pinned predecessor, never adopt the new state.
-export async function canReturnReservation(
+// Only complete a prior attempt across one pause or revocation. The worker
+// may record the provider result or return an unsent reservation. It must
+// never adopt the changed controls or start another handoff here.
+export async function canFinishAttempt(
   db: PoolClient,
   s: string,
   expected: string,

@@ -4,6 +4,8 @@
 
 ### 29 December 2026 · M7 local implementation
 
+- M7-02 · Record the result of a commercial handoff that was already in flight when the operator paused the scope or revoked a credential. The worker still rejects new claims until reconciliation. No API or schema changes.
+
 - M7-01…03 · Recheck the selected adapter on every handoff and reject invalid database timestamps. Clarify the distinction between a request retry and a provider retry. [Candidate checks](docs/roadmap/phases/07-campaigns/implementation.md#aday-doğrulaması) preserve both generated OpenAPI files from the first review fix.
 
 - M7-01…03 · [PR #10 review](docs/roadmap/phases/07-campaigns/implementation.md#pr-10-incelemesi) covers primary-clock delivery expiry, warm connection checks, commercial recovery, SES throttling, joint DKIM evidence, pool allocation and publication holds. Re-pin both contracts. Reconcile before reactivation. No commercial stream may return to an incompatible binary.

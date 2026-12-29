@@ -1297,10 +1297,38 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   const receipt = await write.submitV2(writer, content, id);
   const reserved = await send.claim(app);
   assert.ok(reserved);
-  const paused = await control(
-    controls,
-    [app],
-    ["pause", name, "0", "LAB-732"],
+  // Another worker has crossed its final fence when the operator pauses.
+  const pending = await write.submitV2(writer, content, randomToken());
+  const inFlight = start("worker");
+  await inFlight.ready(app);
+  let calls = 0;
+  const delayed = new SesTransport(app.route, async () => {
+    calls++;
+    await control(controls, [app], ["pause", name, "0", "LAB-732"]);
+    return { MessageId: "accepted-while-pausing" };
+  });
+  assert.ok(await dispatch(inFlight, app, delayed));
+  const paused = await control(controls, [app], ["status", name]);
+  assert.ok(paused.paused);
+  await assert.rejects(dispatch(inFlight, app, delayed), /reconcile/i);
+  assert.equal(calls, 1);
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      `select state,receipt,acknowledged_at is not null as acknowledged,outcome
+       from hm_message join hm_ledger using(scope,attempt)
+       where scope=$1 and id=$2`,
+      [name, pending.recipients[0].messageId],
+    ),
+    [
+      {
+        state: "submitted",
+        receipt: "accepted-while-pausing",
+        acknowledged: true,
+        outcome: "debit",
+      },
+    ],
   );
   await assert.rejects(write.describeV2(writer), /reconcile/i);
   await assert.rejects(send.fence(app, reserved.attemptId), /reconcile/i);

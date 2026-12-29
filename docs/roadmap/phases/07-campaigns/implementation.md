@@ -94,3 +94,11 @@ M4, M4f-10 ve M6-06 saha kanıtları, gerçek üründe kalıcı tercih ve kesint
 | Paket | `12e6a205f4e362c0ac685ff2ebf91096bec985e7f22a1b0a18c4a3775fafde92` |
 
 Bu revizyonda PR karşılaştırması doküman kontrolünü geçti. Önceki gönderime göre karşılaştırmada faz özeti ve değişiklik notları aynı değişiklik kümesinde eksikti. Onlarla birlikte istemci tekrarları ve durdurma doğrulaması da güncellendi. Her yeni gönderimde `pnpm docs:change --base origin/main` ve gönderim öncesi `origin/development` karşılaştırmasını ayrı çalıştırın. Son adayın CI durumu ve derleme özetleri [PR #10](https://github.com/HodeTech/HodeConnect/pull/10) üzerinde izlenir.
+
+### Duraklatma sırasında sonuç kaydı
+
+29 Aralık 2026 · M7-02 · T112 · Codex. `fd1d2da` üzerindeki otomatik incelemeyi [sentetik SES ve ayrı PostgreSQL rolleriyle](../../../../test/commercial.test.ts) sınadık. Sağlayıcı çağrısı içinde duraklatma kaydedildiğinde işçi olumlu yanıtı alıyor ancak eski erişim tanığıyla işlemi sonuçlandıramıyordu. Düzeltme öncesi bu senaryo tek başına başarısız oldu.
+
+[İşçi işlemi](../../../../src/storage/transaction.ts) aynı birincilde ve aynı bağda tek bir duraklatma veya yetki iptalinin [önceki tanığını](../../../../src/access/control.ts) doğrular. Yalnız mevcut denemenin [sonucunu kaydetme veya gönderilmemiş rezervasyonunu bırakma](../../../../src/storage/store.ts) bu yolu kullanır. İşçi yeni iş alamaz. API, kuyruk ve son aktarım denetimleri önceki tanıkla açılmaz. Sözleşme ve şema değişmedi. Birincil, bağ ya da birden çok kontrol değiştiyse [kapalı durumda uzlaştırma](../../../runbooks/commercial.md#tanığı-uzlaştırma) gerekir. Geri dönüşte duraklatmayı koruyun ve önce devam eden aktarım sonuçlarını dış kayıtla karşılaştırın.
+
+Düzeltme sonrasında aynı senaryo tek sağlayıcı çağrısını, kayıtlı kabul kimliğini ve zamanını, tek borcu, diğer işin rezervasyon iadesini ve yeni aktarımın engellendiğini doğruladı. macOS arm64, Node 22.23.1 ve PostgreSQL 16 üzerinde `pnpm verify` ile 370 servis ve 10 araç testi geçti. İki doküman karşılaştırması da geçti. Canlı sağlayıcı yanıtı kullanılmadı.

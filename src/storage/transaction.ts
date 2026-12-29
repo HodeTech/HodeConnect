@@ -24,7 +24,7 @@ import {
 } from "../messages/model.js";
 import {
   accessWitness,
-  canReturnReservation,
+  canFinishAttempt,
   certificateId,
   credentialId,
   policy,
@@ -246,7 +246,7 @@ export class Transactions {
     db: PoolClient,
     app: App,
     s: string,
-    returning: boolean,
+    finishing: boolean,
   ) {
     if (
       !this.deployment ||
@@ -254,9 +254,9 @@ export class Transactions {
       app.environment !== "production"
     )
       return;
-    const returningOnly =
-      returning && this.deployment.role === "worker" && commercial(app.route);
-    if (this.changed && !returningOnly)
+    const finishOnly =
+      finishing && this.deployment.role === "worker" && commercial(app.route);
+    if (this.changed && !finishOnly)
       throw new Error("Reconcile access before restart");
     // A warm connection can outlive both a pause and a resume. The scope
     // gate serializes this check with control and publication changes.
@@ -269,12 +269,12 @@ export class Transactions {
     const witness = await accessWitness(db, s);
     const expected = expectedWitness(app);
     if (
-      returningOnly &&
+      finishOnly &&
       row?.server &&
       this.primary === row.server &&
       expected &&
       witness !== expected &&
-      (await canReturnReservation(db, s, expected))
+      (await canFinishAttempt(db, s, expected))
     ) {
       this.changed = true;
       return;
@@ -345,10 +345,10 @@ export class Transactions {
     s: string,
     read: boolean | "snapshot",
     initializeOnly: boolean,
-    returning: boolean,
+    finishing: boolean,
   ) {
     await beginScopedTransaction(db, s, read);
-    await this.confirmConnection(db, app, s, returning);
+    await this.confirmConnection(db, app, s, finishing);
     // The immutable stream verifier binds the entire history (including
     // read-only and intake connections) to its original traffic family.
     const check = streamVerifier(this.vault, app);
@@ -360,10 +360,10 @@ export class Transactions {
   protected async run<T>(
     app: App,
     action: (tx: Tx) => Promise<T>,
-    mode: boolean | "snapshot" | "returnUnsent" = false,
+    mode: boolean | "snapshot" | "finishAttempt" = false,
     initializeOnly = false,
   ) {
-    const read = mode === "returnUnsent" ? false : mode;
+    const read = mode === "finishAttempt" ? false : mode;
     const start = performance.now();
     const db = await this.pool.connect().catch((err: unknown) => {
       this.obs?.transaction(start, "error");
@@ -391,7 +391,7 @@ export class Transactions {
         s,
         read,
         initializeOnly,
-        mode === "returnUnsent",
+        mode === "finishAttempt",
       );
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
