@@ -378,6 +378,11 @@ export class Transactions {
       await this.initializeStream(db, app, s, check, initializeOnly);
     return readStream(db, s, app, check, read);
   }
+  private commit(db: PoolClient, app: App, finishing: boolean) {
+    // The primary may also have changed during the settlement writes.
+    if (finishing && this.changed === "primary") this.reconcile(app);
+    return db.query("commit");
+  }
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
     app: App,
@@ -385,7 +390,8 @@ export class Transactions {
     mode: boolean | "snapshot" | "finishAttempt" = false,
     initializeOnly = false,
   ) {
-    const read = mode === "finishAttempt" ? false : mode;
+    const finishing = mode === "finishAttempt";
+    const read = finishing ? false : mode;
     const start = performance.now();
     const db = await this.pool.connect().catch((err: unknown) => {
       this.obs?.transaction(start, "error");
@@ -413,7 +419,7 @@ export class Transactions {
         s,
         read,
         initializeOnly,
-        mode === "finishAttempt",
+        finishing,
       );
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
@@ -428,9 +434,7 @@ export class Transactions {
         floor: catalog.floor,
       };
       const result = await action(tx);
-      if (mode === "finishAttempt" && this.changed === "primary")
-        this.reconcile(app);
-      await db.query("commit");
+      await this.commit(db, app, finishing);
       this.observeCommit(start, app, tx);
       if (tx.activity && !(await this.sampleActivity(tx))) discard = true;
       return result;

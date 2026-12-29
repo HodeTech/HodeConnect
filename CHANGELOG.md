@@ -4,7 +4,7 @@
 
 ### 30 December 2026 · M7 PR review
 
-- M7-02, M7-03 · A detected primary change stays latched during concurrent commercial settlement. Count the first commercial 503 after a baseline scrape for each operation, including validation.
+- M7-02, M7-03 · A detected primary change stops concurrent commercial settlement, including at the final commit check. Count the first commercial 503 after a baseline scrape for each operation, including validation.
 
 - M7-01…03 · Split provider evidence checks, original claim tracking and portal error navigation into focused helpers. The restore rehearsal now checks each paused commercial signal explicitly. No protocol change.
 

@@ -37,4 +37,4 @@
 
 30 Aralık 2026 · M7-01…03 · [SonarCloud takibi](implementation.md#sonarcloud-takibi). Dört bakım bulgusu için doğrulama adımları ayrıldı. Sözleşme özetleri korunuyor.
 
-30 Aralık 2026 · M7-02, M7-03 · [Eşzamanlı birincil değişimi ve ilk 503](implementation.md#birincil-değişimi-ve-ilk-503) senaryoları eklendi.
+30 Aralık 2026 · M7-02, M7-03 · [Eşzamanlı birincil değişimi ve ilk 503](implementation.md#birincil-değişimi-ve-ilk-503) senaryoları eklendi. Sonuç kaydı kalıcı hale gelmeden hemen önce birincil değişimi tekrar denetlenir.
