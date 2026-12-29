@@ -33,3 +33,5 @@
 **Durdurma ve dönüş.** Sorunlu yeteneğe yeni kabulü kapatın. Açık işlemleri özgün anahtarlarıyla uzlaştırmadan tekil yoldan yeniden göndermeyin. Olay bildirimi durduğunda kayıtlı çekme konumundan devam edin. Kullanılmayan özelliklere bağımlılık oluşturmayın.
 
 [Yol haritası](../../README.md) · [Sorumluluk kararı](../../../decisions/0021-transport-boundary.md) · [Değişiklik kaydı](../../../engineering/change-template.md)
+
+29 Aralık 2026 · M6-04 · T108. [İmzalı keşif ve iptal](implementation.md#t108--yerel-keşif-ve-iptal) yerel olarak doğrulandı. Ürün CI’ları ve hedef ortam kabulü açık kalır.

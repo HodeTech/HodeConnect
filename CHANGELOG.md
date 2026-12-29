@@ -8,6 +8,7 @@ Local synthetic qualification only. No production or provider approval.
 
 - M6-03 · Coordinate batch traffic limits and access checks. Preserve unresolved submissions in the console and clarify item and request metrics.
 - M6-04 · Bind checkpoints to endpoints, check target TLS before startup and distinguish worker identities. Use the [runbook](docs/runbooks/notifications.md) to reconcile older trial checkpoints before switching generations.
+- M6-04 · Verify signed discovery, relay delivery and revocation together against an isolated PostgreSQL and mTLS fixture.
 - Refresh both contract pins and the [consumer checks](docs/integrations/compatibility.md). No SQL change.
 
 ### 28 December 2026 · M6 email

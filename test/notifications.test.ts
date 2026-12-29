@@ -1,10 +1,14 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
-import { control, credentialId } from "../src/access/control.js";
+import { canonicalize } from "json-canonicalize";
+import { installBinding } from "../src/access/binding.js";
+import { fingerprint } from "../src/platform/plan.js";
+import { certificateId, control, credentialId } from "../src/access/control.js";
 import { execFile, spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import {
+  sign,
   createPublicKey,
   generateKeyPairSync,
   randomUUID,
@@ -23,7 +27,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Pool } from "pg";
 import { DatabaseSync } from "node:sqlite";
-import { registry, digest, randomToken } from "../src/access/registry.js";
+import {
+  type App,
+  registry,
+  digest,
+  randomToken,
+} from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
 import { server } from "../src/api/http.js";
@@ -658,6 +667,21 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   await reconcile();
   assert.equal(count("effect"), 2);
   write("plan.json", JSON.stringify(config));
+  // Use the actual signed binding, PostgreSQL authority check, mTLS
+  // discovery and relay process together for the final delivery.
+  const platform = new Pool({ connectionString: process.env.HC_PLATFORM_DB! });
+  t.after(() => platform.end());
+  const publish = bindingFixture(platform, app, config.scope);
+  const bound = connect(config, dir);
+  await publish("check");
+  assert.deepEqual(await bound.approval(), {
+    scope: config.scope,
+    batch: null,
+    notifications: null,
+  });
+  await assert.rejects(bound.read(undefined), Denied);
+  await publish("active");
+  await bound.preflight();
   const checkpoint = folder(t);
   cli("init", dir, checkpoint);
   const proc = spawn(process.execPath, [executable, "run", dir, checkpoint]);
@@ -665,7 +689,10 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   t.after(() => {
     proc.kill();
   });
-  const [signal] = await once(proc.stdout, "data");
+  const [signal] = await Promise.race([
+    once(proc.stdout, "data"),
+    exit.then(() => assert.fail("relay stopped before first signal")),
+  ]);
   assert.equal(JSON.parse(signal).status, "delivered");
   proc.kill("SIGTERM");
   assert.equal((await exit)[0], 0);
@@ -685,7 +712,11 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   assert.equal(JSON.parse(cli("resume-verified", dir, checkpoint)).hold, null);
   await assert.rejects(connect(config, dir).preflight(), Denied);
   assert.equal(packets.length, before);
-  await store.events({ app, key: app.credentials[2]! }, undefined, 50);
+  await store.events(
+    { app, key: app.credentials[2]!, peer: app.workload! },
+    undefined,
+    50,
+  );
 });
 
 test("M6-04 | stop during approval does not claim a new delivery", async () => {
@@ -908,3 +939,116 @@ test("M6-04 | expiry at the approval boundary holds without claiming a delivery"
   assert.equal(relay.status().pending, false);
   relay.close();
 });
+
+// Seed only the signed head for the local sink. Archive and publisher
+// qualification have separate tests in private.test.ts.
+function bindingFixture(pool: Pool, app: App, scope: string) {
+  const root = signing(),
+    issuer = signing(),
+    trust = digest("fixture");
+  const pem = (k: typeof root) =>
+    k.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const pin = (k: typeof root) =>
+    fingerprint(
+      k.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+    );
+  const signature = (k: typeof root, value: unknown) =>
+    sign(null, Buffer.from(canonicalize(value)), k.privateKey).toString(
+      "base64url",
+    );
+  const request = {
+    operation: randomUUID(),
+    generation: randomUUID(),
+    spec: {
+      apiVersion: 2,
+      route: "sink",
+      purpose: "Test",
+      name: "Delivery",
+      team: "Lab",
+      backup: "Ops",
+      copies: false,
+      grants: [],
+      keys: ["messages.write", "events.read"],
+    },
+  };
+  const expires = new Date(Date.now() + 600000).toISOString();
+  const pairs = app.credentials.map((k) => ({
+    credential: k.sha256,
+    certificate: app.workload!,
+  }));
+  return async (mode: "check" | "active") => {
+    const policy = {
+      scope,
+      mode,
+      issuer: pin(issuer),
+      trust,
+      epoch: 1,
+      revision: 1,
+      registry: fingerprint(app),
+      request,
+      validUntil: expires,
+      proposal: fingerprint({
+        scope,
+        phase: "requested",
+        revision: 1,
+        ...request,
+      }),
+    };
+    const leaf = {
+      ...pairs[0]!,
+      extra: pairs.slice(1),
+      generation: mode === "check" ? 1 : 2,
+      notBefore: new Date(Date.now() - 1000).toISOString(),
+      expires,
+      policy: fingerprint(policy),
+    };
+    const proof = installBinding(
+      app,
+      {
+        policy,
+        leaf,
+        approval: signature(root, policy),
+        signature: signature(issuer, leaf),
+      },
+      pem(root),
+      pem(issuer),
+      1,
+      trust,
+    );
+    const db = await pool.connect();
+    try {
+      await db.query("begin");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [scope]);
+      await db.query(
+        `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible)
+      values($1,$2,$3,$4,1,1,$5,$6,$7,$8,'sink',$9,$10,$11,true)`,
+        [
+          scope,
+          leaf.generation,
+          proof.digest,
+          fingerprint({ ...pairs[0], extras: leaf.extra }),
+          policy.proposal,
+          expires,
+          mode,
+          leaf.policy,
+          JSON.stringify(
+            pairs.map((p) => ({
+              key: credentialId(p.credential),
+              certificate: certificateId(p.certificate),
+            })),
+          ),
+          fingerprint({
+            registry: policy.registry,
+            trust,
+            issuer: policy.issuer,
+            root: pin(root),
+          }),
+          policy.registry,
+        ],
+      );
+      await db.query("commit");
+    } finally {
+      db.release(true);
+    }
+  };
+}

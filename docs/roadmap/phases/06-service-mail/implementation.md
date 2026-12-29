@@ -81,3 +81,11 @@ Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 
 - `pnpm verify` biçim, türler, dokümanlar, hizmet, sözleşme üretimi ve araç testlerini kapsar. Konsol, panel, entegrasyon, Prometheus, imaj ve paket provaları ayrı çalıştırılır.
 - `node scripts/console-check.mjs` ile 320, 390 ve 1440 pikselde sekiz uzun anahtar, klavye, eksik yanıt ve tamamlanmış istek sonrası oturum sonu sınandı. `node scripts/local.mjs integration` ile yedi test geçti. `pnpm observe:rules` ve `node scripts/observe.mjs check` ile ret, izleme kesintisi ve toparlanma doğrulandı.
 - İmzalı denetim ve etkin bağlar yerel test verisiyle sınandı. Gerçek HTTPS provası geliştirme kapsamında iki ayrı yerel sertifika zinciriyle yapıldı. Üretim alıcısı, hedef ağ ve sağlayıcı onayı ayrı kalır. İmaj deneyi ağa çıkmadan kapalı bir işçinin durumunu okur. Yeni veritabanı geçişi yoktur.
+
+### T108 · Yerel keşif ve iptal
+
+29 Aralık 2026 · Codex · M6-04. [HTTPS senaryosu](../../../../test/notifications.test.ts) ayrı anahtarlarla imzalanan iki nesli aynı yerel PostgreSQL ve mTLS sunucusunda doğruladı. Denetimde `/v2/extensions` onay göstermedi ve olay okuması reddedildi. Etkin nesilde ön kontrol ve gerçek işçi sürecinin sentetik bildirimi geçti. SIGTERM sonrasında okuyucu iptal edilince süreç 2 ile durdu, yeni POST çıkmadı ve ürün kendi okuyucusuyla devam etti. Bu deney imzalı kaydı doğrudan test veritabanında hazırlar. Arşiv ve yayıncı kontrolleri [ayrı sınanır](../../../../test/private.test.ts).
+
+`pnpm verify` ile 350 hizmet ve 10 araç testi, `pnpm test:portal` ile altı rol ve iki dil geçti. Bir ara koşuda mesajlaşma test dosyası 90 saniyelik süreyi aştı. Süre sınırı değişmeden sonraki tam koşular geçti. `cde911a` üzerinde `pnpm release:image` paket değişikliği denetimlerini ve ağsız imaj provasını geçti. Bu sonuçlar yerel kanıttır.
+
+**İnceleme kararları.** İmzalı geçiş kümesi süresi boyunca geçerli kalabildiği için bağımsız ürün okuyucusu o kümede de aranır. İmzasız bildirim keşfi yalnız sentetik geliştirmede kalır. İşçi için ek bir ağ dinleyicisi açılmadı. Hedef ortamda yapılandırılmış günlüklerin toplanması ve 90 saniye sessizlik alarmı ön koşuldur. Geçersiz bir iletiyi istemci zarfında reddetmek geçerli diğer öğeleri engeller. İleti doğrulaması öğe başına yapılır, ortak istemci ise makbuzu özgün alıcılarla eşleştirir.
