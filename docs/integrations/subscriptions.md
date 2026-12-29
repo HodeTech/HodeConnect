@@ -34,9 +34,9 @@ Aşağıdaki `POST /v2/messages` gövdesi örnek bir profil ve varsayılan `vali
 
 | Durum | Ürünün yapacağı işlem |
 | --- | --- |
-| 202 veya kayıp yanıt | 202 kuyruk kabulüdür. Kayıp yanıtta [özgün anahtarla sorgulayın](operations.md). İzin ve süre devam ediyorsa sınırlı tekrarı aynı anahtar ve gövdeyle yapın. Süresi biteni yeniden başlatmayın. |
+| 202 | İleti kuyruğa kabul edildi. [Durumu ve olayları izleyin](events.md). Sağlayıcı hız sınırına takılırsa bekleme ve yeniden denemeyi HodeConnect yönetir. Aynı ileti için yeni istek oluşturmayın. |
 | 403 veya 422 | Yetki, gönderici, şablon sınıfı, tek alıcı ve bağlantıyı kontrol edin. Eksik bağlantı `422 invalid_message` ve `/unsubscribe` verir. İşlemsel profile geçmeyin. |
 | 429 | HTTP 200 içindeki reddedilen öğede `retryAfter`, HTTP 429 yanıtında `Retry-After` süresini izleyin. [Toplu kabulde](batch.md) kabul edilmiş öğeyi yeniden başlatmayın. |
-| 503 veya kayıp yanıt | 503 bütün isteği keser. Önceki öğeler kabul edilmiş olabilir. [Her niyeti özgün anahtarla sorgulayın](operations.md). Ticari beklemede `Retry-After: 30` süresine uyun. İzin ve geçerlilik sürüyorsa sınırlı tekrar yapın. Vazgeçilenleri iptal edin. Duraklatma veya yaşam döngüsü yetkisi kaybında operasyonu uyarın. |
+| 503 veya kayıp yanıt | 503 bütün isteği keser. Önceki öğeler kabul edilmiş olabilir. Varsa `Retry-After` süresine uyun. Ticari beklemede bu süre 30 saniyedir. [Her niyeti özgün anahtarla sorgulayın](operations.md). İzin ve geçerlilik sürüyorsa sınırlı tekrarı aynı anahtar ve gövdeyle yapın. Süresi biteni yeniden başlatmayın. Vazgeçilenleri iptal edin. Duraklatma veya yaşam döngüsü yetkisi kaybında operasyonu uyarın. |
 | Vazgeçme veya iznin doğrulanamaması | Yeni işleri durdurun. Duraklatma veya yetki değişikliğinden sonra bağlantı yenilenirken erişim kesilebilir. Bekleyen iptalleri kalıcı tutun ve [operasyon doğrulamasından](../runbooks/commercial.md) sonra yeniden deneyin. Vazgeçmede gönderilmiş olabilecek her ilgili anahtar için iptal isteyin. Aktarım sürüyorsa son sonucu [olaylardan ve durumdan](events.md) izleyin. Diğer listelerin iznini değiştirmeyin. |
 | Kesinti veya geri yükleme | Yeni nesilde güncel tercihleri ve bekleyen etkileri tek tek uzlaştırın. Eski listeden devam etmeyin. Şikâyet veya kalıcı adres hatası gibi teknik engeller izinden bağımsızdır. |

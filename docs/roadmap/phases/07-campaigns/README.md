@@ -14,7 +14,7 @@
 | M7-02 | local | [M4f-10](../04f-fleet/step3.md) başlıklarını ticari rotada doğrula. İzin geri çekildiğinde ürünün gönderdiği iptali, kayıp yanıtı ve geç sağlayıcı sonucunu uzlaştır. | T05, T20, T94, T95, T112 | [Uygulama kaydı](implementation.md) |
 | M7-03 | local | Trafik, kuyruk, gönderen itibarı, maliyet ve durdurma etki alanını ayır. Ticari trafik yoğunken kısa ömürlü işlemsel iletileri ve bağımsız durdurmayı ölç. | T11, T16, T72, T79, T97, T113 | [Uygulama kaydı](implementation.md) |
 
-[PR #10 inceleme sonucu ve senaryo eşlemesi](implementation.md#pr-10-incelemesi)
+[PR #10 inceleme sonucu ve senaryo eşlemesi](implementation.md#pr-10-incelemesi) · [SonarCloud ve paket doğrulaması](implementation.md#aday-doğrulaması). Ticari trafik saha kabulüne kadar kapalı kalır.
 
 ## Kim hangi anda karar verir?
 

@@ -82,3 +82,15 @@ M4, M4f-10 ve M6-06 saha kanıtları, gerçek üründe kalıcı tercih ve kesint
 **29 Aralık 2026 · Düzeltmelerin yerel doğrulaması** · macOS arm64, Node 22.23.1 ve yalıtılmış PostgreSQL 16 üzerinde `pnpm verify` ile 370 servis ve 10 araç testi geçti. Yedi entegrasyon testi, TR/EN portalında altı rol ve 423 akışı, API konsolu, sentetik SES, Prometheus kuralları ve şifreli geri yükleme provası geçti. Kimlik iletilerinin kuyruktan alınma p95 süresi tek yerel koşuda başlangıçta 28,1 ms, yük altında 122,5 ms, ticari duraklatmada 29,0 ms ölçüldü. Üretim kapasitesi için hedef ortam deneyi gerekir. Güncel adayın sözleşme ve paket özetleri [PR 10](https://github.com/HodeTech/HodeConnect/pull/10) üzerinde revizyonla eşleştirilir.
 
 **29 Aralık 2026 · M7-01…03 · SonarCloud ikinci kontrolü** · `fa45dd8` üzerinde ilk on kayıt kapanırken dokuz yeni uyarı çıktı. [Personel sözleşmesi üreticisi](../../../../scripts/staff-contract.mjs) koşullu JSON Schema alanlarını tek nesnede kurar. İki OpenAPI çıktısının özeti değişmedi. [Örnek denetimi](../../../../checks/contract.py) yinelenen başlığı reddeder. [İşçi](../../../../src/delivery/worker.ts) seçilen sağlayıcıyı her seferinde denetler. [Son zaman kontrolü](../../../../src/storage/store.ts) geçersiz ölçümü ve eşitliği reddeder. [Panelde](../../../../staff/applications.js) taslak başlangıcı ile inceleme yetkisi ayrı okunabilir. Hatalı ticari yapılandırmalar için [test](../../../../test/commercial.test.ts) beklenen ret nedenini de arar. `pnpm verify` yeniden geçti. Saha ve geri dönüş şartları korunur.
+
+### Aday doğrulaması
+
+29 Aralık 2026 · M7-01…03 · Codex. [`9da1376`](https://github.com/HodeTech/HodeConnect/commit/9da1376f4f4bfede720a54622b8383c47cd14f7a) için SonarCloud PR kalite kapısı geçti. Açık bulgu ve incelenecek güvenlik kaydı kalmadı. İki dilde 390, 768 ve 1440 piksel tarayıcı deneyi, altı rol, yedi entegrasyon testi, sentetik SES, Prometheus ve şifreli geri yükleme yeniden geçti. Linux amd64 yerel paketi iki kez aynı özeti verdi. 52 olumsuz senaryo reddedildi.
+
+| `9da1376` yerel prova | SHA-256 |
+| --- | --- |
+| REST v2 · 2.2.0 | `5a84fc3387a08ee4d40dae5ffa5dd1fd83333408f4f0cbd89c699fa7d19be8dc` |
+| Personel · 1.6.0 | `4971b9cb89ea2f68ab6eaa463b0b8c0d24d0dbcbeaa42b7d3bbb280d18e92ffb` |
+| Paket | `12e6a205f4e362c0ac685ff2ebf91096bec985e7f22a1b0a18c4a3775fafde92` |
+
+Bu revizyonda PR karşılaştırması doküman kontrolünü geçti. Önceki gönderime göre karşılaştırmada faz özeti ve değişiklik notları aynı değişiklik kümesinde eksikti. Onlarla birlikte istemci tekrarları ve durdurma doğrulaması da güncellendi. Her yeni gönderimde `pnpm docs:change --base origin/main` ve gönderim öncesi `origin/development` karşılaştırmasını ayrı çalıştırın. Son adayın CI durumu ve derleme özetleri [PR #10](https://github.com/HodeTech/HodeConnect/pull/10) üzerinde izlenir.
