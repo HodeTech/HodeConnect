@@ -6,7 +6,7 @@ REST v2 2.2.0 gönderici ve şablon sınıflarına `marketing` ekler. Kapalı en
 
 Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.openapi.json) değiştiğinde ve kapsamlar birleştirilmeden önce çalıştırın. Ürün sunucusu tek sürüm kullanır. [Ağ ve izin kontrolleri](network.md) ayrı yapılır.
 
-OpenAPI 2.1.0 aynı REST v2 altında iki yeni işlem ve isteğe bağlı bir [ürün alıcısı](notifications.md) tanımlar. Mevcut makbuz, olay sayfası ve ana keşif yanıtı değişmemiştir. Yeni istemci üretiyorsanız `webhooks` tanımını ürün sunucusunda ele alın. Yeni kaynak ve sözleşme özetlerini birlikte doğrulayın.
+REST v2 2.2.0, 2.1.0 ile gelen toplu kabul ve isteğe bağlı [ürün alıcısını](notifications.md) korur. Makbuz ve olay sayfası biçimi aynıdır. Ticari kapsamda keşif yanıtı yetkilere ve duraklatmaya göre değişebilir. Yeni istemci üretiyorsanız `webhooks` tanımını ürün sunucusunda ele alın. Yeni kaynak ve sözleşme özetlerini birlikte doğrulayın.
 
 ### Genişletmeler için geçiş deneyi
 
@@ -27,7 +27,7 @@ git show "$ADAY:contracts/v2.openapi.json" | openssl dgst -sha256
 git archive --format=tar "$ADAY" | openssl dgst -sha256
 ```
 
-`b8dcfdb` adayı için [birleşme kaydındaki](../roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) tam commit kimliğini ve ölçümleri kullanın. İnceleme sırasında aynı 2.1.0 etiketiyle farklı sözleşme özetleri üretildi. Daha yeni bir aday seçilirse o revizyonun dosyalarını yeniden ölçüp onaylayın.
+[Önceki birleşme](../roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) ve [M7 ölçümleri](../roadmap/phases/07-campaigns/implementation.md#yerel-doğrulama-kaydı) yalnız kendi revizyonları için geçerlidir. Aynı sürüm etiketiyle farklı sözleşme özetleri üretilebilir. Dağıtılacak adayın dosyalarını yeniden ölçüp onaylayın.
 
 Beklenen değerleri ayrı incelemede onaylayın. Testin bunları çalışırken güncellemesine izin vermeyin. Arşiv özeti seçilen dosyalara, arşivleme seçeneklerine ve Git sürümüne bağlıdır. Tüm kaynak için ölçülen değeri alt dizin arşivine uygulamayın.
 

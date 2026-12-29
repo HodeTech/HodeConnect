@@ -31,3 +31,29 @@ M4, M4f-10 ve M6-06 saha kanıtları, gerçek üründe kalıcı tercih ve kesint
 29 Aralık 2026 · İkinci tur. İlk tur düzeltmesi `b5e3676` sonrasında üç yeni Codex incelemesi yetki, teslimat ve panel akışlarını baştan değerlendirdi. Ticari ve işlemsel kapsamın aynı projedeki teknik engelleri, istemci sertifikalarının sırası ve geçişi, sağlayıcı kullanımını iki kez düşme riski, arşivli kaydın korunması ve kota okuması sırasındaki yetki kaybı için düzeltmeler yapıldı. Panel geçersiz ve yedek kimlikleri etkin saymıyor. Desteklenmeyen ikinci rota ve deneme kimliği önerileri kaldırıldı. İki dilde ticari sağlayıcı ekranı, kurulum rotası ve kapalı kayıt tarayıcıda sınandı.
 
 [Ayrı rollü prova](../../../../test/commercial.test.ts) aynı niyeti iki kez kabul etmeyi denedi. İmzalı işçiden sentetik SES adaptörüne tek çağrı, deftere tek borç kaydı geldi. İki sertifikanın ters sırada gelmesi yenilemeyi durdurmadı. Duraklatmada yeni çiftlerle denetim ve etkinleştirme tekrarlandı. Eski sertifika reddedildi ve durum okuması sürdü. Sanal saatli kota beklemesinde süre dolunca kabul veya rezervasyon yapılmadı. Harici sağlayıcı gözlemi, gerçek alıcı ve zamanında yenileme denetleyicisi saha kapsamındadır.
+
+## Yerel doğrulama kaydı
+
+29 Aralık 2026 · M7-01…03 · Codex · `development`. Karar `5129754`, uygulama `e57473f`, birinci tur düzeltmesi `b5e3676`, ikinci tur düzeltmesi `5f0e9fc`. Her turda üç farklı otomatik inceleme yapıldı. Bağımsız insan, ürün sahibi ve yayın onayları ayrıca gerekiyor.
+
+**Aday kod** · `5f0e9fc2d61f77bcac61246428bafdec929a5473`. macOS, Apple M5 Max, Node 22.23.1, pnpm 12.18.0, Docker 29.8.2 ve yalıtılmış PostgreSQL 16. Git 2.54.0 ile tam `git archive --format=tar` ve iki OpenAPI dosyası ölçüldü. Bu tablo yalnız bu commit için geçerli. Birleşme veya belge değişikliği de arşiv özetini değiştirir.
+
+| Çıktı | SHA-256 |
+| --- | --- |
+| [REST v2 2.2.0](../../../../contracts/v2.openapi.json) | `b593d5ff4d2fefb144e978452ebd5c73757894e79517c8efb98866930aa5fe48` |
+| [Personel 1.6.0](../../../../contracts/staff.openapi.json) | `294a4ee7ba532d3af1d00a21e6d10f55289ab765108feeb516f2df089b25919c` |
+| Tam kaynak arşivi | `37d2dad1ca7482a0b65cb713d868af461bc37215fd53f2acecc36b230908e6a9` |
+| Yerel imzalı prova paketi | `1743f671150370ac6d1b859073bd1368ef1aa318cbfcb1061a6da40759dce977` |
+
+| Deney | Sonuç |
+| --- | --- |
+| `pnpm verify` | Biçim, TypeScript, belgeler, sözleşme üretimi, 367 servis testi ve 10 araç testi geçti. T113 son koşuda kimlik iletisi alma p95 değeri başlangıçta 21,02 ms, yük altında 21,66 ms ve duraklatmada 17,34 ms oldu. |
+| [Yerel test ortamı](../../../../scripts/local.mjs) | 7 entegrasyon testi, yalıtılmış Keycloak ile OIDC ve sanal WebAuthn, yönetim panelinde altı rol, davet, oturum iptali, iki dil ve mobil ekran geçti. Eski panelin sentetik senaryoları ve 216 çevrimdışı prototip yerleşimi geçti. |
+| [Panel ölçümü](../../../../scripts/portal-check.mjs) | 10.000 uygulama kaydı ve 10.000 kişilik dizin üzerinde 20 eşzamanlı oturum ile 1.000’er sorguda uygulama listesi p95 128,61 ms, üye listesi p95 25,88 ms. |
+| [Tarayıcı kısa provası](../../../../scripts/portal-perf.mjs) | 390, 768, 1440 piksel, TR ve EN, ilk ve tekrar yükleme, grup başına 3 ölçüm. 4 kat işlemci yavaşlatması ve 100 ms ağ gecikmesinde grupların en yüksek p75 değerleri LCP 1.388 ms, yerleşim kayması 0,0431 altında, etkileşim 72 ms, sihirbaz 348,12 ms altında. Saha ölçümü ayrıca gerekir. |
+| Konsol ve işletim | 320, 390 ve 1440 pikselde API konsolu, sentetik SES, Prometheus kuralları ve yalıtılmış geri yükleme geçti. Geri yükleme provasında v2 anlık kopyası doğrulandı ve aktarım kilitli kaldı. |
+| [Yayın provası](../../../engineering/delivery.md) | Temiz koddan 92 paketle yeniden üretim, 50 geçersiz varyantın reddi ve ayrı doğrulamada aynı paket özeti. Geçici test anahtarları kullanıldı. |
+
+**Doğrulama sırasında giderilenler.** Personel sözleşmesindeki gömülü örnek yeniden üretildi. Tarayıcıdaki kayıp yanıt deneyi ticari kayıttan ayrıldı. Kapalı kayıt doğrulamasında personel rolünün satır erişimi aynı kapsamda kuruldu. Bölüm bağlantısı düzeltildi. Bağımsız paket doğrulamasında çevrimdışı derleyicinin mutlak yolu `HC_RELEASE_PNPM` ile verildi. Denetim kuralları korunarak kontroller tekrarlandı.
+
+**Sahaya devir.** [İstemci uyum deneyi](../../../integrations/compatibility.md), ürünün kalıcı iptal kuyruğu, gerçek sağlayıcı ve izin kaydı, teknik engellerin eşgüdümü, kapasite ve geri dönüş aynı saha adayı üzerinde doğrulanmalı. Bu kanıtların hiçbiri bu yerel kayıtla kapanmaz.
