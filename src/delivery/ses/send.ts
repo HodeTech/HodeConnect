@@ -108,7 +108,7 @@ function transport(r: SesRoute, session?: Session): ManagedSend {
 function retryDelay(error: SESv2ServiceException) {
   const raw = error.$response?.headers?.["retry-after"];
   if (typeof raw !== "string" || raw.length > 64) return undefined;
-  if (/^[0-9]+$/.test(raw)) return Math.min(Number(raw), horizonSeconds);
+  if (/^\d+$/.test(raw)) return Math.min(Number(raw), horizonSeconds);
   const date = new Date(raw);
   if (!Number.isFinite(+date) || date.toUTCString() !== raw) return undefined;
   return Math.max(0, Math.ceil((+date - Date.now()) / 1000));

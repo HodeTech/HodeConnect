@@ -1800,6 +1800,15 @@ export async function applications(ui, user, controls, navigate, appView) {
         results.removeAttribute("aria-busy");
       }
     }
+    function canReview(item) {
+      return (
+        admin &&
+        (item.scope === user.scope ||
+          (data.create &&
+            !user.readonly &&
+            (item.saved_phase ?? item.phase) === "draft"))
+      );
+    }
     function applicationRow(item) {
       const line = box(
         "row application-choice",
@@ -1862,13 +1871,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         }
         line.append(details);
       }
-      if (
-        admin &&
-        (item.scope === user.scope ||
-          (data.create &&
-            !user.readonly &&
-            (item.saved_phase ?? item.phase) === "draft"))
-      ) {
+      if (canReview(item)) {
         const review = button(t("İncele", "Review"), () =>
           item.scope === user.scope
             ? editInstalled(() => navigate("controls", false, false, "list"))
@@ -1937,26 +1940,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     }
     rows(data);
   }
-  function wizard(item, installed) {
-    if (installed && !user.management && inv.apiVersion !== 2)
-      return notice(
-        t(
-          "Bu uygulamanın tüm kimliklerini REST v2 ile yenileyin, ardından ayarları açın.",
-          "Reissue all credentials for REST v2 before editing this application.",
-        ),
-        true,
-      );
-    const pages = [
-      t("Uygulama ve ortam", "Application and environment"),
-      t("İçerik ve gönderici", "Content and sender"),
-      installed
-        ? t("Yetkiler ve bütçe", "Rights and budget")
-        : t("Göndericiler ve erişim", "Senders and access"),
-      t("Kontrol ve teslim", "Review and submit"),
-    ];
-    const order = installed ? [0, 1, 2, 3] : [0, 2, 3];
-    const opener = document.activeElement;
-    const baseline = installed ? data.effective?.spec : undefined;
+  function initialSpec(item, installed, baseline) {
     const s = structuredClone(
       item?.spec ??
         baseline ?? {
@@ -1979,6 +1963,29 @@ export async function applications(ui, user, controls, navigate, appView) {
       delete s.second;
       delete s.monthlyMicros;
     }
+    return s;
+  }
+  function wizard(item, installed) {
+    if (installed && !user.management && inv.apiVersion !== 2)
+      return notice(
+        t(
+          "Bu uygulamanın tüm kimliklerini REST v2 ile yenileyin, ardından ayarları açın.",
+          "Reissue all credentials for REST v2 before editing this application.",
+        ),
+        true,
+      );
+    const pages = [
+      t("Uygulama ve ortam", "Application and environment"),
+      t("İçerik ve gönderici", "Content and sender"),
+      installed
+        ? t("Yetkiler ve bütçe", "Rights and budget")
+        : t("Göndericiler ve erişim", "Senders and access"),
+      t("Kontrol ve teslim", "Review and submit"),
+    ];
+    const order = installed ? [0, 1, 2, 3] : [0, 2, 3];
+    const opener = document.activeElement;
+    const baseline = installed ? data.effective?.spec : undefined;
+    const s = initialSpec(item, installed, baseline);
     const labels = {
       provision: t("Kurulum talebi", "Setup request"),
       apiVersion: t("API sürümü", "API version"),

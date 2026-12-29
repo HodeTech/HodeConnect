@@ -2,10 +2,10 @@ import type {
   DispatchResult,
   EvidenceResult,
   ProviderPort,
+  RenderedMail,
 } from "../../contracts/provider.js";
 import { opaque } from "../access/vault.js";
 import { oneClick } from "./unsubscribe.js";
-import type { RenderedMail } from "../../contracts/provider.js";
 import { features } from "./features.js";
 export class Sink implements ProviderPort {
   constructor(private readonly prefix: "fake" | "other" = "fake") {}

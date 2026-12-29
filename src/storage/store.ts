@@ -441,7 +441,8 @@ export class Store extends Transactions {
         "select clock_timestamp() instant",
       );
       const instant = Number(rows[0]!.instant);
-      if (!(instant < until)) throw new Problem(503, "unavailable");
+      if (!Number.isFinite(instant) || Number.isNaN(until) || instant >= until)
+        throw new Problem(503, "unavailable");
       return {
         start,
         remaining: +r.deadline - instant,

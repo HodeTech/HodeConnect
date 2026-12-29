@@ -90,7 +90,6 @@ export async function dispatch(
   let fence;
   let access: number;
   try {
-    const prepared = port;
     ({ port, rehearsal } = selectPort(
       store,
       app,
@@ -99,7 +98,7 @@ export async function dispatch(
       pin,
       alternative,
     ));
-    if (port !== prepared) requireHandoff(app, port);
+    requireHandoff(app, port);
     fence = await store.fence(app, mail.attemptId);
     access = availableAccess(fence);
   } catch (error) {

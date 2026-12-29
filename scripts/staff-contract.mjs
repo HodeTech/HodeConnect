@@ -390,32 +390,37 @@ for (const group of schema.properties.command.anyOf) {
       "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.";
     spec.required.push("apiVersion");
     spec.properties.grants.maxItems = 0;
+    for (const key of ["day", "second", "monthlyMicros"])
+      delete spec.properties[key];
     const commercialSender = { properties: { class: { const: "marketing" } } };
-    spec.if = {
-      required: ["provision"],
-      properties: {
-        provision: { properties: { senders: { contains: commercialSender } } },
+    properties.spec = {
+      ...spec,
+      if: {
+        required: ["provision"],
+        properties: {
+          provision: {
+            properties: { senders: { contains: commercialSender } },
+          },
+        },
       },
-    };
-    spec.then = {
-      properties: {
-        route: { enum: ["sink", "ses-production"] },
-        copies: { const: false },
-        provision: {
-          properties: {
-            senders: { items: commercialSender },
-            rights: {
-              uniqueItems: true,
-              allOf: commercialRights.map((right) => ({
-                contains: { const: right },
-              })),
+      then: {
+        properties: {
+          route: { enum: ["sink", "ses-production"] },
+          copies: { const: false },
+          provision: {
+            properties: {
+              senders: { items: commercialSender },
+              rights: {
+                uniqueItems: true,
+                allOf: commercialRights.map((right) => ({
+                  contains: { const: right },
+                })),
+              },
             },
           },
         },
       },
     };
-    for (const key of ["day", "second", "monthlyMicros"])
-      delete spec.properties[key];
   }
 }
 schema.if.properties.command.properties.action.enum =

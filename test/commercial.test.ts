@@ -176,7 +176,10 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
       });
     },
   ])
-    assert.throws(() => edit(app, change));
+    assert.throws(
+      () => edit(app, change),
+      /Commercial route required|Incomplete or mixed commercial scope/,
+    );
   const conflict = edit(regular, (a) => {
     a.from.alerts = a.messaging!.senders[0]!.address = "test@NEWS.example.org";
   });
@@ -202,8 +205,9 @@ test("M7-01 | independent route, explicit writer, staff proposal and domain", as
     { provision: undefined },
   ]) {
     assert.equal(commercialProposal(app, { ...spec, ...change }), false);
-    assert.throws(() =>
-      validatePolicy(app, { ...spec, ...change }, true, access),
+    assert.throws(
+      () => validatePolicy(app, { ...spec, ...change }, true, access),
+      { status: 422, field: "provision" },
     );
   }
   assert.deepEqual(inventory(app, access, true).oneClickOrigins, [origin]);

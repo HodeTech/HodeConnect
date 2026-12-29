@@ -197,7 +197,12 @@ for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.
             schema = response["content"][JSON_MEDIA]["schema"]
             head, body = block.content.split("\n\n", 1)
             first, *lines = head.splitlines()
-            headers = dict(line.split(": ", 1) for line in lines)
+            headers = {}
+            for line in lines:
+                name, header_value = line.split(": ", 1)
+                if name in headers:
+                    raise ValueError(f"Repeated response header {name} in {path}")
+                headers[name] = header_value
             value = json.loads(body)
             v2_validator({"components": v2["components"], **schema},
                          format_checker=FormatChecker()).validate(value)
