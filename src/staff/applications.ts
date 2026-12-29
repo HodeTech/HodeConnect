@@ -126,23 +126,13 @@ export function inventory(app: App, access: Access, administrator = false) {
     tariff: configured ? capacity.tariff : null,
   };
 }
-export function validatePolicy(
+function validateProvision(
   app: App,
   spec: z.infer<typeof proposal>,
   installed: boolean,
-  access: Access & { head?: { mode: string; expires: Date } | undefined },
-  submit = true,
+  keys: ReturnType<typeof inventory>["keys"],
+  submit: boolean,
 ) {
-  const inv = inventory(app, access);
-  // A new revision supersedes staff.requested. Keep the archived request
-  // available for active commercial renewals, including while paused.
-  if (
-    installed &&
-    commercial(app.route) &&
-    access.head?.mode === "active" &&
-    +access.head.expires > Date.now()
-  )
-    throw new Denied(423, "publication");
   if (
     spec.provision?.senders.some((s) => s.class === "marketing") &&
     !(
@@ -153,10 +143,9 @@ export function validatePolicy(
     throw new Denied(422, "route");
   if (
     installed &&
-    ((spec.provision &&
-      spec.provision.senders.some(
-        (s) => (s.class === "marketing") !== commercial(app.route),
-      )) ||
+    (spec.provision?.senders.some(
+      (s) => (s.class === "marketing") !== commercial(app.route),
+    ) ||
       (submit && !commercialProposal(app, spec)))
   )
     throw new Denied(422, "provision");
@@ -165,9 +154,23 @@ export function validatePolicy(
     submit &&
     spec.provision &&
     (!matchesProvision(app, spec.provision) ||
-      spec.provision.rights.some((k) => !inv.keys.includes(k)))
+      spec.provision.rights.some((k) => !keys.includes(k)))
   )
     throw new Denied(422, "provision");
+}
+export function validatePolicy(
+  app: App,
+  spec: z.infer<typeof proposal>,
+  installed: boolean,
+  access: Access & { head?: { unexpired: boolean } | undefined },
+  submit = true,
+) {
+  const inv = inventory(app, access);
+  // A new revision supersedes staff.requested. Keep the archived request
+  // available for commercial checks and renewals, including while paused.
+  if (installed && commercial(app.route) && access.head?.unexpired)
+    throw new Denied(423, "publication");
+  validateProvision(app, spec, installed, inv.keys, submit);
   if (installed && (spec.apiVersion === 2) !== flexible(app))
     throw new Denied(422, "apiVersion");
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));

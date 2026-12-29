@@ -9,6 +9,7 @@ import {
   path as callbackPath,
 } from "../dist/src/notifications/protocol.js";
 import { itemCodes, maxBytes, maxItems } from "../dist/src/shared/batch.js";
+import { senderClass } from "../dist/src/messaging/settings.js";
 import { request } from "../dist/src/messaging/submission.js";
 import { origins } from "../dist/src/delivery/unsubscribe.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
@@ -175,8 +176,7 @@ const cancellation = {
 };
 const boolean = { type: "boolean" };
 const queryFields = schema(catalogQuery).properties;
-queryFields.after.pattern =
-  "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$";
+queryFields.after.pattern = String.raw`^[a-z][a-z0-9_-]{0,63}\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$`;
 const catalog = object(
   {
     scope: shared.schemas.Scope,
@@ -190,7 +190,7 @@ const catalog = object(
           action: { const: "publish" },
           name: str,
           class: {
-            enum: ["identity", "notification", "transactional", "marketing"],
+            enum: senderClass.options,
           },
           variables: { type: "object" },
           locales: array(language),
@@ -254,7 +254,7 @@ const data = {
     title: "HodeConnect email",
     version: "2.2.0",
     description:
-      "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB).",
+      "Check closed sender class enums for marketing before updating clients. Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB).",
   },
   security: [{ bearer: [], clientCertificate: [] }],
   components: {
@@ -314,10 +314,8 @@ translations.minProperties = 1;
 translations.propertyNames = language;
 const designFields = data.components.schemas.Design.properties;
 designFields.fallbacks.propertyNames = language;
-designFields.brand.properties.logo.pattern =
-  "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+)$";
-translations.additionalProperties.properties.blocks.items.properties.url.pattern =
-  "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+|\\{\\{[a-zA-Z][a-zA-Z0-9_.]*\\}\\})$";
+designFields.brand.properties.logo.pattern = String.raw`^(?:https://[^\s]+|cid:[a-zA-Z0-9_-]+)$`;
+translations.additionalProperties.properties.blocks.items.properties.url.pattern = String.raw`^(?:https://[^\s]+|cid:[a-zA-Z0-9_-]+|\{\{[a-zA-Z][a-zA-Z0-9_.]*\}\})$`;
 submission.properties.attachments.uniqueItems = true;
 for (const field of ["to", "cc", "bcc"])
   submission.properties[field].uniqueItems = true;
@@ -463,7 +461,7 @@ add(
             profile: slug,
             address: { type: "string", format: "email" },
             class: {
-              enum: ["identity", "notification", "transactional", "marketing"],
+              enum: senderClass.options,
             },
             replyProfiles: array(slug),
           },
@@ -711,7 +709,7 @@ function strengthen(node) {
   if (node.description?.startsWith?.("Single line."))
     node.pattern = String.raw`^[^\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+$`;
   if (node.description?.startsWith?.("BCP 47")) node.pattern = language.pattern;
-  if (node.propertyNames?.pattern?.startsWith?.("^[A-Za-z]\\w"))
+  if (node.propertyNames?.pattern?.startsWith?.(String.raw`^[A-Za-z]\w`))
     node.propertyNames.not = {
       enum: Object.getOwnPropertyNames(Object.prototype),
     };

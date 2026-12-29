@@ -427,10 +427,12 @@ export class Store extends Transactions {
         ],
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
-      if (t.commercialUntil !== undefined && this.clock() >= t.commercialUntil)
-        throw new Problem(503, "unavailable");
       const expires = binding(app)?.leaf.expires;
-      if (t.epoch === undefined && !expires) return;
+      const until = Math.min(
+        expires ? Date.parse(expires) : Infinity,
+        t.commercialUntil ?? Infinity,
+      );
+      if (t.epoch === undefined && until === Infinity) return;
       if (t.epoch !== undefined) await verifyGate(t, app, t.epoch, attempt);
       // Bound the provider timeout by the database deadline. Charge the
       // last round trip and commit against the measured remaining duration.
@@ -439,15 +441,16 @@ export class Store extends Transactions {
         "select clock_timestamp() instant",
       );
       const instant = Number(rows[0]!.instant);
+      if (!(instant < until)) throw new Problem(503, "unavailable");
       return {
         start,
         remaining: +r.deadline - instant,
-        access: expires ? Date.parse(expires) - instant : Infinity,
+        access: until - instant,
       };
     });
   }
   releaseUnsent(app: App, attempt: string) {
-    return this.run(app, (t) => releaseUnsent(t, attempt));
+    return this.run(app, (t) => releaseUnsent(t, attempt), "returnUnsent");
   }
   async settleSink(app: App, mail: RenderedMail, receiptId: string) {
     if (app.route.type !== "sink") throw new Error("Local confirmation only");

@@ -38,6 +38,20 @@ def connection(lab):
     return call
 
 
+def verify_event(call, message):
+    cursor = None
+    for _ in range(100):
+        path = "events?limit=100" + ("&after=" + cursor if cursor else "")
+        events = call("events.read", path)
+        if any(item["message"]["id"] == message for item in events["items"]):
+            break
+        if not events["items"] or events["nextCursor"] == cursor:
+            raise ValueError("event")
+        cursor = events["nextCursor"]
+    else:
+        raise ValueError("event")
+
+
 def exercise(lab):
     call = connection(lab)
     scope = lab["scope"]
@@ -56,17 +70,7 @@ def exercise(lab):
     if result != call("messages.read", "submissions/lookup", {"key": key}):
         raise ValueError("lookup")
     message = result["recipients"][0]["messageId"]
-    cursor = None
-    for _ in range(100):
-        path = "events?limit=100" + ("&after=" + cursor if cursor else "")
-        events = call("events.read", path)
-        if any(item["message"]["id"] == message for item in events["items"]):
-            break
-        if not events["items"] or events["nextCursor"] == cursor:
-            raise ValueError("event")
-        cursor = events["nextCursor"]
-    else:
-        raise ValueError("event")
+    verify_event(call, message)
     cancellation = call("messages.cancel", "submissions/cancel", {"key": key})
     if (cancellation["id"] != result["id"] or cancellation["recipientCount"] != 1
             or len(cancellation["results"]) != 1 or cancellation["results"][0]["id"] != message

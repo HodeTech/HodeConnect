@@ -388,14 +388,11 @@ function capacityDelay(
     },
   };
 }
-async function reserveMail(
+function deliveryBytes(
   t: Tx,
   app: App,
   r: Job,
   mail: ReturnType<typeof render>,
-  maxBytes: number,
-  clock: () => number,
-  attempt: string,
 ) {
   let bytes = encodedBytes(mail);
   if (r.v2?.provider === "zoho") {
@@ -407,6 +404,33 @@ async function reserveMail(
     const { route } = candidate(app, r.v2.senderProfile!, r.v2.routeRevision!);
     bytes = Math.max(bytes, zohoBytes(mail, route, +t.now));
   }
+  return bytes;
+}
+async function checkAfterQuota(t: Tx, app: App, r: Job, clock: () => number) {
+  t.now =
+    t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
+  if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil) return;
+  if (t.now >= r.deadline) {
+    await move(t, r, "expired", "expiry");
+    return { revoked: true };
+  }
+  if (
+    t.now < r.due ||
+    (t.epoch !== undefined && !(await verifyGate(t, app, t.epoch)))
+  )
+    return;
+  return true;
+}
+async function reserveMail(
+  t: Tx,
+  app: App,
+  r: Job,
+  mail: ReturnType<typeof render>,
+  maxBytes: number,
+  clock: () => number,
+  attempt: string,
+) {
+  const bytes = deliveryBytes(t, app, r, mail);
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");
     return { revoked: true };
@@ -445,21 +469,8 @@ async function reserveMail(
     const wait = await quotaDelay(t, r, cost, limits, position);
     if (wait) return wait;
     if (t.epoch !== undefined || t.commercialUntil !== undefined) {
-      t.now =
-        t.epoch !== undefined
-          ? await primaryTime(t.db, clock)
-          : new Date(clock());
-      if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil)
-        return;
-      if (t.now >= r.deadline) {
-        await move(t, r, "expired", "expiry");
-        return { revoked: true };
-      }
-      if (
-        t.now < r.due ||
-        (t.epoch !== undefined && !(await verifyGate(t, app, t.epoch)))
-      )
-        return;
+      const decision = await checkAfterQuota(t, app, r, clock);
+      if (decision !== true) return decision;
     }
   }
   if (

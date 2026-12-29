@@ -1350,6 +1350,32 @@ async function run() {
         full(applications.find((x) => x.app.project === "newsletter").app),
       );
       await admin.fill("#confirm [name=reason]", "LAB-717");
+      // A binding published after the editor opened must surface the real
+      // staff HTTP error. Only the read-side entitlement snapshot is staged.
+      const newsScope = full(
+        applications.find((x) => x.app.project === "newsletter").app,
+      );
+      const work = services.get(newsScope);
+      const original = work.entitlements;
+      work.entitlements = async () => ({
+        ...(await original.call(work)),
+        head: { mode: "check", unexpired: true },
+      });
+      const held = admin.waitForResponse(
+        (r) => r.url().endsWith("/staff/v1/command") && r.status() === 423,
+      );
+      await click(admin, "Onayla");
+      assert.equal((await (await held).json()).field, "publication");
+      await admin
+        .getByText(/Duraklatmak ayar kilidini açmaz/)
+        .first()
+        .waitFor();
+      work.entitlements = original;
+      await admin
+        .getByRole("button", { name: "Yayın talebi kaydet", exact: true })
+        .click();
+      await admin.fill("#confirm [name=scope]", newsScope);
+      await admin.fill("#confirm [name=reason]", "LAB-718");
       await click(admin, "Onayla");
       await admin
         .getByText("Yayın bekliyor", { exact: true })
@@ -1563,29 +1589,6 @@ async function run() {
         .first()
         .waitFor();
     }
-    // Render the production-only commercial workspace with a synthetic
-    // report. Keep the actual local route and all writes untouched.
-    async function commercialReport(route) {
-      const action = route.request().postDataJSON().command.action;
-      if (!["profile", "providers"].includes(action)) return route.fallback();
-      const response = await route.fetch();
-      const data = await response.json();
-      if (action === "profile")
-        Object.assign(data, {
-          commercial: true,
-          provider: "ses-production",
-          environment: "production",
-        });
-      else {
-        Object.assign(data, {
-          synthetic: false,
-          testing: false,
-          alternative: null,
-        });
-        data.primary.region = "eu-north-1";
-      }
-      return route.fulfill({ response, json: data });
-    }
     await admin.route("**/staff/v1/command", commercialReport);
     await admin.reload();
     for (const english of [false, true]) {
@@ -1594,6 +1597,15 @@ async function run() {
       await admin
         .locator('.application-sections [data-section="providers"]')
         .click();
+      const edit = admin.getByRole("button", {
+        name: english ? "Edit settings" : "Ayarları düzenle",
+        exact: true,
+      });
+      assert.ok(await edit.isDisabled());
+      assert.equal(
+        await edit.getAttribute("aria-describedby"),
+        "settings-hold",
+      );
       const tab = admin.locator(".provider-workspace");
       await tab
         .getByText(
@@ -1607,6 +1619,7 @@ async function run() {
         /Zoho|test kimliği|test identity/,
       );
       assert.equal((await tab.locator("option[value=hold]").count()) > 0, true);
+      assert.equal(await tab.locator('option[value="zoho"]').count(), 0);
       assert.equal(await tab.locator(".provider-days").count(), 1);
     }
     await admin.unroute("**/staff/v1/command", commercialReport);
@@ -2284,4 +2297,41 @@ try {
   }
   if (api?.exitCode === null) api.kill();
   await Promise.all(pools.map((p) => p.end()));
+}
+
+// Render the production-only commercial workspace with a synthetic
+// report. Keep the actual local route and all writes untouched.
+async function commercialReport(route) {
+  const action = route.request().postDataJSON().command.action;
+  if (!["profile", "providers", "controls"].includes(action))
+    return route.fallback();
+  const response = await route.fetch();
+  const data = await response.json();
+  if (action === "controls")
+    data.head = {
+      ...data.head,
+      unexpired: true,
+      mode: "check",
+      expires: new Date(Date.now() + 60000).toISOString(),
+      recorded: new Date().toISOString(),
+      generation: 1,
+      route: "ses-production",
+      matches: true,
+      identities: [],
+    };
+  else if (action === "profile")
+    Object.assign(data, {
+      commercial: true,
+      provider: "ses-production",
+      environment: "production",
+    });
+  else {
+    Object.assign(data, {
+      synthetic: false,
+      testing: false,
+      alternative: null,
+    });
+    data.primary.region = "eu-north-1";
+  }
+  return route.fulfill({ response, json: data });
 }

@@ -134,6 +134,15 @@ def expected_permissions():
     return expected
 
 
+def permission_text(path, endpoint, explanation):
+    rights = re.findall(r"`((?:messages|events|templates)\.[a-z]+)`", explanation)
+    if not rights and "Geçerli v2 kimliği" in explanation:
+        rights.append("Geçerli kimlik")
+    if "/v2/assets" in endpoint and "`assets: true`" not in explanation:
+        raise ValueError(f"Missing asset capability in {path}")
+    return ", ".join(rights)
+
+
 def check_permissions(path):
     expected = expected_permissions()
     actual = {}
@@ -144,12 +153,7 @@ def check_permissions(path):
         for endpoint in re.findall(r"`([A-Z]+ /v2/[^`]+)`", endpoints):
             if endpoint in actual:
                 raise ValueError(f"Duplicate {endpoint} in {path}")
-            rights = re.findall(r"`((?:messages|events|templates)\.[a-z]+)`", explanation)
-            if not rights and "Geçerli v2 kimliği" in explanation:
-                rights.append("Geçerli kimlik")
-            if "/v2/assets" in endpoint and "`assets: true`" not in explanation:
-                raise ValueError(f"Missing asset capability in {path}")
-            actual[endpoint] = ", ".join(rights)
+            actual[endpoint] = permission_text(path, endpoint, explanation)
     if actual != expected:
         differences = actual.items() ^ expected.items()
         raise ValueError(f"Incorrect endpoint or permission in {path}: {differences}")
@@ -193,7 +197,7 @@ for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.
             schema = response["content"][JSON_MEDIA]["schema"]
             head, body = block.content.split("\n\n", 1)
             first, *lines = head.splitlines()
-            headers = {key: val for key, val in (line.split(": ", 1) for line in lines)}
+            headers = dict(line.split(": ", 1) for line in lines)
             value = json.loads(body)
             v2_validator({"components": v2["components"], **schema},
                          format_checker=FormatChecker()).validate(value)
@@ -239,8 +243,25 @@ def staff_pattern(validator, pattern, value, schema):
 
 staff = json.loads((root / "contracts/staff.openapi.json").read_text())
 if v2["info"]["version"] != "2.2.0" or staff["info"]["version"] != "1.6.0":
-    raise ValueError("Unexpected M6 product or staff contract revision")
+    raise ValueError("Unexpected product or staff contract revision")
 validate(staff)
+
+
+def class_enums(node):
+    if isinstance(node, list):
+        for child in node:
+            yield from class_enums(child)
+    elif isinstance(node, dict):
+        if "enum" in node and "identity" in node["enum"] and "notification" in node["enum"]:
+            yield node["enum"]
+        for child in node.values():
+            yield from class_enums(child)
+
+
+for document, minimum in ((v2, 4), (staff, 5)):
+    definitions = list(class_enums(document))
+    if len(definitions) < minimum or any(classes != ["identity", "notification", "transactional", "marketing"] for classes in definitions):
+        raise ValueError("Sender class contract drift")
 command = staff["paths"]["/staff/v1/command"]["post"]
 if not any(x["name"] == "Origin" and x["required"] for x in command["parameters"]):
     raise ValueError("Missing staff Origin header")
@@ -252,6 +273,17 @@ staff_validator = validators.extend(Draft202012Validator, {"pattern": staff_patt
 requests = staff_validator({"components": staff["components"], **payload["schema"]}, format_checker=FormatChecker())
 for example in payload["examples"].values():
     requests.validate(example["value"])
+commercial = payload["examples"]["applicationSave"]["value"]
+for change in ({"copies": True}, {"route": "ses-sandbox"}, {"provision": {"senders": [
+        {"profile":"news", "address":"news@example.org", "class":"marketing"}
+    ], "rights": ["messages.write"]}}):
+    altered = {**commercial["command"]["spec"], **change}
+    if requests.is_valid({**commercial, "command": {**commercial["command"], "spec": altered}}):
+        raise ValueError("Invalid commercial setup accepted")
+if command["responses"]["423"]["content"][JSON_MEDIA]["example"].get("field") != "publication":
+    raise ValueError("Missing commercial publication hold")
+if staff["components"]["schemas"]["Inventory"]["properties"]["oneClickOrigins"] != v2["paths"]["/v2/capabilities"]["get"]["responses"]["200"]["content"][JSON_MEDIA]["schema"]["properties"]["oneClickOrigins"]:
+    raise ValueError("Staff and product origins disagree")
 success = command["responses"]["200"]
 by_action = success["x-command-responses"]
 actions = {example["value"]["command"]["action"] for example in payload["examples"].values()}

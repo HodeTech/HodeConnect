@@ -1,12 +1,12 @@
 # REST v2 istemci uyumluluğu
 
-REST v2 2.2.0 gönderici ve şablon sınıflarına `marketing` ekler. Kapalı enum kullanan istemcileri güncelleyin. [Ticari kapsamı](subscriptions.md) ayrı anahtarlarla sınayın. Duraklatmada boş gönderici listesi, eksik bağlantıda öğe reddi, kabul kaybında özgün anahtarla sorgu ve vazgeçmede iptal bekleyin. Önceki sürüme ait özetleri taşımayın.
+REST v2 2.2.0 gönderici ve şablon sınıflarına `marketing` ekler. Kapalı enum kullanan istemcileri güncelleyin. [Ticari kapsamı](subscriptions.md) ayrı anahtarlarla sınayın. Ticari kapsam duraklatıldığında `senders` boşalır, `rights` değişmez. İşlemsel kapsamda duraklatma gönderici listesini gizlemez. Eksik ayrılma bağlantısında öğe reddi, kabul kaybında özgün anahtarla sorgu ve vazgeçmede iptal bekleyin. Önceki sürüme ait özetleri taşımayın.
 
 [Bağımsız içerikleri birlikte gönderme](batch.md) · Ayrı anahtar, ayrı makbuz ve öğe bazında kurtarma.
 
 Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.openapi.json) değiştiğinde ve kapsamlar birleştirilmeden önce çalıştırın. Ürün sunucusu tek sürüm kullanır. [Ağ ve izin kontrolleri](network.md) ayrı yapılır.
 
-REST v2 2.2.0, 2.1.0 ile gelen toplu kabul ve isteğe bağlı [ürün alıcısını](notifications.md) korur. Makbuz ve olay sayfası biçimi aynıdır. Ticari kapsamda keşif yanıtı yetkilere ve duraklatmaya göre değişebilir. Yeni istemci üretiyorsanız `webhooks` tanımını ürün sunucusunda ele alın. Yeni kaynak ve sözleşme özetlerini birlikte doğrulayın.
+REST v2 2.2.0, 2.1.0 ile gelen toplu kabul ve isteğe bağlı [ürün alıcısını](notifications.md) korur. Makbuz ve olay sayfası biçimi aynıdır. Yeni istemci üretiyorsanız `webhooks` tanımını ürün sunucusunda ele alın. Yeni kaynak ve sözleşme özetlerini birlikte doğrulayın.
 
 ### Genişletmeler için geçiş deneyi
 

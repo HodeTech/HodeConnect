@@ -241,7 +241,6 @@ const inventory = object(
     allocation: maybe(limits),
     apiVersion: { const: 2 },
     messaging: shape(settings),
-    oneClickOrigins: array(str),
   },
 );
 const preview = object({
@@ -379,6 +378,7 @@ const controls = object(
       expires: time,
       proposal: digest,
       identities: array(object(identity, { until: time })),
+      unexpired: bool,
       requested: bool,
       matches: bool,
     }),
@@ -648,7 +648,16 @@ export function staffResponses(product, request) {
         "application/json"
       ].schema,
     StoredProposal: shape(proposal),
-    Inventory: inventory,
+    Inventory: {
+      ...inventory,
+      properties: {
+        ...inventory.properties,
+        oneClickOrigins:
+          product.paths["/v2/capabilities"].get.responses[200].content[
+            "application/json"
+          ].schema.properties.oneClickOrigins,
+      },
+    },
     OperationsReport: operations,
     FinanceReport: finance,
     Rule: shape(rule),

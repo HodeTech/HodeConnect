@@ -183,7 +183,10 @@ async function readRoute(
     return {
       scope: caps.scope,
       notifications: notificationApproval(caller),
-      batch: batchEnabled(caller) ? { maxItems, maxBytes } : null,
+      batch:
+        caps.senders.length && batchEnabled(caller)
+          ? { maxItems, maxBytes }
+          : null,
     };
   }
   if (path === "/v2/templates") {
@@ -326,7 +329,8 @@ function respondError(
   requestId: string,
   error: unknown,
 ) {
-  let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
+  let reason:
+    "budget" | "paused" | "commercial" | "quota" | "throttled" | undefined;
   const p = error instanceof Problem ? error : new Problem(503, "unavailable");
   if (!req.complete) {
     res.setHeader("Connection", "close");
@@ -358,7 +362,8 @@ export function transport(dispatch: typeof route) {
       let releaseSource: (() => void) | undefined,
         releaseKey: (() => void) | undefined;
       let authenticatedApp: App | undefined;
-      let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
+      let reason:
+        "budget" | "paused" | "commercial" | "quota" | "throttled" | undefined;
       const requestId = opaque("req");
       const observed = obs?.request(req.method, req.url, requestId);
       res.setHeader("X-Request-Id", requestId);

@@ -113,6 +113,19 @@ function validatePool(shares: Share[]) {
   }
   return first.provider;
 }
+function reservedSlots(shares: Share[], authSlots: number) {
+  // hm_reserve counts identity traffic against the same rolling total.
+  // Every other mixed application can spend its entire share on identity
+  // before the last ordinary send. Only guaranteed unused slots count.
+  let unused = 0,
+    lastOrdinary = authSlots;
+  for (const { app, identity, regular } of shares) {
+    const slots = app.capacity!.application.authSlots;
+    if (!identity) unused += slots;
+    if (regular) lastOrdinary = Math.min(lastOrdinary, identity ? slots : 0);
+  }
+  return { unused, lastOrdinary };
+}
 export function assertAllocations(apps: App[]) {
   for (const [name, group] of allocations(apps)) {
     if (group.size < 2) continue;
@@ -123,16 +136,7 @@ export function assertAllocations(apps: App[]) {
     const shared = name.startsWith("provider/zoho/")
       ? validatePool(shares)
       : plans[0]![k];
-    // hm_reserve counts identity traffic against the same rolling total.
-    // Every other mixed application can spend its entire share on identity
-    // before the last ordinary send. Only guaranteed unused slots count.
-    let unused = 0,
-      lastOrdinary = shared.authSlots;
-    for (const { app, identity, regular } of shares) {
-      const slots = app.capacity!.application.authSlots;
-      if (!identity) unused += slots;
-      if (regular) lastOrdinary = Math.min(lastOrdinary, identity ? slots : 0);
-    }
+    const { unused, lastOrdinary } = reservedSlots(shares, shared.authSlots);
     for (const field of [
       "second",
       "day",

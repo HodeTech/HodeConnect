@@ -373,6 +373,35 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
     ["SES mailbox handoff denied", "403 AccessDeniedException"],
   ]);
   const deadline = new Date(mail.expiresAt);
+  for (const header of ["17", new Date(Date.now() + 300000).toUTCString()]) {
+    const adapter = new SesTransport(r, async () => {
+      throw Object.assign(service("TooManyRequestsException", 429, 1), {
+        $response: { headers: { "retry-after": header } },
+      });
+    });
+    const refusal = await adapter.sendOnce(mail, new AbortController().signal);
+    assert.ok(
+      refusal.outcome === "not_accepted" && refusal.reason === "throttled",
+    );
+    assert.ok(refusal.retryAfterSeconds! >= 17);
+    const now = new Date(+deadline - 10000);
+    assert.deepEqual(
+      settlement("dispatching", refusal, now, deadline, 1, 3, 0),
+      { state: "failed" },
+    );
+    assert.deepEqual(
+      settlement(
+        "dispatching",
+        refusal,
+        new Date(+deadline - 600000),
+        deadline,
+        3,
+        3,
+        0,
+      ),
+      { state: "failed" },
+    );
+  }
   assert.deepEqual(
     settlement("dispatching", result, deadline, deadline, 1, 3, 0),
     { state: "expired" },

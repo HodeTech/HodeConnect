@@ -16,6 +16,7 @@ import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
 import { inWindow } from "../canary.js";
 import { allowedRecipient } from "../routing.js";
+import { horizonSeconds } from "../../messaging/settings.js";
 import { permitsUnsubscribe } from "../unsubscribe.js";
 import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
@@ -104,6 +105,14 @@ function transport(r: SesRoute, session?: Session): ManagedSend {
   const send: Send = (cmd, signal) => client.send(cmd, { abortSignal: signal });
   return Object.assign(send, { close: () => client.destroy() });
 }
+function retryDelay(error: SESv2ServiceException) {
+  const raw = error.$response?.headers?.["retry-after"];
+  if (typeof raw !== "string" || raw.length > 64) return undefined;
+  if (/^[0-9]+$/.test(raw)) return Math.min(Number(raw), horizonSeconds);
+  const date = new Date(raw);
+  if (!Number.isFinite(+date) || date.toUTCString() !== raw) return undefined;
+  return Math.max(0, Math.ceil((+date - Date.now()) / 1000));
+}
 // A later rejection cannot disprove an earlier handoff. Only a recognized
 // client response with one attempt and a request id settles a refusal.
 function refusal(
@@ -120,8 +129,14 @@ function refusal(
     name,
     $metadata: { httpStatusCode: status },
   } = error;
-  if (status === 429 && name === "TooManyRequestsException")
-    return { outcome: "not_accepted", reason: "throttled" };
+  if (status === 429 && name === "TooManyRequestsException") {
+    const retryAfterSeconds = retryDelay(error);
+    return {
+      outcome: "not_accepted",
+      reason: "throttled",
+      ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
+    };
+  }
   if (
     (status === 400 &&
       [

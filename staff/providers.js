@@ -101,7 +101,7 @@ export function providerWorkspace(ui, time, commercial = false) {
     return [
       ...(inherit ? [["", inherit]] : []),
       ["primary", name("primary")],
-      ...(draft.zoho && !report.alternative?.testOnly
+      ...(!commercial && draft.zoho && !report.alternative?.testOnly
         ? [["zoho", name("zoho")]]
         : []),
       ["hold", t("Gönderimi beklet", "Hold delivery")],
@@ -554,8 +554,8 @@ export function providerWorkspace(ui, time, commercial = false) {
       panel.append(
         hint(
           t(
-            "Yalnız onaylı Amazon SES rotası kullanılabilir. Yazıcıyla /v2/capabilities ve /v2/messages/validate üzerinden gönderici ve ayrılma bağlantısını doğrulayın. Gerçek teslimat ve DKIM kontrolü için ayrı operasyon onayı gerekir.",
-            "Only the approved Amazon SES route is available. Check the sender and unsubscribe link with the writer via /v2/capabilities and /v2/messages/validate. Live delivery and DKIM verification require separate operational approval.",
+            "Yalnız onaylı Amazon SES rotası kullanılabilir. Bağ etkinleştikten sonra yazıcıyla /v2/capabilities ve /v2/messages/validate üzerinden gönderici ve ayrılma bağlantısını doğrulayın. Gerçek teslimat ve DKIM kontrolü için ayrı operasyon onayı gerekir.",
+            "Only the approved Amazon SES route is available. Once the binding is active, check the sender and unsubscribe link with the writer via /v2/capabilities and /v2/messages/validate. Live delivery and DKIM verification require separate operational approval.",
           ),
         ),
       );
@@ -844,7 +844,7 @@ export function providerWorkspace(ui, time, commercial = false) {
       ),
       el("small", "v" + report.revision + " · " + time(report.checkedAt)),
     );
-    if (report.previous && !locked())
+    if (report.previous && !incompatible(report.previous) && !locked())
       status.append(
         button(t("Önceki ayarları getir", "Restore previous settings"), () => {
           if (changed && !ui.leave()) return;
@@ -898,7 +898,12 @@ export function providerWorkspace(ui, time, commercial = false) {
     for (const [caption, target] of [
       [t("Bağlantılar", "Connections"), accounts],
       [t("Kurallara git", "Go to rules"), routing],
-      [t("Testlere git", "Go to tests"), probe],
+      [
+        commercial
+          ? t("Doğrulama adımları", "Verification steps")
+          : t("Testlere git", "Go to tests"),
+        probe,
+      ],
       [t("Performansa git", "Go to performance"), costs],
     ]) {
       target.tabIndex = -1;
@@ -922,10 +927,29 @@ export function providerWorkspace(ui, time, commercial = false) {
   function load(saved) {
     return exclusive(() => refresh(saved));
   }
+  function incompatible(config) {
+    return (
+      commercial &&
+      (config.zoho ||
+        config.primary === "zoho" ||
+        config.overrides.some((x) => x.use === "zoho"))
+    );
+  }
   async function refresh(saved) {
     body.setAttribute("aria-busy", "true");
     try {
       report = await command("providers", { days });
+      if (incompatible(report.config)) {
+        body.replaceChildren(
+          alert(
+            t(
+              "Ticari rotalar kurulumla uyuşmuyor. Operasyonla doğrulayın.",
+              "Commercial routing differs from installation. Contact operations.",
+            ),
+          ),
+        );
+        return;
+      }
       draft = structuredClone(report.config);
       changed = false;
       render();

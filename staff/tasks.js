@@ -1309,8 +1309,8 @@ export function tasks(ui, view, user, navigate) {
       );
     const revokeNote = user.commercial
       ? t(
-          "Son durum, iptal veya ürün olay okuma yetkisini kaldırmak ticari kuyruğu bekletir. Yazıcıyı kaldırmak kuyruktaki işleri durdurmaz. Yetkiyi geri vermeden önce gönderimi duraklatın ve işleri uzlaştırın.",
-          "Losing the last status, cancellation or product event reader holds commercial dispatch. Revoking a writer leaves queued work eligible. Pause and reconcile before restoring access.",
+          "Son durum, iptal veya ürün olay okuma yetkisini kaldırmak ticari kuyruğu bekletir. Yazıcıyı kaldırmak kuyruktaki işleri durdurmaz. Yetkiyi geri vermeden önce gönderimi duraklatın ve işleri uzlaştırın. Üretimde tanığı doğrulayıp API ve işçiyi yeniden başlatın.",
+          "Losing the last status, cancellation or product event reader holds commercial dispatch. Revoking a writer leaves queued work eligible. Pause and reconcile before restoring access. In production verify the witness and restart API and worker.",
         )
       : "";
     const keyList = box("card");
@@ -1355,7 +1355,13 @@ export function tasks(ui, view, user, navigate) {
           " · " +
           key.id.slice(0, 12) +
           t(" · Geri alınamaz", " · Irreversible") +
-          (revokeNote ? " · " + revokeNote : ""),
+          (revokeNote &&
+          !key.notificationRelay &&
+          key.scopes.some(
+            (k) => k.startsWith("messages.") || k === "events.read",
+          )
+            ? " · " + revokeNote
+            : ""),
         key.id,
       );
     }

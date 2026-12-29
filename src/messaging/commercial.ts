@@ -13,7 +13,7 @@ export async function commercialReady(t: Tx, app: App) {
   t.commercialUntil ??= await commercialDeadline(t, app);
   return t.commercialUntil > +t.now;
 }
-async function commercialDeadline(t: Tx, app: App) {
+export async function commercialDeadline(t: Pick<Tx, "s" | "db">, app: App) {
   const active = binding(app);
   if (
     active

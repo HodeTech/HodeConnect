@@ -27,6 +27,16 @@ export const evidence = z.strictObject({
   verified: z.literal(true),
   signedDKIM: z.literal(true),
   oneClickVerified: z.literal(true).optional(),
+  // Digest of the redacted, independently reviewed evidence for all senders.
+  oneClickDkim: z
+    .strictObject({
+      reviewDigest: z.string().regex(/^[a-f0-9]{64}$/),
+      signedTogether: z.tuple([
+        z.literal("List-Unsubscribe"),
+        z.literal("List-Unsubscribe-Post"),
+      ]),
+    })
+    .optional(),
   commercialApproved: z.literal(true).optional(),
   reputationIsolated: z.literal(true).optional(),
   rejectOnMxFailure: z.literal(true),
@@ -196,7 +206,7 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
     const errors = dnsReview(d).filter((e) => !(noReply && e === "reply_mx"));
     if (!p.replyTested && !noReply) errors.push("reply_test");
     if (commercial(route)) {
-      if (!p.oneClickVerified) errors.push("one_click");
+      if (!p.oneClickVerified || !p.oneClickDkim) errors.push("one_click");
       if (!p.commercialApproved) errors.push("commercial");
       if (!p.reputationIsolated) errors.push("reputation");
       // A single scope's proof can omit neighbouring allocations. The
@@ -204,6 +214,8 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
       const pool = app.capacity?.provider;
       if (
         !pool ||
+        p.allocations.reduce((n, x) => n + x.second, 0) > pool.second ||
+        p.allocations.reduce((n, x) => n + x.day, 0) > pool.day ||
         pool.second + p.reserveSecond > p.second ||
         pool.day + p.reserveDay + outside > p.day
       )

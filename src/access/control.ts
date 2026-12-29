@@ -53,6 +53,25 @@ async function accessState(db: PoolClient, s: string) {
   return state;
 }
 
+// An unsent reservation can be returned across exactly one pause or
+// revocation. Reconstruct the pinned predecessor, never adopt the new state.
+export async function canReturnReservation(
+  db: PoolClient,
+  s: string,
+  expected: string,
+) {
+  const state = await accessState(db, s);
+  const { rows } = await db.query<{ revision: string; action: string }>(
+    "select revision::text,action from hm_control where scope=$1 order by hm_control.revision desc limit 2",
+    [s],
+  );
+  if (!rows[0] || !["pause", "revoke"].includes(rows[0].action)) return false;
+  return (
+    fingerprint({ scope: s, ...state, revision: rows[1]?.revision ?? null }) ===
+    expected
+  );
+}
+
 // A missing file may be retried only on the immediate successor with no
 // changes to the controls pinned by the independent witness.
 export async function renewalPossible(
@@ -155,11 +174,12 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         matches: boolean;
         mode: string;
         expires: Date;
+        unexpired: boolean;
         recorded: Date;
         proposal: string;
         identities: Identity[];
       }>(
-        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,recorded,proposal,identities,(monthly is not null or flexible) as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
+        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,expires>clock_timestamp() as unexpired,recorded,proposal,identities,(monthly is not null or flexible) as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
         [s, fingerprint(app)],
       )
     ).rows[0];

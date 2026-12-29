@@ -41,6 +41,8 @@ Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. 
 
 ## PR 9 uyumluluğu
 
+Bu tarihsel deneme, [M7 adayı](../07-campaigns/implementation.md) için ürün CI kanıtı sağlamaz. İki üründe de sözleşmeyi ve kaynak özetini yeniden ölçün.
+
 29 Aralık 2026 · Codex · M4f-03, M4f-15, M4f-16 ve M6-01…04, M6-06 · T88, T100–101, T105–109. [PR #9 ile birleşen sürüm](../06-service-mail/implementation.md#birleşmiş-sürüm) `b8dcfdb` ile iki ürünün mevcut tekil e-posta ve olay okuma akışları denendi. Her iki sınama betiğinde kaynak `5380b20`, sözleşme özeti `910e986c…` olarak kayıtlıydı. Aşağıdaki değişiklikler yalnız geçici kopyalarda yapıldı. Çalışma dizinlerindeki kaydedilmemiş değişiklikler alınmadı.
 
 | Ürün ve yerel başlangıç commit’i | Deneme kopyasındaki uyarlama | Sentetik doğrulama |

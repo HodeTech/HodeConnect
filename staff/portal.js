@@ -672,6 +672,16 @@ function rememberDraft(error, action, fields, version) {
   if (action === "applicationSave")
     error.draft = { version, subject: fields.subject };
 }
+function mapQuotaField(error, action) {
+  if (
+    error.status === 422 &&
+    ["quota", "simulate"].includes(action) &&
+    error.field
+  ) {
+    const leaf = String(error.field).split("/").at(-1);
+    error.field = leaf === "zone" ? "ruleZone" : "rule-" + leaf;
+  }
+}
 async function command(action, fields = {}) {
   const write = [
     "applicationSave",
@@ -715,14 +725,7 @@ async function command(action, fields = {}) {
   try {
     data = await post({ action, ...fields }, operation);
   } catch (error) {
-    if (
-      error.status === 422 &&
-      ["quota", "simulate"].includes(action) &&
-      error.field
-    ) {
-      const leaf = String(error.field).split("/").at(-1);
-      error.field = leaf === "zone" ? "ruleZone" : "rule-" + leaf;
-    }
+    mapQuotaField(error, action);
     if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
       rememberDraft(error, action, fields, version);

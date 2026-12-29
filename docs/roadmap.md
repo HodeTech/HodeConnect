@@ -4,6 +4,8 @@
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
+[M7](roadmap/phases/07-campaigns/README.md) adds separate commercial email scopes under [Decision 0024](decisions/0024-commercial.md). Product consent, provider qualification and field approval remain open.
+
 [PR #9](roadmap/acceptance.md#pr-9-merge) merged all five M6 email tasks. [Product verification and closed installation](roadmap/README.md#sıradaki-işler) come next. SMS remains out of scope. [Decision 0023](decisions/0023-service-mail.md) separates M6 batch admission and signed event notifications from the existing single submission and pull paths.
 
 [PR #8](roadmap/acceptance.md#pr-8-merge) delivered the three M5 tasks for local use. [Decision 0022](decisions/0022-provider-portability.md) defines the provider boundary. [Live qualification](runbooks/zoho.md) remains open.

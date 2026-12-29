@@ -638,27 +638,29 @@ function applyRules(followup) {
   }
   return applied;
 }
+function validTemplate() {
+  const key = el("templateKey"),
+    version = el("contractVersion");
+  const invalidKey = !/^[a-z][a-z0-9_-]{0,63}$/.test(key.value);
+  if (
+    invalidKey ||
+    !/^[1-9]\d{0,9}$/.test(version.value) ||
+    Number(version.value) > 2147483647
+  ) {
+    tab("inputTabs", "params");
+    (invalidKey ? key : version).focus();
+    return warn(
+      "Şablon anahtarını ve 1 ile 2147483647 arasındaki sözleşme sürümünü kontrol et.",
+    );
+  }
+  return true;
+}
 function requestOptions() {
   const options = {
     method: active.method,
     headers: { Accept: el("accept").value },
   };
-  if (active.id === "template") {
-    const key = el("templateKey"),
-      version = el("contractVersion");
-    const invalidKey = !/^[a-z][a-z0-9_-]{0,63}$/.test(key.value);
-    if (
-      invalidKey ||
-      !/^[1-9]\d{0,9}$/.test(version.value) ||
-      Number(version.value) > 2147483647
-    ) {
-      tab("inputTabs", "params");
-      (invalidKey ? key : version).focus();
-      return warn(
-        "Şablon anahtarını ve 1 ile 2147483647 arasındaki sözleşme sürümünü kontrol et.",
-      );
-    }
-  }
+  if (active.id === "template" && !validTemplate()) return;
   if (
     hasId() &&
     !/^msg_[a-zA-Z0-9_-]{16,64}$/.test(el("messageId").value.trim())
@@ -1050,7 +1052,7 @@ async function start() {
   const expires = Date.parse(data.credentialExpiresAt);
   function checkExpiry() {
     const remaining = expires - Date.now();
-    if (!(remaining > 0)) return disconnect();
+    if (!Number.isFinite(remaining) || remaining <= 0) return disconnect();
     setTimeout(checkExpiry, Math.min(remaining, 2147483647));
   }
   checkExpiry();

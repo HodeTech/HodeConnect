@@ -2,6 +2,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { staffResponses } from "./staff-responses.mjs";
 import { z } from "zod";
+import { commercialRights } from "../dist/src/access/commercial.js";
 import { templateAction } from "../dist/src/platform/plan.js";
 import { destination } from "../dist/src/messaging/submission.js";
 import { envelope } from "../dist/src/staff/service.js";
@@ -37,7 +38,17 @@ const examples = Object.fromEntries(
         name: "Sample",
         team: "Platform",
         backup: "Operations",
-        purpose: "Alerts",
+        purpose: "Newsletter",
+        provision: {
+          senders: [
+            {
+              profile: "news",
+              address: "news@example.org",
+              class: "marketing",
+            },
+          ],
+          rights: [...commercialRights],
+        },
         route: "sink",
         grants: [],
         keys: [],
@@ -239,7 +250,7 @@ for (const [status, description] of Object.entries({
   412: "Refresh revision",
   413: "Body too large",
   422: "Invalid command",
-  423: "Writes held",
+  423: "Writes held. Field publication identifies a commercial binding lock until expiry, including check mode and paused delivery.",
   429: "Retry later",
   503: "Unavailable, reconcile any write",
 }))
@@ -258,8 +269,15 @@ for (const [status, description] of Object.entries({
         },
         example: {
           error: Number(status),
-          ...(["403", "409", "422"].includes(status)
-            ? { field: { 403: "reauth", 409: "last", 422: "day" }[status] }
+          ...(["403", "409", "422", "423"].includes(status)
+            ? {
+                field: {
+                  403: "reauth",
+                  409: "last",
+                  422: "day",
+                  423: "publication",
+                }[status],
+              }
             : {}),
         },
       },
@@ -369,9 +387,33 @@ for (const group of schema.properties.command.anyOf) {
     if (action !== "applicationSave") continue;
     const spec = properties.spec;
     spec.description =
-      "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. An unexpired active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.";
+      "Marketing senders require a dedicated application, four separate rights (write, read, cancel and events), no copies, and sink in development or ses-production in production. An unexpired check or active commercial binding holds edits, including drafts, with 423 publication so renewals can read the archived request.";
     spec.required.push("apiVersion");
     spec.properties.grants.maxItems = 0;
+    const commercialSender = { properties: { class: { const: "marketing" } } };
+    spec.if = {
+      required: ["provision"],
+      properties: {
+        provision: { properties: { senders: { contains: commercialSender } } },
+      },
+    };
+    spec.then = {
+      properties: {
+        route: { enum: ["sink", "ses-production"] },
+        copies: { const: false },
+        provision: {
+          properties: {
+            senders: { items: commercialSender },
+            rights: {
+              uniqueItems: true,
+              allOf: commercialRights.map((right) => ({
+                contains: { const: right },
+              })),
+            },
+          },
+        },
+      },
+    };
     for (const key of ["day", "second", "monthlyMicros"])
       delete spec.properties[key];
   }
@@ -386,7 +428,12 @@ responses[200].content["application/json"].schema = success;
 responses[200]["x-command-responses"] = byAction;
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.6.0" },
+  info: {
+    title: "HodeConnect private staff",
+    version: "1.6.0",
+    description:
+      "Check closed sender class enums for marketing before updating clients.",
+  },
   components: {
     schemas,
     securitySchemes: {

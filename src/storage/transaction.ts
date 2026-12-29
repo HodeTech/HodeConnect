@@ -24,6 +24,7 @@ import {
 } from "../messages/model.js";
 import {
   accessWitness,
+  canReturnReservation,
   certificateId,
   credentialId,
   policy,
@@ -214,6 +215,14 @@ async function releaseSnapshotLock(db: PoolClient, s: string) {
     return false;
   }
 }
+export function streamVerifier(vault: Vault, app: App) {
+  return vault.tag(
+    scope(app),
+    "key-check",
+    commercial(app.route) ? "v1-commercial" : "v1",
+  );
+}
+
 export class Transactions {
   constructor(
     private readonly pool: Pool,
@@ -233,15 +242,25 @@ export class Transactions {
   private primary?: string;
   private changed = false;
   private readonly verified = new WeakSet<PoolClient>();
-  private async confirmConnection(db: PoolClient, app: App, s: string) {
+  private async confirmConnection(
+    db: PoolClient,
+    app: App,
+    s: string,
+    returning: boolean,
+  ) {
     if (
       !this.deployment ||
       this.deployment.role === "intake" ||
       app.environment !== "production"
     )
       return;
-    if (this.changed) throw new Error("Reconcile access before restart");
-    if (this.verified.has(db)) return;
+    const returningOnly =
+      returning && this.deployment.role === "worker" && commercial(app.route);
+    if (this.changed && !returningOnly)
+      throw new Error("Reconcile access before restart");
+    // A warm connection can outlive both a pause and a resume. The scope
+    // gate serializes this check with control and publication changes.
+    if (this.verified.has(db) && !commercial(app.route)) return;
     const {
       rows: [row],
     } = await db.query(
@@ -249,13 +268,45 @@ export class Transactions {
     );
     const witness = await accessWitness(db, s);
     const expected = expectedWitness(app);
+    if (
+      returningOnly &&
+      row?.server &&
+      this.primary === row.server &&
+      expected &&
+      witness !== expected &&
+      (await canReturnReservation(db, s, expected))
+    ) {
+      this.changed = true;
+      return;
+    }
+    await this.checkRenewal(db, app, s, row?.server, witness, expected);
+    if (
+      !row ||
+      (this.primary && this.primary !== row.server) ||
+      witness !== expectedWitness(app) ||
+      this.changed
+    ) {
+      this.changed = true;
+      throw new Error("Primary or access changed, reconcile before restart");
+    }
+    this.primary = row.server;
+    this.verified.add(db);
+  }
+  private async checkRenewal(
+    db: PoolClient,
+    app: App,
+    s: string,
+    server: string | undefined,
+    witness: string,
+    expected: string | undefined,
+  ) {
     const prior = binding(app);
     // A staged file can lag a legitimate publication. Only that transition
     // may retry without latching an unrelated control or primary change.
     if (
       !this.changed &&
       this.primary &&
-      this.primary === row?.server &&
+      this.primary === server &&
       followsRenewals(app) &&
       expected &&
       witness !== expected &&
@@ -268,17 +319,6 @@ export class Transactions {
       ))
     )
       await bound(db, app, undefined, true);
-    if (
-      !row ||
-      (this.primary && this.primary !== row.server) ||
-      witness !== expectedWitness(app) ||
-      this.changed
-    ) {
-      this.changed = true;
-      throw new Error("Primary or access changed, reconcile before restart");
-    }
-    this.primary = row.server;
-    this.verified.add(db);
   }
   private async initializeStream(
     db: PoolClient,
@@ -305,16 +345,13 @@ export class Transactions {
     s: string,
     read: boolean | "snapshot",
     initializeOnly: boolean,
+    returning: boolean,
   ) {
     await beginScopedTransaction(db, s, read);
-    await this.confirmConnection(db, app, s);
+    await this.confirmConnection(db, app, s, returning);
     // The immutable stream verifier binds the entire history (including
     // read-only and intake connections) to its original traffic family.
-    const check = this.vault.tag(
-      s,
-      "key-check",
-      commercial(app.route) ? "v1-commercial" : "v1",
-    );
+    const check = streamVerifier(this.vault, app);
     if (!read && (!this.deployment || this.deployment.role === "api"))
       await this.initializeStream(db, app, s, check, initializeOnly);
     return readStream(db, s, app, check, read);
@@ -323,9 +360,10 @@ export class Transactions {
   protected async run<T>(
     app: App,
     action: (tx: Tx) => Promise<T>,
-    read: boolean | "snapshot" = false,
+    mode: boolean | "snapshot" | "returnUnsent" = false,
     initializeOnly = false,
   ) {
+    const read = mode === "returnUnsent" ? false : mode;
     const start = performance.now();
     const db = await this.pool.connect().catch((err: unknown) => {
       this.obs?.transaction(start, "error");
@@ -347,7 +385,14 @@ export class Transactions {
         discard = false;
         if (!locked) throw new Problem(503, "unavailable", undefined, 1);
       }
-      const catalog = await this.begin(db, app, s, read, initializeOnly);
+      const catalog = await this.begin(
+        db,
+        app,
+        s,
+        read,
+        initializeOnly,
+        mode === "returnUnsent",
+      );
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
         catalog,

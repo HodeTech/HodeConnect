@@ -757,3 +757,26 @@ tests:
       - eval_time: 125s
         alertname: HodeConnectNotificationWorker
         exp_alerts: []
+  - name: commercial lifecycle hold is separate from pauses and generic failures
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_commercial_ready{instance="w",service_id="id"}'
+        values: '0+0x30'
+      - series: 'hodeconnect_paused{instance="w",service_id="id"}'
+        values: '0+0x19 1+0x10'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="w",service_id="id"}'
+        values: '0+5x30'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="503",reason="commercial"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: HodeConnectCommercialHold
+        exp_alerts:
+          - exp_labels: {instance: "w", service_id: "id", severity: warning, owner: delivery}
+            exp_annotations: {summary: "Check commercial lifecycle access, witness and queue before resuming."}
+      - eval_time: 120s
+        alertname: HodeConnectCommercialHold
+        exp_alerts: []
+      - eval_time: 120s
+        alertname: HodeConnectServerErrors
+        exp_alerts: []

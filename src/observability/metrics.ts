@@ -105,6 +105,7 @@ export interface Snapshot {
   held: number;
   awaiting: number;
   paused: boolean;
+  commercialReady?: boolean;
 }
 export class Observability {
   readonly registry = new Registry();
@@ -272,6 +273,11 @@ export class Observability {
   private readonly awaiting = this.gauge(
     "feedback_oldest_seconds",
     "Age since oldest submitted or delayed transition",
+    identity,
+  );
+  private readonly commercialReady = this.gauge(
+    "commercial_ready",
+    "Commercial lifecycle and control readiness at last observation",
     identity,
   );
   private readonly pause = this.gauge(
@@ -491,7 +497,12 @@ export class Observability {
         status: number,
         app?: App,
         reason:
-          "budget" | "paused" | "quota" | "throttled" | "normal" = "normal",
+          | "budget"
+          | "paused"
+          | "commercial"
+          | "quota"
+          | "throttled"
+          | "normal" = "normal",
       ) =>
         this.record(() => {
           const tags = {
@@ -675,9 +686,19 @@ export class Observability {
         app.capacity ??
         (app.route.type === "sink" ? syntheticCapacity : undefined)
       )?.application;
+      if (s.commercialReady !== undefined)
+        this.commercialReady.set(tag, Number(s.commercialReady));
       this.eligible.set(
         tag,
-        Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
+        Number(
+          Boolean(
+            limit &&
+            app.enabled &&
+            !s.paused &&
+            s.commercialReady !== false &&
+            s.ledger,
+          ),
+        ),
       );
       this.deliveryFailure.set(tag, Number(s.delivery_failure));
       this.quarantineAge.set(tag, s.quarantine_age);

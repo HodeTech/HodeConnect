@@ -89,7 +89,7 @@ export class Problem extends Error {
     readonly code: string,
     readonly field?: string,
     readonly retryAfter?: number,
-    readonly reason?: "budget" | "paused",
+    readonly reason?: "budget" | "paused" | "commercial",
   ) {
     super(code);
   }

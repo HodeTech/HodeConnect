@@ -4,6 +4,8 @@
 
 ### 29 December 2026 · M7 local implementation
 
+- M7-01…03 · [PR #10 review](docs/roadmap/phases/07-campaigns/implementation.md#pr-10-incelemesi) covers primary-clock delivery expiry, warm connection checks, commercial recovery, SES throttling, joint DKIM evidence, pool allocation and publication holds. Re-pin both contracts. Reconcile before reactivation. No commercial stream may return to an incompatible binary.
+
 - M7-01…03 second review · Protect active renewal records from draft saves, reconcile rolling provider usage, recheck authorization after quota evaluation and verify a paused certificate change. Commercial setup now distinguishes installed credentials from active grants and shows SES-specific instructions.
 - M7-01…03 first review · Pin the traffic family and client certificate lifetime, check provider headroom before handoff, and rehearse cancellation after a signed control change.
 

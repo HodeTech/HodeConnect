@@ -29,6 +29,7 @@ import {
   verifyRuntime,
   verifyPrivileges,
 } from "../dist/src/access/database.js";
+import { streamVerifier } from "../dist/src/storage/transaction.js";
 import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { iso } from "../dist/src/messages/model.js";
@@ -63,7 +64,8 @@ grant select on hm_ledger to hm_restore_reader;`;
 
 // Take one consistent projection. Never copy message variables, addresses,
 // raw event bodies, tokens, derived credential IDs or provider receipt IDs.
-async function observe(pool, s, vault, id, tags = []) {
+async function observe(pool, app, vault, id, tags = []) {
+  const s = scope(app);
   const db = await pool.connect();
   try {
     await db.query("begin isolation level repeatable read read only");
@@ -75,7 +77,7 @@ async function observe(pool, s, vault, id, tags = []) {
        catalog_generation, catalog_digest, key_check, payload_version,safety from hm_stream where scope=$1`,
       [s],
     );
-    assert(stream && stream.key_check === vault.tag(s, "key-check", "v1"));
+    assert(stream && stream.key_check === streamVerifier(vault, app));
     assert.equal(stream.safety, true);
     const isolated =
       (await db.query("select current_user as login")).rows[0].login ===
@@ -347,6 +349,64 @@ function checkDiagnostics() {
   }
 }
 // A separate synthetic product keeps the v1 loss ledger and its expected gap unchanged.
+async function seedCommercial(store, operator) {
+  const address = "sender@news.example.org";
+  const [app] = registry([
+    {
+      organization: "recovery",
+      project: "isolated",
+      app: "news",
+      environment: "development",
+      enabled: true,
+      sharedSafety: true,
+      from: { alerts: address },
+      route: {
+        type: "sink",
+        commercial: true,
+        oneClickOrigins: ["https://news.example.org"],
+      },
+      messaging: {
+        revision: 1,
+        managed: true,
+        schedule: false,
+        copies: false,
+        validitySeconds: 3600,
+        senders: [
+          { profile: "news", address, transport: "alerts", class: "marketing" },
+        ],
+      },
+      credentials: [
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        "events.read",
+      ].map((right) => ({
+        sha256: digest(randomToken()),
+        apiVersion: 2,
+        expiresAt: iso(Date.now() + 3600000),
+        scopes: [right],
+        ...(right === "messages.write" && { profiles: ["news"] }),
+      })),
+    },
+  ]);
+  await store.ready(app);
+  const key = app.credentials[0];
+  await store.submitV2(
+    { app, key },
+    {
+      to: [{ address: "reader@example.org" }],
+      content: { subject: "Recovery", text: "Synthetic" },
+      unsubscribe: {
+        url: "https://news.example.org/remove/fixture",
+        oneClick: true,
+      },
+    },
+    randomToken(),
+  );
+  await control(operator, [app], ["pause", scope(app), "0", "DRILL-71"]);
+  return { app, id: credentialId(key.sha256) };
+}
+
 async function seedMessaging(store, operator) {
   const address = "notices@example.org",
     expiresAt = iso(Date.now() + 3600000);
@@ -796,6 +856,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal((await store.get(caller, first.id)).state, "queued");
     await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
     phase = "v2 snapshot preflight";
+    const news = await seedCommercial(store, operator);
+    const newsBefore = await observe(runtime, news.app, vault, news.id);
+    assert.equal(newsBefore.queued, 1);
+    assert(newsBefore.controls.paused);
     const verifyMessaging = await seedMessaging(store, operator);
     const messagingDigest = await verifyMessaging(admin, vault);
     await admin.query(
@@ -803,7 +867,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       [s],
     );
     phase = "snapshot accounting";
-    const before = await observe(runtime, s, vault, id, tags);
+    const before = await observe(runtime, app, vault, id, tags);
     await inspect(admin, s, vault, pinned, before, seedMonth);
     assert(
       before.debits === 1 &&
@@ -966,7 +1030,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     await newer.ready(closed);
     assert.equal(await newer.claim(closed), undefined);
     const retired = new Vault(lookup, 2, new Map([[2, secondKey]]));
-    const after = await observe(runtime, s, retired, id, tags);
+    const after = await observe(runtime, app, retired, id, tags);
     await inspect(admin, s, retired, body, after, seedMonth);
     const ordered = (items, key) =>
       items.sort((a, b) => (a[key] < b[key] ? -1 : 1));
@@ -1229,23 +1293,33 @@ export async function restoreDrill({ container, admin, env, signal }) {
       reader.query("update hm_message set state='queued' where false"),
       { code: "25006" },
     );
-    await assert.rejects(observe(reader, s, new Vault(randomBytes(32)), id), {
+    await assert.rejects(observe(reader, app, new Vault(randomBytes(32)), id), {
       code: "ERR_ASSERTION",
     });
     await assert.rejects(
       observe(
         reader,
-        s,
+        app,
         new Vault(lookup, 1, new Map([[1, randomBytes(32)]])),
         id,
       ),
       { code: "ERR_ASSERTION" },
     );
     await assert.rejects(
-      observe(reader, s, retired, id, tags),
+      observe(reader, app, retired, id, tags),
       /reader missing/,
     );
-    const restored = await observe(reader, s, vault, id, tags);
+    phase = "commercial stream and paused queue";
+    assert.deepEqual(
+      await observe(reader, news.app, vault, news.id),
+      newsBefore,
+    );
+    await assert.rejects(
+      observe(reader, { ...news.app, route: { type: "sink" } }, vault, news.id),
+      { code: "ERR_ASSERTION" },
+    );
+    phase = "restored scope";
+    const restored = await observe(reader, app, vault, id, tags);
     await inspect(restoredAdmin, s, vault, pinned, restored, seedMonth);
     phase = "signed comparison";
     const reference = audit.load();
@@ -1368,7 +1442,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     } finally {
       fix.release(true);
     }
-    const guarded = await observe(reader, s, vault, id, tags);
+    const guarded = await observe(reader, app, vault, id, tags);
     assert.equal(guarded.holds, fresh.holds);
     assert.equal(guarded.sharedHolds, fresh.sharedHolds);
     assert.notEqual(guarded.ledgerDigest, fresh.ledgerDigest);

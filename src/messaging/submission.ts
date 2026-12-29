@@ -54,7 +54,7 @@ export const destination = z
       localPart.source +
         "(?:" +
         dnsLabel.source +
-        "\\.)+(?!\\d)" +
+        String.raw`\.)+(?!\d)` +
         dnsLabel.source +
         "$",
       "u",
@@ -237,19 +237,28 @@ function resolveReply(
     throw new Problem(422, "invalid_message", "/replyTo");
   return sender.reply[key];
 }
-async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
-  const v = access(c),
-    sender = choose(c.app, q.sender);
-  if (!v.senders.includes(sender))
-    throw new Problem(422, "sender_unavailable", "/sender");
+async function requireCommercial(
+  t: Tx,
+  c: Caller,
+  q: Request,
+  sender: ReturnType<typeof choose>,
+) {
   if (sender.class === "marketing") {
     if (!commercial(c.app.route) || !c.key.profiles?.includes(sender.profile))
       throw new ItemForbidden();
     if (!q.unsubscribe)
       throw new Problem(422, "invalid_message", "/unsubscribe");
     if (!(await commercialReady(t, c.app)))
-      throw new Problem(503, "unavailable", undefined, 30);
+      throw new Problem(503, "unavailable", undefined, 30, "commercial");
   }
+}
+
+async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
+  const v = access(c),
+    sender = choose(c.app, q.sender);
+  if (!v.senders.includes(sender))
+    throw new Problem(422, "sender_unavailable", "/sender");
+  await requireCommercial(t, c, q, sender);
   const probe = await checkProbe(t, c, q, sender);
   const all = destinations(c.app, q);
   validateOptions(c, q, all.length);
@@ -379,7 +388,7 @@ async function recheck(
     t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
   verifyAccess(c, t.now);
   if (t.commercialUntil !== undefined && +t.now >= t.commercialUntil)
-    throw new Problem(503, "unavailable", undefined, 30);
+    throw new Problem(503, "unavailable", undefined, 30, "commercial");
   const { due, end } = timing(t, c, q);
   if (+end !== +preparedEnd) {
     if (q.attachments) await files(t, c, vault, q.attachments, end);
@@ -460,6 +469,26 @@ function submissionMetadata(
     capacity: capacityKey(sender, choice?.pin.provider),
   };
 }
+async function verifyAdmissionTime(
+  t: Tx,
+  c: Caller,
+  clock: () => number,
+  end: Date,
+) {
+  if (t.commercialUntil !== undefined) {
+    // A quota read can wait past the signed grant or a lifecycle key.
+    const now =
+      t.epoch !== undefined
+        ? await primaryTime(t.db, clock)
+        : new Date(clock());
+    if (+now >= t.commercialUntil)
+      throw new Problem(503, "unavailable", undefined, 30, "commercial");
+    t.now = now;
+    verifyAccess(c, now);
+    if (now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
+  }
+}
+
 export async function submitV2(
   t: Tx,
   c: Caller,
@@ -515,17 +544,7 @@ export async function submitV2(
     recipientTags,
   );
   await quota(t, meta, recipientTags, undefined, { maxCost, end });
-  if (t.commercialUntil !== undefined) {
-    // A quota read can wait past the signed grant or a lifecycle key.
-    const now =
-      t.epoch !== undefined
-        ? await primaryTime(t.db, clock)
-        : new Date(clock());
-    if (+now >= t.commercialUntil)
-      throw new Problem(503, "unavailable", undefined, 30);
-    verifyAccess(c, now);
-    if (now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
-  }
+  await verifyAdmissionTime(t, c, clock, end);
   const recipients = [];
   const readyState = due > t.now ? "scheduled" : "queued";
   for (const [i, j] of jobs.entries()) {

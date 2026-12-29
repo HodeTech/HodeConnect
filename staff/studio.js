@@ -367,6 +367,13 @@ export function studio(ui, user) {
       if (recent.answer)
         appendReceipt(recent.body, recent.answer, recent.expires);
     }
+    function rememberTrial(fingerprint, body) {
+      const expires = Date.now() + 300000;
+      memory.trial = { intent, fingerprint, body, expires };
+      setTimeout(() => {
+        if (memory.trial?.expires === expires) delete memory.trial;
+      }, 300000);
+    }
     async function test(send) {
       const body = parse(payload);
       if (!body) return;
@@ -386,13 +393,7 @@ export function studio(ui, user) {
         intent = crypto.randomUUID();
         previousBody = fingerprint;
       }
-      if (send) {
-        const expires = Date.now() + 300000;
-        memory.trial = { intent, fingerprint, body, expires };
-        setTimeout(() => {
-          if (memory.trial?.expires === expires) delete memory.trial;
-        }, 300000);
-      }
+      if (send) rememberTrial(fingerprint, body);
       const answer = send
         ? await command("trialSend", { ...confirm, body, intent })
         : await command("trial", { body });
@@ -761,6 +762,16 @@ export function studio(ui, user) {
         t("Yazı yönü", "Text direction"),
       ),
       cls = select(Object.entries(classNames), t("Sınıf", "Class"));
+    if (d.class && !Object.hasOwn(classNames, d.class)) {
+      const legacy = el(
+        "option",
+        d.class +
+          t(" · bu kapsamda kullanılamaz", " · unavailable in this scope"),
+      );
+      legacy.value = d.class;
+      legacy.disabled = true;
+      cls.append(legacy);
+    }
     cls.value = d.class;
     const original = d.translations[d.defaultLocale];
     const subject = input(original.subject),

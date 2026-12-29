@@ -80,3 +80,7 @@ Use scoped report and control roles for usage. Report rows contain dimensions, c
 ### M6-04 · Notification checkpoints
 
 One encrypted local filesystem per relay holds a private [SQLite checkpoint](../../src/notifications/relay.ts). The single live row includes identity and endpoint digest, current cursor, up to 64 previous positions, optional pending event ID and digest, attempts, next attempt and hold. Treat the database, journal and recovery copies as restricted operational metadata. No raw event body or recipient is needed. Keep the row for the subscription lifetime. Reconcile on decommission, record the decision and retire the encrypted volume and copies under the approved retention policy. Never restore an old cursor across generations. Use [recovery](../runbooks/notifications.md) after loss or change of endpoint.
+
+### M7 · Commercial data
+
+The encrypted message can contain a one-click URL. Apply the same expiry, access and restore limits as other encrypted content. Exclude it, recipient addresses, raw headers and message bodies from logs, labels and release evidence. The product retains consent history and pending cancellations. Operations retains the signed policy, public certificate evidence, redacted review and witness outside the restored database. A database digest alone cannot recreate those records. Confirm owners, retention and erasure for each deployment before activation. See [recovery](../runbooks/recovery.md#ticari-kapsamın-geri-yüklenmesi).

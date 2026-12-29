@@ -1,3 +1,4 @@
+import { snapshot } from "../src/observability/diagnostics.js";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -336,6 +337,10 @@ function productionFixture(t: TestContext) {
     health: "healthy",
     signedDKIM: true,
     oneClickVerified: true,
+    oneClickDkim: {
+      reviewDigest: digest("synthetic signed header review"),
+      signedTogether: ["List-Unsubscribe", "List-Unsubscribe-Post"],
+    },
     reputationIsolated: true,
     commercialApproved: true,
     rejectOnMxFailure: true,
@@ -357,7 +362,7 @@ function productionFixture(t: TestContext) {
       {
         domain,
         mailFrom: "bounce." + domain,
-        ttl: 60,
+        ttl: 240,
         mx: ["10 mail.example.org"],
         dmarc: ["v=DMARC1; p=reject"],
         bounceMx: ["10 feedback-smtp.eu-north-1.amazonses.com"],
@@ -413,7 +418,7 @@ function productionFixture(t: TestContext) {
       }),
       registry: fingerprint(production),
       mode: provider === undefined ? "check" : "active",
-      validUntil: new Date(at + 60000).toISOString(),
+      validUntil: new Date(at + 240000).toISOString(),
     };
     const pairs = production.credentials.slice(0, 4).map((k) => ({
       certificate:
@@ -455,6 +460,9 @@ function productionFixture(t: TestContext) {
   }
   return {
     production,
+    nonClients: ["ca.pem", "cert.pem"].map((file) =>
+      new X509Certificate(readFileSync(join(dir, file))).raw.toString("base64"),
+    ),
     request,
     proof,
     now,
@@ -477,7 +485,7 @@ function productionFixture(t: TestContext) {
   };
 }
 test("M7-01/02 | activation proof must cover this SES route, use and reputation", (t) => {
-  const { production, proof, issue, install, client, now } =
+  const { production, proof, issue, install, client, now, nonClients } =
     productionFixture(t);
   const verify = (provider: unknown, spec?: unknown) =>
     install(production, issue(provider, spec));
@@ -519,7 +527,36 @@ test("M7-01/02 | activation proof must cover this SES route, use and reputation"
     () => install(production, issue(proof, undefined, 2, [])),
     /clientCertificates/,
   );
-  for (const change of [{ second: 13 }, { used: 49000 }])
+  for (const clients of [
+    ...nonClients.map((der) => [der]),
+    [client.raw.toString("base64"), client.raw.toString("base64")],
+    Array(3).fill(client.raw.toString("base64")),
+  ])
+    assert.throws(
+      () => install(production, issue(proof, undefined, 2, clients)),
+      /clientCertificates|Invalid commercial client/,
+    );
+  assert.throws(
+    () =>
+      verify({
+        ...proof,
+        oneClickDkim: {
+          ...proof.oneClickDkim,
+          signedTogether: ["List-Unsubscribe"],
+        },
+      }),
+    /signedTogether/,
+  );
+  for (const change of [
+    { second: 13 },
+    { used: 49000 },
+    ...[
+      { day: 901, second: 1 },
+      { day: 1, second: 4 },
+    ].map((share) => ({
+      allocations: [...proof.allocations, { scope: "another", ...share }],
+    })),
+  ])
     assert.equal(
       providerPreview(production, { ...proof, ...change }, now)?.ceiling.second,
       0,
@@ -551,6 +588,7 @@ test("M7-01/02 | activation proof must cover this SES route, use and reputation"
   );
   for (const flag of [
     "oneClickVerified",
+    "oneClickDkim",
     "commercialApproved",
     "reputationIsolated",
   ])
@@ -596,6 +634,15 @@ test("M7-02 | marketing templates require the same one-click envelope and exact 
     }),
     { status: 403 },
   );
+  await assert.rejects(
+    store.editV2(manager, {
+      action: "preview",
+      definition: { ...definition, class: "identity" },
+      locale: "en",
+      variables: { title: "test" },
+    }),
+    { status: 403 },
+  );
   await store.editV2(manager, { action: "draft", revision: 0, definition });
   await store.editV2(manager, {
     action: "publish",
@@ -614,6 +661,8 @@ test("M7-02 | marketing templates require the same one-click envelope and exact 
   };
   await assert.rejects(store.submitV2(caller(app), content, randomToken()), {
     status: 422,
+    code: "invalid_message",
+    field: "/unsubscribe",
   });
   await store.submitV2(
     caller(app),
@@ -623,6 +672,16 @@ test("M7-02 | marketing templates require the same one-click envelope and exact 
   const job = await store.claim(app);
   assert.ok(job);
   assert.equal(job.purpose, "marketing");
+  assert.deepEqual(
+    await new Sink().sendOnce({
+      ...job,
+      version2: {
+        ...job.version2!,
+        unsubscribe: "http://invalid.example.org/",
+      },
+    }),
+    { outcome: "not_accepted", reason: "policy" },
+  );
   const route = {
     type: "ses-production" as const,
     account: "100000000000",
@@ -791,6 +850,7 @@ test("M7-01/02 | losing lifecycle access stops new, queued and reserved work, no
     ["revoke", scope(app), "0", "LAB-710", id],
   );
   assert.equal(state.recent[0].credential_id, id);
+  assert.equal((await snapshot(pool, app)).commercialReady, false);
   assert.deepEqual((await store.describeV2(write)).senders, []);
   await assert.rejects(store.submitV2(write, mail, randomToken()), {
     status: 503,
@@ -887,9 +947,22 @@ test("M7-03 | login latency during commercial backlog, independent pause, cost a
       occurredAt: new Date().toISOString(),
     }),
   );
+  let pending;
+  for (const id of keys) {
+    const row = await store.lookupV2(caller(news, "messages.read"), id, false);
+    const current = await store.get(
+      caller(news, "messages.read"),
+      row.recipients[0].messageId,
+    );
+    if (current.state === "queued") {
+      pending = id;
+      break;
+    }
+  }
+  assert.ok(pending);
   const cancelled = await store.lookupV2(
     caller(news, "messages.cancel"),
-    keys.at(-1)!,
+    pending,
     true,
   );
   assert.equal(cancelled.results[0].state, "cancelled");
@@ -920,9 +993,9 @@ test("M7-03 | login latency during commercial backlog, independent pause, cost a
     [b.total.admitted, b.total.sent, b.total.delivered],
     [36, 36, 36],
   );
-  assert.ok(
-    +a.total.debit > 0 && +b.total.debit > 0 && a.total.debit !== b.total.debit,
-  );
+  assert.deepEqual([a.total.debit, b.total.debit], ["2550", "3672"]);
+  for (const p95 of [baseline, loaded, paused])
+    assert.ok(p95 < 30000, "Login claim must precede its 30 s deadline");
   assert.deepEqual([a.total.held, b.total.held], ["0", "0"]);
   t.diagnostic(
     JSON.stringify({
@@ -958,6 +1031,7 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
       { key: randomToken(), message: mail },
     ],
   });
+  assert.ok((await client.extensions()).batch);
   const results = await client.batch(raw);
   assert.deepEqual(
     results.results.map((r) => r.status),
@@ -966,6 +1040,7 @@ test("M7-01/02 | REST v2 discovery and batch require one approved unsubscribe pe
   assert.deepEqual(await client.batch(raw), results);
   assert.ok(!JSON.stringify(results).includes("test-token"));
   await control(operator, [app], ["pause", scope(app), "0", "LAB-712"]);
+  assert.equal((await client.extensions()).batch, null);
   const caps = await client.capabilities();
   assert.deepEqual(caps.senders, []);
   assert.equal(caps.oneClickOrigins, undefined);
@@ -1021,7 +1096,7 @@ test("M7-03 | unsupported provider does not consume rolling reservations", async
   assert.ok(await dispatch(store, app, new Sink()));
 });
 
-test("M7-01/02 | signed commercial pause requires independent reconciliation on fresh role connections", async (t) => {
+test("M7-01/02 | signed commercial pause requires independent reconciliation on warm role connections", async (t) => {
   const {
     production: app,
     request,
@@ -1041,7 +1116,7 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
     const url = new URL(process.env[role ? "HC_" + role + "_DB" : "HC_DB"]!);
     assert.equal(url.hostname, "127.0.0.1");
     url.pathname = "/commercial_lab";
-    const db = new Pool({ connectionString: url.toString(), maxUses: 1 });
+    const db = new Pool({ connectionString: url.toString(), max: 1 });
     t.after(() => db.end());
     return db;
   }
@@ -1089,6 +1164,22 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   const writer = product("messages.write");
   await publish(issue(undefined, undefined, 1));
   const check = start();
+  for (const submit of [true, false])
+    assert.throws(
+      () =>
+        validatePolicy(
+          app,
+          request.spec,
+          true,
+          {
+            live: [],
+            rights: [...commercialRights],
+            head: { unexpired: true },
+          },
+          submit,
+        ),
+      { status: 423, field: "publication" },
+    );
   assert.deepEqual((await check.describeV2(writer)).senders, []);
   async function probeAll(
     api: Store,
@@ -1124,7 +1215,7 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   const access = {
     live: [],
     rights: [...commercialRights],
-    head: { mode: published.mode, expires: new Date(published.validUntil) },
+    head: { mode: published.mode, unexpired: true },
   };
   for (const submit of [true, false])
     assert.throws(
@@ -1136,7 +1227,7 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
       app,
       request.spec,
       true,
-      { ...access, head: { mode: "active", expires: new Date(0) } },
+      { ...access, head: { unexpired: false } },
       false,
     ),
   );
@@ -1194,14 +1285,32 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
   assert.notEqual(expectedWitness(app), witness(head));
   assert.equal((await write.describeV2(writer)).senders[0]?.class, "marketing");
   assert.equal(expectedWitness(app), witness(head));
+  await assert.rejects(
+    publish(rotate(4, false, Date.now()), structuredClone(app)),
+    /Pause commercial/,
+  );
   const id = randomToken();
   const receipt = await write.submitV2(writer, content, id);
+  const reserved = await send.claim(app);
+  assert.ok(reserved);
   const paused = await control(
     controls,
     [app],
     ["pause", name, "0", "LAB-732"],
   );
   await assert.rejects(write.describeV2(writer), /reconcile/i);
+  await assert.rejects(send.fence(app, reserved.attemptId), /reconcile/i);
+  await send.releaseUnsent(app, reserved.attemptId);
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select outcome from hm_ledger where scope=$1 and attempt=$2",
+      [name, reserved.attemptId],
+    ),
+    [{ outcome: "release" }],
+  );
+  await assert.rejects(send.claim(app), /reconcile/i);
   const expected = witness(head, "1");
   assert.equal(paused.witness, expected);
   process.env.HC_ACCESS_WITNESS = expected;
@@ -1271,6 +1380,20 @@ test("M7-01/02 | signed commercial pause requires independent reconciliation on 
       )
     ).state,
     "cancelled",
+  );
+  await control(controls, [rotated], ["resume", name, "1", "LAB-733"]);
+  await assert.rejects(
+    renewed.describeV2(replacement("messages.write")),
+    /reconcile/i,
+  );
+  const revoked = await control(
+    controls,
+    [rotated],
+    ["certificate", name, "2", "LAB-734", certificateId(rotated.nextWorkload!)],
+  );
+  assert.equal(
+    revoked.peers.every((peer) => peer.certificateRevoked),
+    true,
   );
 });
 
@@ -1350,4 +1473,110 @@ test("M7-01/03 | expiration during quota evaluation cannot admit or consume a sl
     (await store.get(read, receipt.recipients[0].messageId)).state,
     "queued",
   );
+});
+
+test("M7-02 | final primary time caps an unbound handoff and refuses equality before sending", async (t) => {
+  const start = Date.now();
+  const end = start + 1500;
+  const app = edit(fixture(t), (a) => {
+    caller(a, "events.read").key.expiresAt = new Date(end).toISOString();
+  });
+  const db = new Pool({ connectionString: process.env.HC_DB!, max: 1 });
+  t.after(() => db.end());
+  let instant = start;
+  db.on("connect", (client) => {
+    client.query = new Proxy(client.query, {
+      apply(query, receiver, args) {
+        if (args[0] === "select clock_timestamp() instant")
+          return Promise.resolve({ rows: [{ instant: new Date(instant) }] });
+        return Reflect.apply(query, receiver, args);
+      },
+    });
+  });
+  const store = new Store(db, vault, () => start);
+  await store.ready(app);
+  const receipt = await store.submitV2(caller(app), mail, randomToken());
+  const job = await store.claim(app);
+  assert.ok(job);
+  const budget = await store.fence(app, job.attemptId);
+  assert.equal(budget?.access, 1500);
+  await store.releaseUnsent(app, job.attemptId);
+  instant = end;
+  const sink = new Sink();
+  const send = t.mock.method(sink, "sendOnce");
+  await assert.rejects(dispatch(store, app, sink), { status: 503 });
+  assert.equal(send.mock.callCount(), 0);
+  const message = await store.get(
+    caller(app, "messages.read"),
+    receipt.recipients[0].messageId,
+  );
+  assert.equal(message.state, "retry_wait");
+  assert.deepEqual(
+    await scoped(db, app, "select outcome from hm_ledger where scope=$1", [
+      scope(app),
+    ]),
+    [{ outcome: "release" }, { outcome: "release" }],
+  );
+});
+
+test("M7-03 | commercial quota warns or enforces without blocking receipt recovery", async (t) => {
+  const app = fixture(t),
+    store = new Store(pool, vault),
+    writer = caller(app);
+  await store.ready(app);
+  assert.equal((await snapshot(pool, app)).commercialReady, true);
+  const rule = (mode: string, revision: number) =>
+    scoped(
+      pool,
+      app,
+      "insert into hm_rules(scope,revision,rules,actor) values($1,$2,$3,'test')",
+      [
+        scope(app),
+        revision,
+        JSON.stringify([
+          {
+            id: "news",
+            period: { seconds: 60 },
+            class: "marketing",
+            measure: "accepted",
+            mode,
+            limit: 1,
+          },
+        ]),
+      ],
+    );
+  await rule("warn", 1);
+  const id = randomToken();
+  const receipt = await store.submitV2(writer, mail, id);
+  await store.submitV2(writer, mail, randomToken());
+  await rule("enforce", 2);
+  await assert.rejects(store.submitV2(writer, mail, randomToken()), {
+    status: 429,
+  });
+  assert.deepEqual(await store.submitV2(writer, mail, id), receipt);
+});
+
+test("M7-02 | cancellation after accepted handoff cannot retract completed delivery", async (t) => {
+  const app = fixture(t),
+    store = new Store(pool, vault),
+    key = randomToken();
+  await store.ready(app);
+  const receipt = await store.submitV2(caller(app), mail, key);
+  assert.ok(await dispatch(store, app, new Sink()));
+  const result = await store.lookupV2(
+    caller(app, "messages.cancel"),
+    key,
+    true,
+  );
+  assert.equal(result.results[0].state, "delivered");
+  assert.equal(
+    (
+      await store.get(
+        caller(app, "messages.read"),
+        receipt.recipients[0].messageId,
+      )
+    ).state,
+    "delivered",
+  );
+  assert.equal(await store.claim(app), undefined);
 });

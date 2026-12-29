@@ -60,6 +60,17 @@ function selectPort(
   } else if (secondary) port = secondaryPort(app, port);
   return { port, rehearsal };
 }
+function requireHandoff(app: App, port: ProviderPort) {
+  // A released reservation would still consume rolling rate capacity.
+  // Commercial scopes have only this primary port.
+  if (
+    commercial(app.route) &&
+    (!port.features.purposes.includes("marketing") ||
+      !port.features.supportsOneClickUnsubscribe ||
+      !port.features.canDisableTracking)
+  )
+    throw new Error("Unsupported commercial handoff");
+}
 export async function dispatch(
   store: Store,
   app: App,
@@ -71,15 +82,7 @@ export async function dispatch(
   // A committed reservation consumes rolling quota even when released.
   // Pin credentials first. No other work may rotate this serial worker's port.
   let port = "prepare" in source ? await source.prepare() : source;
-  // A released reservation would still consume rolling rate capacity.
-  // Commercial scopes have only this primary port.
-  if (
-    commercial(app.route) &&
-    (!port.features.purposes.includes("marketing") ||
-      !port.features.supportsOneClickUnsubscribe ||
-      !port.features.canDisableTracking)
-  )
-    throw new Error("Unsupported commercial handoff");
+  requireHandoff(app, port);
   const job = await store.claim(app, port.features.maxEncodedBytes, target);
   if (!job) return false;
   const { traceParent, secondary, pin, ...mail } = job;
@@ -87,6 +90,7 @@ export async function dispatch(
   let fence;
   let access: number;
   try {
+    const prepared = port;
     ({ port, rehearsal } = selectPort(
       store,
       app,
@@ -95,6 +99,7 @@ export async function dispatch(
       pin,
       alternative,
     ));
+    if (port !== prepared) requireHandoff(app, port);
     fence = await store.fence(app, mail.attemptId);
     access = availableAccess(fence);
   } catch (error) {
