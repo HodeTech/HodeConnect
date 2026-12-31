@@ -40,3 +40,24 @@
 | A C3, H11, 173–182, B P1-13…15, §3.4/5 | [İki makine kararı](../../../decisions/0025-two-cx23.md), [kaynak sınırı](../04d-application-access/two-host.md), [ürün bağlantısı](../../../integrations/README.md), [yayın](../../../engineering/delivery.md), [kurtarma](../../../runbooks/recovery.md) ve [geçmiş kanıtlar](implementation.md#pr-11) ayrıştırıldı. | Ek sunucu ve 24 saatlik prova iptal edildi. Kısa koşular kapasite, kesinti veya kurtarma süresi kabulü sağlamaz. IT-Devops kaydı tasarım kapsamındadır. |
 
 **A P4 ve B §5 için kapsam kararı.** Tüm servis anahtarlarını okuyabilen tek tanı komutu eklenmedi. Mevcut rol bazlı durum, sınırlı hata metinleri, komut denetimleri ve [nöbetçi adımları](../../../runbooks/observability.md#m4g) kullanılır. Terminalde gerçek anahtar açma, çalışan sistem yöneticisi altında servis ömrü, tam tarayıcı ve yardımcı teknoloji matrisi, gerçek makine ve bağımlılık kaybı, iki eşzamanlı canlı işçi, imzalı dış bildirim ve geri yükleme deneyleri yerel testlerden çıkarılamaz. [Saha sırası](qualification.md) bu kararları ayrı tutar.
+
+## Yerel doğrulama
+
+1 Ocak 2027 · Codex · M4g-01…12, M4d-14 · T117–129. Düzeltmeler `bcf115c`, yerel imaj derlemesi `ffbabb5`. Yerel macOS, Node 22.23.1, pnpm 12.18.0, Docker, PostgreSQL 16.15 ve sentetik sağlayıcılar kullanıldı.
+
+| Kontrol | Gözlenen sonuç |
+| --- | --- |
+| `pnpm verify` | Son kodda 370 hizmet ve 69 araç testi geçti. Atlanan test yok. Biçim, türler, sözleşmeler, yol haritası ve izleme kuralları doğrulandı. |
+| `pnpm test:pair` | 59 platform testi yukarıdaki 69’a dahildir. 14 OpenTofu senaryosu taklit sağlayıcı ile geçti. Ubuntu 24.04 ortamında beş ağ senaryosu, gerçek nftables kuralları, yerel SSH, şifreli aktarım, okuma ve bozuk kopya denetimleri geçti. Zamanlayıcı taklit edildi. Sekiz panel ve alarm kuralları sınandı. |
+| `node scripts/local.mjs platform` | İki PostgreSQL oturumunda eşzamanlı harcama, iptalle çakışma, rol ve kurulum defteri denetimleri geçti. Hazır rezervasyonda sentetik kabul kaydedildi. Tekrarında ikinci sağlayıcı çağrısı çıkmadı. `dispatch` ve sonuç kaydı çalıştırıldı. `Store.claim` ve `Store.fence` yerine önceden hazırlanmış rezervasyon ve veritabanındaki tek kullanım kontrolü kullanıldı. |
+| `node scripts/local.mjs fleet`, `node scripts/local.mjs load smoke` | Önce 2, 5 ve 10 kapsamda beşer tur, sonra ayrı bir kısa yük testi çalıştı. Sonuçlar üretim kapasitesi taahhüdü vermez. |
+| `pnpm test:portal`, `pnpm test:keycloak` | İki istek işleyicisi, altı rol, Türkçe ve İngilizce, dar ekran, HTTPS, OIDC, sanal WebAuthn ve oturum iptali geçti. |
+| `pnpm drill:restore`, `pnpm drill:pitr` | Her iki yalıtılmış geri yükleme geçti. Yazma ve gerçek gönderim kapalı tutuldu. |
+| `pnpm release:check` ve ayrı `verify` | `bcf115c` üzerinde 92 bağımlılık ve 59 ret senaryosu doğrulandı. Uygulama paketi SHA-256 `58e2a81939936c8fbea6da537babea83e6259055b3e19f5c42436e3b86d571ae`. |
+
+**T127 · Yeniden derleme.** İlk iki derlemede platform manifesti ve uygulama paketi aynıydı. BuildKit ek kaydı değişince imaj kimliği eşleşmedi. [Yerel aday yöntemi](qualification.md) ile `ffbabb5` aynı makinede iki kez temiz kaynaktan oluşturuldu. İkinci çalıştırma imzacının sınırlı ortamıyla yapıldı. Her iki [dışa aktarımda](../../../../scripts/manual.mjs) da panel doğrulandı. `verifyBuild` ve iki ayrı arşivin SHA-256 karşılaştırması geçti.
+
+- Linux AMD64 imajı · `1598f4a53aac62dc75593fd2e9f604f34faef82ff36a2a3ac59e3b36bbfc392c`
+- Kurulum arşivi · `5b7cc4ebbde71aeee6cb2cd29b807f70a4c101c613d007e04b5670ade76c3b94`
+
+Bu özetler yalnız belirtilen yerel kaynak için geçerlidir. IT-Devops kayıtları `85f7ae3` ve `eda1e62` ile güncellendi. Canlı envanter gözlemi değişmedi. Birleşecek adayda CI, Sonar, imaj, arşiv ve bağımsız saha kanıtlarını yenile. İnsan onayı, yayın imzası, sağlayıcı işlemi veya üretim kurulumu yapılmadı.
