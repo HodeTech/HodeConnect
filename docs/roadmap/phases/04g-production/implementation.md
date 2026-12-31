@@ -62,3 +62,23 @@ Apple M5 Max, Node 22.23.1, Docker PostgreSQL 16.15. İlk `node scripts/local.mj
 - [Başlatma denetimi](../../../../scripts/platform/runtime.mjs) ve [altı uygulama rolünün testi](../../../../scripts/platform/runtime.test.mjs) imzalı paketi, seçili dizini, revizyonu, SQL özetini ve panel dosyasını karşılaştırır. Ürün örneğinin başlatma izni de aynı kurulum ve imaja bağlıdır. [Sürüm denetimi](../../../../scripts/release.mjs) platform modüllerini ve şablon sözleşmesini zorunlu tutar. Arşivin tamamını özetle eşleştirme, değişmez dizine yerleştirme ve yayıma geçiş bağımsız kurucuda kalır.
 - [İki oturumlu deneme](../../../../scripts/platform/trial-check.mjs) gerçek PostgreSQL ve sentetik SES verisiyle kayıp yanıtı, geç teslimat olayını, aynı olayın tekrarını ve tek borcu denetler. Kabul zamanı kurulumdan önce olamaz. Harcama anında geri bildirim sağlığı yeniden okunur. Süresi dolan deneme işçisi başlamaz, geç alım ayrı çalışır.
 - [Yerel komutlar](../../../../scripts/platform/local.test.mjs) uzak Docker hedefini ve soket olmayan yolu reddeder. Üretim ağında deneme yapılmadı.
+
+## 1 Ocak 2027 · Yerel sonuç ve saha teslimi
+
+Yayın sahibi ve işletmeci için durum kaydı. Başlangıç `3abbd7f`, yerel uygulama adayı `20b0cb1`. Her adımda ilk commit sonrasında üç, ilk düzeltmelerden sonra üç yeni otomatik inceleyici çalıştı. Dört adımda sekiz tur yapıldı. İnsan onayı, birleştirme ve yayın ayrı kalır.
+
+| Kapsam | Geliştirme | İlk tur düzeltmesi | İkinci tur düzeltmesi | Kalan saha kanıtı |
+| --- | --- | --- | --- | --- |
+| M4g-01…04 · T118–121 | `20c3adc` | `841c1c3` | `8e5d780` | [Boş envanter ve panel](runtime.md), iki makinede gerçek servis üyeliği, işletmeciyle klavye ve ekran okuyucu kontrolü |
+| M4g-05…07 · T117, T122–124 | `85c07fb` | `a83a139` | `89a2809` | [İki hazır makineyle karşılaştırma](hosts.md), özel erişim, gerçek kasa ve sertifikalar, arşiv ile bağımsız kopyanın okunması |
+| M4g-08…10 · T125–127 | `60de89d` | `f6eea68` | `c0b9946` | [Gerçek yetki yenilemesi ve alarm alıcısı](operations.md), kimlikle Grafana oturumu, imzalı sürüm, bağımsız iki gözlem |
+| M4g-11…12 · T128–129 | `d4052cc` | `f12ef6a` | `20b0cb1` | [Kesintisiz boş gözlem ve sağlayıcı kararı](qualification.md), ayrı alıcı ve ücret onayı, gerçek olay ve boş envantere dönüş |
+
+**Tekrar üretme.** Node 22.23.1, pnpm 12.18.0, Python 3.12, yerel Docker ve OpenTofu 1.13.13. [Yerel komutlar](../../../engineering/delivery.md#reproducible-checks) ve [kontrol paketi](../../../../checks/platform.sh) kullanılır.
+
+- `pnpm verify` ile 370 hizmet testi, 62 araç testi, biçim, tip, sözleşme ve doküman denetimleri geçti. `pnpm test:pair` içinde 52 platform testi aynı araç testlerinin alt kümesidir. Ayrıca 13 sahte OpenTofu planı, plan sınırı, Ubuntu sözdizimi ve yerel SSH arşiv akışı, alarm kuralları, PG16 defterleri ve kısa sentetik yük geçti.
+- Panelde iki süreç, TR/EN, altı rol, davet ve iptal doğrulandı. Keycloak deneyinde sanal WebAuthn kullanıldı. SES senaryoları sentetik çalıştı. Yerel izleme kesintisi, yalıtılmış geri yükleme ve belirli bir ana dönüş denetlendi. Ubuntu birim kontrolünde eksik servis bağımlılıkları için yer tutucular kullanıldı. Tam işletim sistemi açılışı çalıştırılmadı.
+- `pnpm release:check` temiz `20b0cb1` üzerinde 92 bağımlılık kaydı ve 59 olumsuz kontrolü geçti. Yerel paket özeti `18259410a05d728b14dd38dec556e074452384a7ca539fd9c1bcec12677e470b`. Süreli sentetik imzalar üretimde kullanılamaz.
+- Geri dönüşte gerçek trafik açmadan dur. Bağımsız kayıtlar ve işlem durumunu uzlaştır. İlk kurulumda geri dönülecek çalışma sürümü yoktur. Sonraki geçişlerde yalnız uyumlu, doğrulanmış ve yeniden imzalanmış önceki sürüm seçilebilir. Denemeyi, eski yetkiyi veya sonuçsuz gönderimi yeniden başlatma.
+
+**Karar.** 12 görevde yerel sonuç kaydedildi. [T117–129](../../acceptance.md#m4g) için saha kabulü verilmedi. İki hazır üretim makinesinde yıkıcı test yapılmayacak. Sürekli yük, kapasite ve kurtarma süresi ölçülmedi. Hedefe geçiş yeni onayla başlar.

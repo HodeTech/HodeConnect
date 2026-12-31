@@ -2,24 +2,12 @@
 
 ## Unreleased
 
-- M4g-10…12 · Launch all six application roles from the pinned runtime archive and verify its signed build on restart. Keep the inventory handoff separate from the committed observer head. Reconcile delayed SES delivery with its actual event key and one debit.
+### 1 January 2027 · M4g local implementation
 
-- M4g-11…12 · Verify the independent inventory receipt and trial restriction at launch. Require expiring v2 credentials, one exact SES message, matching delivery evidence and a durable stop. A trial never requeues after an unsuccessful handoff.
-
-- M4g-11…12 · Add a repeatable synthetic pair check, signed empty-platform evidence, and a single-use, message-bound SES trial with a separate reconciliation step. No product API change or production approval.
-
-- M4g-08…10 · Check both observation windows and actual panel bytes. Require separate single-use renewal confirmation and exact binding readback.
-
-- M4g-08…10 · Restrict role renewals to primary-checked grants and verify signed releases across interruption. Add private monitoring and dashboard controls.
-
-- M4g-08…10 · Dedicated renewal timers, independent observations, paired host metrics and signed release controls. No production activation.
-
-- M4g-05…07, M4g-11 · Pin retained server IDs, protect firewall changes with timed rollback and verify SSH archive transfer offline. The owner cancelled the separate load rehearsal. Local results carry no production capacity assurance.
-
-- M4d-14, M4g-05…07 · [Dedicated pair](docs/roadmap/phases/04g-production/hosts.md) adds an OpenTofu root, verified per-role network configuration and encrypted archival utilities. Run a separate installation and restore exercise before accepting either host.
-
-- M4g-01…04 · [Independent installation](docs/roadmap/phases/04g-production/implementation.md) adds signed inventory validation, change journal, role supervision and optional management health in staff 1.7.0. No new REST v2 fields or dispatch permissions.
-- M4g-01…04 · Both reviews covered scoped launch permits, stale report handling and signed recovery for interrupted installation work.
+- M4g-01…04 · [Signed inventories and role supervisors](docs/roadmap/phases/04g-production/runtime.md) support an explicitly empty platform and isolated scope changes. Staff 1.7.0 exposes platform health to administrators. REST v2 remains at 2.2.0.
+- M4g-05…07, M4d-14 · [Two dedicated hosts](docs/roadmap/phases/04g-production/hosts.md) have a separate OpenTofu root, guarded plans for existing resources, private service configurations and encrypted peer archives.
+- M4g-08…10 · [Renewal and monitoring](docs/roadmap/phases/04g-production/operations.md) use independent checks. A signed archive, separate observer and VPN measurements govern the [release process](docs/roadmap/phases/04g-production/qualification.md). Application units check the selected build on restart.
+- M4g-11…12 · [Local tests](docs/roadmap/phases/04g-production/implementation.md) cover inventory changes, interruption, synthetic delivery and delayed feedback. A one-use SES trial requires its own signed decision, expiring credentials, one message and receipt reconciliation. The separate 24-hour rehearsal was cancelled. Production capacity, recovery time, deployment and provider approval remain open.
 
 ### 31 December 2026 · Independent production operation planned
 

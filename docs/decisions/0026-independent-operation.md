@@ -1,6 +1,6 @@
 # 0026 · Ürün bağlamadan HodeConnect’i üretime alma
 
-31 Aralık 2026 · **Önerilen tasarım** · [M4g-01…12](../roadmap/phases/04g-production/README.md) · Platform, güvenlik ve operasyon. Bağımsız inceleme, maliyet kararı, kurulum ve yayın onayı açık.
+1 Ocak 2027 · **Yerel uygulama doğrulandı** · [M4g-01…12](../roadmap/phases/04g-production/README.md) · Platform, güvenlik ve operasyon. [Otomatik inceleme kaydı](../roadmap/phases/04g-production/implementation.md) hazır. İşletmeci incelemesi, maliyet kararı, kurulum ve yayın onayı açık.
 
 ## Sorun
 

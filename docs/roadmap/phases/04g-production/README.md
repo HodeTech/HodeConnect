@@ -1,6 +1,6 @@
 # M4g · Production Readiness ve Bağımsız Servis İşletimi
 
-1 Ocak 2027 · **[Yerel uygulama ve inceleme](implementation.md)** · [Karar 0026](../../../decisions/0026-independent-operation.md) · [Yerleşim ve kapasite](../04d-application-access/two-host.md) · [T118–129](../../acceptance.md#m4g) · [İş sırası](../../README.md#sıradaki-işler)
+1 Ocak 2027 · **[12/12 yerel geliştirme doğrulandı](implementation.md) · Saha kabulü açık** · [Karar 0026](../../../decisions/0026-independent-operation.md) · [Yerleşim ve kapasite](../04d-application-access/two-host.md) · [T118–129](../../acceptance.md#m4g) · [İş sırası](../../README.md#sıradaki-işler)
 
 **Hedef.** İki yeni ve yalnız HodeConnect’e ayrılmış CX23 üzerinde sıfır bağlı uygulamayla üretime çıkabilmek. Yönetici panele girer, veri ve servis sağlığını görür, kesintiden dönebilir. Bir ürünü daha sonra aynı sürüme ekler, ayrı sınar ve yetkilendirir. İlk kurulum eski makinelerden bağımsızdır. Saha işlemi, gerçek alıcıya gönderim ve satın alma bu planla onaylanmaz.
 
@@ -21,18 +21,18 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 
 | Kimlik | Durum | Sorumlu ve teslim | Kabul | Kayıt |
 | --- | --- | --- | --- | --- |
-| M4g-01 | active | Platform ve güvenlik. Boş envanter, yayın ve yetki sınırı, bağımlılık ve risk kararı | T118 | [Durum ve yetkiler](implementation.md) |
-| M4g-02 | active | Backend. Sürekli API, worker ve intake yönetimi, görev yalıtımı ve güvenli kapanış | T119 | [Servis yaşam döngüsü](runtime.md) |
-| M4g-03 | active | Platform. Mevcut imaja kapsam ekleme, güncelleme, iptal ve çıkarma | T120 | [Envanter değişikliği](runtime.md) |
-| M4g-04 | active | Panel ve UX. Boş başlangıç, hazırlık, yönlendirmeli kurulum ve kurtarılabilir işlemler | T121 | [Yönetici deneyimi](runtime.md) |
-| M4g-05 | active | Altyapı. M4d-14 iki sunuculu OpenTofu çıktısını işletim servislerine bağlama ve yeniden kurma | T117, T122 | [Kurulum](hosts.md) |
-| M4g-06 | active | Ağ ve güvenlik. VPN, özel DNS, HAProxy, çıkış, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
-| M4g-07 | active | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
-| M4g-08 | active | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
-| M4g-09 | active | Operasyon. Üretim izleme, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
-| M4g-10 | active | Yayın sahibi. İmzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın](qualification.md) |
-| M4g-11 | active | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
-| M4g-12 | active | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
+| M4g-01 | local | Platform ve güvenlik. Boş envanter, yayın ve yetki sınırı, bağımlılık ve risk kararı | T118 | [Durum ve yetkiler](implementation.md) |
+| M4g-02 | local | Backend. Sürekli API, worker ve intake yönetimi, görev yalıtımı ve güvenli kapanış | T119 | [Servis yaşam döngüsü](runtime.md) |
+| M4g-03 | local | Platform. Mevcut imaja kapsam ekleme, güncelleme, iptal ve çıkarma | T120 | [Envanter değişikliği](runtime.md) |
+| M4g-04 | local | Panel ve UX. Boş başlangıç, hazırlık, yönlendirmeli kurulum ve kurtarılabilir işlemler | T121 | [Yönetici deneyimi](runtime.md) |
+| M4g-05 | local | Altyapı. M4d-14 iki sunuculu OpenTofu çıktısını işletim servislerine bağlama ve yeniden kurma | T117, T122 | [Kurulum](hosts.md) |
+| M4g-06 | local | Ağ ve güvenlik. VPN, özel DNS, HAProxy, çıkış, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
+| M4g-07 | local | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
+| M4g-08 | local | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
+| M4g-09 | local | Operasyon. Üretim izleme, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
+| M4g-10 | local | Yayın sahibi. İmzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın](qualification.md) |
+| M4g-11 | local | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
+| M4g-12 | local | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
 
 ## Dört geliştirme adımı
 
@@ -61,16 +61,8 @@ Her adımda görev kimliğiyle kod, test ve belgeyi birlikte kaydet. İlk incele
 | İmzalı aday, inceleme, dış geri yükleme ve yayın penceresi | Yayın sahibi | Hedefe yüklemeden önce | Uygulama kurulumu başlamaz. |
 | Ayrı hesap, alan, iletişim ve yanıt politikası, deneme alıcısı, tutar ve süre | Hesap, alan ve yayın sahipleri | Sağlayıcıya bağlanmadan önce | Platform kapalı gönderimle kalır. T129 açık. |
 
-**Plan incelemesi.** `5d57c66` uygulama tabanı ile `f0f2ea1` iki sunucu planı karşılaştırıldı. Bu belgeler çalışma zamanı davranışı, API, şema, operatör yetkisi veya canlı ortamı değiştirmez. Vazgeçilirse mevcut imzalı yönetim ve ürün kurulum yolları kendi kapsamlarında kalır.
+## İnceleme ve devir
 
-[Adım 1 uygulama kaydı](implementation.md) · T118–121 otomatik incelemesi saha onayından ayrı tutulur.
+[Uygulama kaydı](implementation.md) dört geliştirme adımını, her adım için iki ayrı otomatik inceleme turunu ve doğrulanan düzeltmeleri içerir. [Kabul kaydında](../../acceptance.md#m4g) yerel sonuçlar ve açık saha kanıtları ayrı izlenir. Yönetim ekranı, ilk sağlayıcı ve ürün trafiği birbirinden bağımsız karar gerektirir.
 
-İkinci tur · [İmza ve kesinti sınırları](implementation.md)
-
-M4g-05…07 · [İlk altyapı incelemesi](hosts.md) tamamlandı. Gerçek makine kabulü bekleniyor.
-
-M4g-08…10 · [İlk inceleme](operations.md) sınırlı hesapları ve [bağımsız yayın ölçümünü](qualification.md) kapsar.
-
-M4g-08…10 · [İkinci tur](implementation.md) ve [yayın doğrulaması](qualification.md).
-
-M4g-11 ve M4g-12 · [İki inceleme turu](implementation.md) deneme izni, bağımsız gözlemci, yerel kanıt, imzalı sürüm seçimi ve kapanış sınırlarını içerir.
+İlk işlem, onaylı kaynak ve veri kararlarıyla iki hazır CX23'ü salt okunur karşılaştırmaktır. [Kurulum](hosts.md), [işletim](operations.md) ve [yayın](qualification.md) sırasını izle. Yeniden kurulum, ek kaynak, otomatik yayın veya gerçek gönderim başlatılmadı. Ayrı uzun prova iptal edildi.

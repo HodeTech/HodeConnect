@@ -1,6 +1,6 @@
 # HodeConnect
 
-**[M4g · Bağımsız üretim işletimi](docs/roadmap/phases/04g-production/README.md) planlandı.** İki özel CX23 üzerinde önce uygulama bağlı olmadan HodeConnect’i, ardından ilk sağlayıcıyı doğrulayacağız. Ürünler ayrı ayrı bağlanacak. [Kabul ölçütleri](docs/roadmap/acceptance.md#m4g)
+**[M4g · Bağımsız üretim işletimi](docs/roadmap/phases/04g-production/README.md) yerelde doğrulandı.** [Uygulama ve inceleme kaydı](docs/roadmap/phases/04g-production/implementation.md) dört adımı kapsıyor. Ürün REST v2 sözleşmesi 2.2.0 olarak kaldı. Personel API’si 1.7.0 ile platform sağlığını gösterebiliyor. İki özel CX23 üzerindeki kurulum, yayın ve ilk sağlayıcı denemesi ayrı onay bekliyor. Ürünler ayrı ayrı bağlanacak. [Kabul ölçütleri](docs/roadmap/acceptance.md#m4g)
 
 **30 Aralık 2026 · [PR #10](docs/roadmap/acceptance.md#pr-10-merge) ile M7’nin üç e-posta görevi `main` dalına alındı.** [Birleşmiş sürüm](docs/roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) `5d57c66`, REST v2 **2.2.0** ve personel API’si **1.6.0** kullanır. [Ticari e-posta](docs/integrations/subscriptions.md) ayrı kapsamda ve varsayılan olarak kapalıdır. İzin ve alıcı tercihleri üründe kalır.
 
