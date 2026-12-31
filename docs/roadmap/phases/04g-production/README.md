@@ -4,6 +4,8 @@
 
 **Hedef.** İki yeni ve yalnız HodeConnect’e ayrılmış CX23 üzerinde sıfır bağlı uygulamayla üretime çıkabilmek. Yönetici panele girer, veri ve servis sağlığını görür, kesintiden dönebilir. Bir ürünü daha sonra aynı sürüme ekler, ayrı sınar ve yetkilendirir. İlk kurulum eski makinelerden bağımsızdır. Saha işlemi, gerçek alıcıya gönderim ve satın alma bu planla onaylanmaz.
 
+[PR #11 inceleme kaydı](implementation.md#pr-11) · Kurulumda [yeni Keycloak dosya konumunu](hosts.md) kullanın. Süreç kapanışında T119 kontrolünü tekrarlayın.
+
 ## Hangi durumda ne hazır?
 
 | Aşama | Görülebilir sonuç | Açılmayan yetki |

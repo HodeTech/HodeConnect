@@ -1,5 +1,9 @@
 # Gözlemlenebilirlik işletim rehberi
 
+## M4g rol denetleyicisinin kapanışı
+
+Planlı duruşta önce yeni işi kesin ve bekleyen aktarım sonuçlarını uzlaştırın. [Denetleyici](../../scripts/platform/supervisor.mjs) SIGTERM aldığında bekleme zamanlayıcısını iptal eder ve yeni örnek başlatmaz. Devam eden işlemler için birimlerin gerçek kapanışını ve sağlayıcı kayıtlarını kontrol edin. Eski bir sağlık kaydı teslimat sonucu vermez. Yeniden açmadan önce [güncel nesli, çalışan örnekleri ve bağımsız tanığı](../roadmap/phases/04g-production/runtime.md) karşılaştırın.
+
 ## Sentetik laboratuvar
 
 [Kurulum](../engineering/delivery.md) tamamlandıktan sonra depo kökünde Node 22.18+, pnpm, Docker Compose ve çalışan Docker gereklidir. İlk çalıştırmada sabitlenmiş imajlar indirilebilir. Gerçek alıcı, AWS erişimi ve üretim verisi kullanmayın.

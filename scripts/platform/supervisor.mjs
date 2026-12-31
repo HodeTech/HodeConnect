@@ -145,7 +145,7 @@ function instanceControl({
   publish,
   current,
   startUntil,
-  closing,
+  signal,
 }) {
   return async (verb, unit) => {
     if (verb === "stop") {
@@ -155,7 +155,7 @@ function instanceControl({
       return;
     }
     if (
-      closing() ||
+      signal.aborted ||
       Date.now() >= startUntil ||
       Date.now() < (wake.get(unit)?.next ?? 0)
     )
@@ -209,6 +209,20 @@ async function observedInstances(
   }
   return instances;
 }
+export async function waitForPoll(signal, until, failures) {
+  const ms = Math.min(
+    Math.max(100, until - Date.now() - 1000),
+    10000,
+    2000 * 2 ** Math.min(3, failures),
+  );
+  try {
+    await sleep(ms, undefined, { signal });
+    return !signal.aborted;
+  } catch (error) {
+    if (signal.aborted && error.name === "AbortError") return false;
+    throw error;
+  }
+}
 export async function supervise(role) {
   const index = roles.indexOf(role);
   requireState(index >= 0);
@@ -237,16 +251,15 @@ export async function supervise(role) {
     process.exit(1);
   });
   let expiry;
+  const shutdown = new AbortController();
+  const stop = () => shutdown.abort();
   await db.connect();
+  process.once("SIGTERM", stop);
   try {
     requireState(
       (await db.query("select pg_try_advisory_lock(42107,$1) ok", [index + 2]))
         .rows[0].ok,
     );
-    let closing = false;
-    process.once("SIGTERM", () => {
-      closing = true;
-    });
     const list = async () =>
       (
         await system(
@@ -281,7 +294,7 @@ export async function supervise(role) {
       writeFileSync(path + ".tmp", JSON.stringify(report), { mode });
       renameSync(path + ".tmp", path);
     };
-    while (!closing) {
+    while (!shutdown.signal.aborted) {
       const current = inspect(json(dir + "inventory.json"), trust);
       const head = json(dir + "head.json");
       const requested = Date.now();
@@ -318,7 +331,7 @@ export async function supervise(role) {
         publish,
         current,
         startUntil,
-        closing: () => closing,
+        signal: shutdown.signal,
       });
       await reconcile(
         role,
@@ -357,15 +370,10 @@ export async function supervise(role) {
         console.error("Platform reconciliation unavailable", role);
         failures++;
       }
-      await sleep(
-        Math.min(
-          Math.max(100, until - Date.now() - 1000),
-          10000,
-          2000 * 2 ** Math.min(3, failures),
-        ),
-      );
+      if (!(await waitForPoll(shutdown.signal, until, failures))) break;
     }
   } finally {
+    process.off("SIGTERM", stop);
     clearTimeout(expiry);
     await db.end();
   }

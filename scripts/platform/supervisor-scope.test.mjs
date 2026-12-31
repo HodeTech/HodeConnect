@@ -5,6 +5,7 @@ import { fixture } from "./fixture.mjs";
 import { inspect, roles, units } from "./inventory.mjs";
 import {
   handoff,
+  waitForPoll,
   reconcile,
   invocation,
   localDeadline,
@@ -12,6 +13,18 @@ import {
 } from "./supervisor.mjs";
 import { permitFor, launchSettings } from "./supervisor-launch.mjs";
 
+test("T119 shutdown cancels both current and future supervisor delays", async () => {
+  const shutdown = new AbortController();
+  const poll = () => waitForPoll(shutdown.signal, Date.now() + 30000, 3);
+  const sleeping = poll();
+  shutdown.abort();
+  assert.equal(await sleeping, false);
+  assert.equal(await poll(), false);
+  assert.equal(
+    await waitForPoll(new AbortController().signal, Date.now() + 1000, 0),
+    true,
+  );
+});
 test("T119 role-specific permit binds registry, assignment and lifetime", () => {
   const { trust, build, genesis } = fixture();
   const current = inspect(build(2, inspect(genesis, trust)), trust);

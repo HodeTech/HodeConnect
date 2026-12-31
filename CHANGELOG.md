@@ -4,7 +4,7 @@
 
 ### 1 January 2027 · M4g PR review
 
-- M4g-02, M4g-04…10 · [Review follow-up](docs/roadmap/phases/04g-production/implementation.md#pr-11) fixes Keycloak import paths, isolates the privileged local test, and checks exact release observations. Use the [updated realm staging procedure](docs/roadmap/phases/04g-production/hosts.md) on a fresh pair. No REST or staff contract changes.
+- M4g-02, M4g-04…10 · [Review follow-up](docs/roadmap/phases/04g-production/implementation.md#pr-11) fixes Keycloak import paths, isolates the privileged local test, and checks exact release observations. SIGTERM cancels the supervisor’s pending delay and prevents new starts. Use the [updated realm staging procedure](docs/roadmap/phases/04g-production/hosts.md) on a fresh pair. No REST or staff contract changes.
 
 ### 1 January 2027 · M4g local implementation
 
