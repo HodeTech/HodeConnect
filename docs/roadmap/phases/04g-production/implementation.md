@@ -2,6 +2,10 @@
 
 31 Aralık 2026 · Başlangıç `3abbd7f` · Platform ve operasyon · [Faz](README.md) · [Kabul](../../acceptance.md#m4g) · [Değişiklikler](../../../../CHANGELOG.md)
 
+## M4g-05 · İşletim kayıtları
+
+1 Ocak 2027 · [İki makinenin kurulumu](hosts.md) ve ağ, erişim, izleme, yayın ve kurtarma işlemleri için [kayıt süreci](../../../../CONTRIBUTING.md#operations-record) geçerlidir. IT-Devops içinde ürün envanteri, işletim kılavuzu ve tarihli değişiklik kaydı birlikte izlenir. Konsoldan yapılan hazırlıklar T117–129 saha kabulünü değiştirmez. Geri dönüşte yeniden gözlenen durum ayrı kayda eklenir.
+
 ## İnceleme ve sıra
 
 [0025](../../../decisions/0025-two-cx23.md), [0026](../../../decisions/0026-independent-operation.md), [iki makine](../04d-application-access/two-host.md), [ürün yayın prosedürü](../../../runbooks/product-release.md), [yayın kuralları](../../../engineering/delivery.md), [M0](../00-scope/README.md) ve T117–129 birlikte değerlendirildi. Kurulumdaki tek makine seçeneği yalnız uygulama yerleşimidir. Eski yönetim imzası servisleri açamaz. Mevcut kayıt ve ürün denetimlerinin alt sınırı korunur. Eski işçi alarmı gerçekten boş envanter ile telemetri kaybını ayıramaz. Mevcut makineler için yeni VM siparişi varsayımı kaldırıldı.
