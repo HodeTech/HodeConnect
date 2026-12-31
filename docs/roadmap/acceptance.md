@@ -662,3 +662,15 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 - **Sürüm.** [Temiz derlemeler, özetler ve geri dönüş](phases/07-campaigns/implementation.md#birleşmiş-sürüm) REST v2 2.2.0, personel 1.6.0 ve aynı SQL paketiyle doğrulandı. Ticari akış oluşturulduysa önceki çalıştırılabilir sürüme dönmeyin.
 - **Ürünler.** [Geçici kopyalarda](phases/04f-fleet/step6.md#pr-10-uyumluluğu) Relavium Portal’ın 7 testi ve UptimeFinch’in 30 örneği geçti. İki ürünün kalıcı sürüm sabitlemesi ve kendi CI sonuçları bekleniyor.
 - **Açık kabul.** [M4f kurulumu](phases/04f-fleet/README.md#üretime-geçmeden-önce), M4 saha kabulü, M4f-10 gerçek DKIM kapsamı, M6-06 iptal ve uzlaştırma, ürün izni, sağlayıcı yeterliliği, ticari kapasite ve bağımsız durdurma aynı sürüm ve ortamda kanıtlanmalı. [Ticari trafik](../runbooks/commercial.md) için yayın ya da gerçek gönderim onayı verilmedi.
+
+<a id="iki-özel-cx23"></a>
+
+## İki özel CX23
+
+31 Aralık 2026 · M4d-14, M4d-04, M4d-12, M4d-13, M4f-02, M4f-04…07, M4f-13…15 · Platform ve operasyon · [Karar 0025](../decisions/0025-two-cx23.md) · [Deney planı ve hedefler](phases/04d-application-access/two-host.md)
+
+| Senaryo | Deney | Beklenen sonuç |
+| --- | --- | --- |
+| T117 | İki boş CX23’ü üçüncü makine ve ortak proje erişimi olmadan kur. A ve B’yi ayrı ayrı durdur. Süreli yetkileri yenile, kesintiyi ve iki yönlü geri yüklemeyi sına. | İki bağımsız yönetim yolu, ayrı kimlik ve veri, kapalı ilk ürün, dışarıya ulaşan alarm, ölçülmüş kayıp ve kurtarma süresi. Eski yetki ve belirsiz teslimat tekrarlanamaz. |
+
+**Plan incelemesi · Codex.** Tek ve dört sunuculu şablonlar, ağ kuralları, ilk yayın koşulları, kapasite ve yedek sınırları karşılaştırıldı. T52 ve T60 önceki profilin kapsamını korur. T117 için uygulama, gerçek sunucu, yük, yedek, kurtarma, bağımsız karar ve gönderim kanıtı açık. Eski saha kayıtları bu deneyi karşılamaz.

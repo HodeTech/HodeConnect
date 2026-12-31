@@ -1,5 +1,7 @@
 # M4d-13 · Ürünlerden önce üretim kurulumu
 
+**31 Aralık 2026 · [İki özel CX23 ile ilk kurulum](two-host.md)** güncel üretim planıdır. Aşağıdaki kayıtlar kendi tarihlerindeki çalışmalar içindir. Yeni ortamda eski sunucu, veri, kimlik veya ortak servis kullanılmaz.
+
 25 Aralık 2026 · [Karar ve geri alma](../../../decisions/0017-production-onboarding.md) · M0-02…04, M4-01, M4d-01, M4d-09, M4d-12.
 
 - İşletme kararı mevcut kaynakları kullanmak, yeni ücretli hizmet açmamak, ilk ürünü sonradan bağlamak ve yerel testleri sentetik yürütmektir. Önceki 50–100 ileti/gün tahmini bütçe onayı değildir.

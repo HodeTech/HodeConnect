@@ -1,5 +1,7 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
+**Yeni üretim ortamı.** [İlk kurulum](../roadmap/phases/04d-application-access/two-host.md) sonrasında yalnız ortam sorumlusunun o ürün ve ortam için teslim ettiği özel API adını, güven zincirini ve yeni işlem kimliklerini kullanın. API adresini yönetim paneli adından türetmeyin. İlk denetim gönderimsiz yapılır.
+
 [Ticari trafik](subscriptions.md) için ayrı uygulama kapsamı ve bağımsız yetkiler gerekir. Aynı projeyi ve ortamı koruyun. Ürünün herkese erişilebilir HTTPS ayrılma uç noktası, özel ağdaki HodeConnect API’sinden ve imzalı olay dinleyicisinden ayrıdır.
 
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.

@@ -1,5 +1,7 @@
 # M4f · Gönderime kapalı ürün kurulumu
 
+**İlk kurulum.** [M4d-14](../roadmap/phases/04d-application-access/two-host.md) iki özel sunucu için plan aşamasında. Önce yeni yönetim yayınını tamamlayın. Aşağıdaki adımlar, aynı ortamdaki gözlenmiş yönetim kararından sonra uygulanır. Farklı ortamdan kimlik veya yayın kaydı almayın.
+
 [Karar 0020](../decisions/0020-product-fleet.md) · [Yayın](../engineering/delivery.md) · [Makine ve kasa](private.md) · [Kurtarma](recovery.md)
 
 ## Girdiler ve ayrı imza
@@ -23,7 +25,7 @@ Güvenilen, aday imajdan ayrı denetleyici ve [gözetmen](../engineering/deliver
 
 Her aşama [makbuzu](../../scripts/pull.mjs) çağrıya özel olmalı. freeze hariç `products` özeti zorunludur. paused, directory, panel, readonly ve observe için ek olarak [oluşturulan envanterdeki](../../src/platform/fleet.ts) kapsam adına göre sıralanmış her ürünün `scope`, `plan` özeti ve birebir doğrulanmış `paused:true`, `feedback:true`, `mtls:true`, `send:false`, `writable:false` alanlarını `scopes` dizisine koy. Gerçek gözlem olmadan makbuz üretme.
 
-Bakım öncesi yedeği doğrula, yazıcıları ve taşıma yolunu durdur. [Kurulum](../../scripts/deploy.mjs) mevcut 011 ve staff 004 üzerinden 012, 013, 014 ve [015](../engineering/delivery.md#m5--service-015-and-staff-004) sırasını, yetkileri, salt okunur personel dizinini, kapsam API'lerini, geri bildirimi ve durdurulmuş işçileri kontrol eder. En az 900 saniye gözlem gerekir. Sonunda paketi, imzayı, kurulum özetlerini ve yedek kaydını tekrar doğrula. Hazır çıktısı veya yönetim girişi gönderim izni sağlamaz. Kurtarma provasında önceden oluşturulan iptal engelinin ve gönderim sürerken kaydedilen iptal talebinin birlikte korunduğunu kontrol et. Bekleyen talebi teslim veya kesin iptal olarak işaretleme. Hata halinde gönderimi kapalı tut, kurulum günlüğünü ve makbuzları uzlaştır. Şema ilerlediyse eski yazıcıları başlatma. Uyumluluğu kanıtlanmış imzalı ileri düzeltme veya yalıtılmış geri yükleme uygula.
+Bakım öncesi yedeği doğrula, yazıcıları ve taşıma yolunu durdur. [Kurulum](../../scripts/deploy.mjs) yeni yönetim yayınında oluşturulan [servis 015 ve personel 004](../engineering/delivery.md#m7--rest-v2-220-and-staff-160) şema kayıtlarını, yetkileri, salt okunur personel dizinini, kapsam API'lerini, geri bildirimi ve durdurulmuş işçileri kontrol eder. En az 900 saniye gözlem gerekir. Sonunda paketi, imzayı, kurulum özetlerini ve yedek kaydını tekrar doğrula. Hazır çıktısı veya yönetim girişi gönderim izni sağlamaz. Kurtarma provasında önceden oluşturulan iptal engelinin ve gönderim sürerken kaydedilen iptal talebinin birlikte korunduğunu kontrol et. Bekleyen talebi teslim veya kesin iptal olarak işaretleme. Hata halinde gönderimi kapalı tut, kurulum günlüğünü ve makbuzları uzlaştır. Şema ilerlediyse eski yazıcıları başlatma. Uyumluluğu kanıtlanmış imzalı ileri düzeltme veya yalıtılmış geri yükleme uygula.
 
 ## Gerçek taşıma için ayrı kontrol
 

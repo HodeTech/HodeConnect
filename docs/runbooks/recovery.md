@@ -1,5 +1,7 @@
 # Incident response and recovery
 
+**[M4d-14 recovery objectives](../roadmap/phases/04d-application-access/two-host.md#yedekleme-ve-kurtarma)** are proposals. Exercise both hosts independently. Keep outbound delivery disabled on any restored copy, including an instance created from a provider disk backup. Verify an offline copy without depending on the live vault.
+
 **M6-04.** [Bildirim işçilerini](notifications.md) geri yüklemeden önce durdurun. Her aboneyi ayrı uzlaştırın. Yeni nesli ve yeni durum dizinini karşılıklı doğrulamadan iletimi açmayın.
 
 The [local controls](access.md) and synthetic snapshot comparison below can be rehearsed offline. The management installation and product delivery have separate release decisions. Verify the target environment, paging destination, backup coverage and approved recovery objectives for the affected scope before relying on this procedure. Record the responsible incident lead, event time, scope, last known revision, evidence source and next decision in an access-controlled incident record. Alert outside HodeConnect.

@@ -30,6 +30,8 @@
 
 ## Üretime geçmeden önce
 
+31 Aralık 2026 · [İki özel CX23 ve yeni yönetim yayını](../04d-application-access/two-host.md) ürün kurulumundan önce doğrulanır. İki makinede yedek ve kurtarma kanıtları ayrı kaydedilir.
+
 30 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. [PR #10 ile birleşen sürümün](../07-campaigns/implementation.md#birleşmiş-sürüm) sahada kullanımı için şu kanıtlar gerekir.
 
 | Sıra | Sorumlu ve görev | Gereken kanıt |
@@ -39,4 +41,4 @@
 | 3 | Operasyon · 05, 06, 13 | Hedefte özel ağ ayrımı, yetki iptali, kasa ve sertifika devri, bağımsız alarm teslimi. Yönetim erişimi ve diğer ürünler kesintisiz kalmalı. |
 | 4 | Operasyon ve ürün · 02, 07, 10, 15 | Hedefte 24 saat ölçüm, gerçek hesap, kimlik, DKIM ve geri bildirim hattı, iki yenileme, ayrı gönderim onayı ve kontrollü teslimat. Abonelik başlıklarını imzalı çıktıda doğrulamadan bu seçeneği açma. |
 
-[Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tek saha kaydıdır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.
+[Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tarihsel kanıt içerir. Yeni ortamda [T117](../../acceptance.md#iki-özel-cx23) ayrıca sınanır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.

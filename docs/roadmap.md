@@ -1,10 +1,12 @@
 # HodeConnect roadmap
 
+[M4d-14](roadmap/phases/04d-application-access/two-host.md) is the next infrastructure task. [Decision 0025](decisions/0025-two-cx23.md) describes the initial installation on two dedicated servers.
+
 [Phase tracker and delivery order](roadmap/README.md) · [Acceptance scenarios](roadmap/acceptance.md) · [Engineering handbook](engineering/README.md)
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
-[PR #10](roadmap/acceptance.md#pr-10-merge) merged all three [M7](roadmap/phases/07-campaigns/README.md) tasks for separate commercial email scopes under [Decision 0024](decisions/0024-commercial.md). Product consent, provider qualification and field approval remain open. [Product verification and closed installation](roadmap/README.md#sıradaki-işler) come next. [M8 inbound routing](roadmap/phases/08-conversations/README.md) requires M4 acceptance and a product that needs inbound mail.
+[PR #10](roadmap/acceptance.md#pr-10-merge) merged all three [M7](roadmap/phases/07-campaigns/README.md) tasks for separate commercial email scopes under [Decision 0024](decisions/0024-commercial.md). Product consent, provider qualification and field approval remain open. [Product verification and closed installation](roadmap/README.md#sıradaki-işler) follow the infrastructure work. [M8 inbound routing](roadmap/phases/08-conversations/README.md) requires M4 acceptance and a product that needs inbound mail.
 
 [PR #9](roadmap/acceptance.md#pr-9-merge) merged all five M6 email tasks. SMS remains out of scope. [Decision 0023](decisions/0023-service-mail.md) separates M6 batch admission and signed event notifications from the existing single submission and pull paths.
 

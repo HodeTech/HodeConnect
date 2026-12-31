@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 31 December 2026 · Dedicated production plan
+
+- M4d-14 · [Two new CX23 servers](docs/decisions/0025-two-cx23.md) for a clean installation with dedicated identity, secrets, monitoring and backup services. [T117](docs/roadmap/acceptance.md#iki-özel-cx23) covers recovery and service isolation. Planning only. No deployment or contract changes.
+
 ### 30 December 2026 · PR #10 merged
 
 - M7-01…03 · [All three commercial email tasks](docs/roadmap/acceptance.md#pr-10-merge) merged into `main` at `5d57c66`. [Verified digests](docs/roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) cover REST v2 2.2.0, staff 1.6.0, source, package, SQL and local images. Service schema 015 and staff schema 004 remain unchanged. Keep commercial sending disabled pending field approval.
