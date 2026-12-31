@@ -19,7 +19,7 @@ import {
 } from "./inventory.mjs";
 import { change } from "./change.mjs";
 
-const checks = {
+export const checks = {
   prepare: ["capacity", "vault", "tls", "policy", "networkValidated"],
   close: [
     "fenced",
@@ -45,6 +45,7 @@ const checks = {
 };
 const proof = z.strictObject({
   type: z.literal("hc.install-step.1"),
+  measurement: hash,
   request: hash,
   observed: serial,
   checks: z.array(z.string()).max(8),
@@ -65,7 +66,7 @@ export function checkProof(raw, expected, trust, now) {
   );
   return request;
 }
-const head = z.strictObject({
+export const installHead = z.strictObject({
   type: z.literal("hc.install-head.1"),
   digest: hash.nullable(),
   release: hash,
@@ -141,7 +142,7 @@ export async function apply(mode) {
     previous,
     async witness() {
       const h = authenticated(
-        head,
+        installHead,
         read("witness.json"),
         trust.witnessKey,
         trust.witnessPin,

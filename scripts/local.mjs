@@ -119,14 +119,11 @@ const dockerBinary = [
 if (!dockerBinary) throw new Error("Docker required");
 const docker = (...args) =>
   execFileSync(dockerBinary, args, { env: dockerEnv, encoding: "utf8" }).trim();
-if (
-  !docker(
-    "context",
-    "inspect",
-    "--format",
-    "{{.Endpoints.docker.Host}}",
-  ).startsWith("unix://")
-)
+// Keep the pair checks, disposable DB and cleanup on the same local daemon.
+dockerEnv.DOCKER_HOST =
+  process.env.DOCKER_HOST ??
+  docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}");
+if (!dockerEnv.DOCKER_HOST.startsWith("unix:///"))
   throw new Error("Local Docker required");
 const dir = mkdtempSync(join(tmpdir(), "hodeconnect-pilot-"));
 const nonce = randomBytes(32).toString("hex");

@@ -58,6 +58,7 @@ export interface Tx {
   now: Date;
   floor: string;
   epoch?: number;
+  singleUse?: boolean;
   committed: Transition[];
   replay: boolean;
   commercialUntil?: number;
@@ -427,6 +428,7 @@ export class Transactions {
       );
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
+        ...(this.deployment?.trial && { singleUse: true }),
         catalog,
         committed: [],
         replay: false,

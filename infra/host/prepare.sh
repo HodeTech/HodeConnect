@@ -53,7 +53,7 @@ account hc-monitor
 units=(hc-monitor.service hc-heartbeat.service hc-heartbeat.timer hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
  getent group hc-health >/dev/null || groupadd -r hc-health
- for name in hc-release hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
+ for name in hc-release hc-trial hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
  usermod -aG hc-health hc-monitor
  usermod -aG hc-health hc-panel
  for role in api worker intake; do
@@ -61,7 +61,7 @@ if [[ $1 == a ]]; then
  done
  install -d -m 0700 /etc/hc/health
  install -D -m 0644 infra/host/hc-supervisor.rules /etc/polkit-1/rules.d/49-hc-supervisor.rules
- units+=(hc-panel.service hc-release.service hc-renew-confirm@.service hc-{sync,audit,renew@,session-intake@,session-worker@}.{service,timer})
+ units+=(hc-panel.service hc-release.service hc-trial@.service hc-inventory@.service hc-renew-confirm@.service hc-{sync,audit,renew@,session-intake@,session-worker@}.{service,timer})
  units+=(hc-{api,worker,intake,supervisor}@.service hc-health.service hc-health.timer)
 else
  account hc-bao
@@ -88,7 +88,7 @@ else
  install -m 0640 -o root -g hc-prometheus infra/monitoring/rules.yml /etc/hc/prometheus/
  account hc-observer
  account hc-keycloak
- units+=(hc-observer.service hc-observer.timer)
+ units+=(hc-observer.service hc-observer.timer hc-step.service)
  install -d -m 0700 -o hc-keycloak -g hc-keycloak /opt/hc-tools/keycloak/data
  install -m 0640 -o root -g hc-keycloak infra/host/keycloak.conf /etc/hc/keycloak/keycloak.conf
  install -m 0640 -o root -g hc-bao infra/host/bao.hcl /etc/hc/bao/bao.hcl

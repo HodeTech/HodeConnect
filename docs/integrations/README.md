@@ -48,3 +48,5 @@ Abonelik iletileri için [tek tıklamayla ayrılma](subscriptions.md), gönderim
 ### Platform kabulü ve ürün erişimi
 
 [M4g kontrolü](../roadmap/phases/04g-production/qualification.md) işletmecinin geçici test kapsamı içindir. Ürün istemcileri REST v2 üzerinden devam eder. Deneme yetkisi, alıcı, ağ eşlemesi ve başarısı ürüne devredilmez. Bağlantı için [ürüne özel kabul kaydını](template.md) doğrulayın. Ürün koduna deneme hakkı, sağlayıcı veya yayın imzası eklemeyin.
+
+Deneme kapsamında belirsiz yanıt veya ret, yeniden gönderim izni vermez. Normal ürün istekleri için [v2 entegrasyon rehberindeki](../integration.md) aynı anahtarla yanıt kurtarma kuralları geçerlidir.

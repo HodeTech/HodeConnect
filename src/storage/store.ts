@@ -536,6 +536,13 @@ export class Store extends Transactions {
           after,
         });
       });
+      // A trial names one exact message. There is no second candidate to scan.
+      if (
+        this.deployment?.trial &&
+        item &&
+        ("revoked" in item || "deferred" in item)
+      )
+        return undefined;
       if (item && "revoked" in item) {
         revoked++;
         continue;

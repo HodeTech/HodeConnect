@@ -2,10 +2,13 @@
 import { Client } from "pg";
 import { z } from "zod";
 import { privateDatabase } from "../../dist/src/access/keys.js";
+import { policy } from "../../dist/src/access/control.js";
+import { evidenceRoute } from "../../dist/src/messages/render.js";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 import { transaction, verifyOwner } from "../deploy.mjs";
 import { readTrust } from "./apply.mjs";
 import { approved, trial } from "./qualification.mjs";
+import { release } from "./release.mjs";
 import { match } from "./supervisor.mjs";
 import {
   authenticated,
@@ -15,33 +18,54 @@ import {
   serial,
 } from "./inventory.mjs";
 
+// A v2 acceptance receipt must name exactly this single primary recipient.
+const admitted = `exists(select from hm_submission s where s.scope=m.scope and s.intent=m.intent
+ and s.fingerprint=m.fingerprint and s.receipt->>'id'=m.v2->>'submission'
+ and s.receipt->'recipients'=jsonb_build_array(jsonb_build_object(
+   'role','to','index',0,'messageId',m.id,'state','queued','revision',1)))`;
+
 export async function record(db, packet, c, now) {
-  const { d, a, next } = approved(packet, c, now);
+  const { d, a, next, app } = approved(packet, c, now);
   const {
-    rows: [release],
+    rows: [latest],
   } = await db.query(
-    "select status,decision from hc_release.log order by sequence desc limit 1",
+    "select status,decision,completed from hc_release.log order by sequence desc limit 1",
   );
   requireState(
-    release?.status === "observed" &&
-      fingerprint(release.decision) === a.release &&
-      release.decision.revision === a.revision &&
-      release.decision.image === a.image &&
-      release.decision.installation === a.installation &&
-      release.decision.plan === a.plan &&
-      release.decision.controller === a.controller &&
-      release.decision.pair === a.pair &&
-      release.decision.network === a.network &&
-      release.decision.external === a.observer,
+    latest?.status === "observed" &&
+      latest.completed instanceof Date &&
+      +latest.completed <= a.checks.T128.at,
+  );
+  const observed = release.parse(latest.decision);
+  requireState(
+    fingerprint(observed) === a.release &&
+      observed.revision === a.revision &&
+      observed.image === a.image &&
+      observed.installation === a.installation &&
+      observed.plan === a.plan &&
+      observed.controller === a.controller &&
+      observed.pair === a.pair &&
+      observed.network === a.network &&
+      observed.external === a.observer &&
+      observed.vpn === c.trust.vpn &&
+      observed.issued <= +latest.completed &&
+      +latest.completed < observed.until,
   );
   const remaining = await checkHead(db, c, next, now);
   const { rowCount } = await db.query(
     `insert into hc_control.trials(operation,approval,inventory,scope,epoch,route,message,envelope,maximum,issued,expires)
  select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11
  where clock_timestamp()>=$10 and clock_timestamp()<least($11::timestamptz,$12::timestamptz)
- and exists(select from hc_control.changes where generation=$13 and phase='committed' and digest=$14)
- and exists(select from hm_message where scope=$4 and id=$7 and state='queued' and tries=0
- and deadline>=$11 and not cancel_requested)
+ and exists(select from hc_control.changes where generation=$13 and phase='committed' and digest=$14
+   and updated<=$15)
+ and exists(select from hm_message m where scope=$4 and id=$7 and state='queued' and tries=0
+   and deadline>=$11 and admitted<=$10 and not cancel_requested and not has_copies
+   and not secondary and not content_revoked and ${admitted}
+   and attempt is null and receipt is null and evidence_route=$16
+   and v2 @> '{"delivery":"provider","provider":"ses","role":"to","index":0}'
+   and v2->>'class' in ('transactional','notification'))
+ and not exists(select from hm_message where scope=$4 and id<>$7)
+ and not exists(select from hm_review where scope=$4)
  and not exists(select from hm_ledger where scope=$4)`,
     [
       d.operation,
@@ -58,6 +82,8 @@ export async function record(db, packet, c, now) {
       new Date(remaining),
       next.decision.generation - 1,
       a.inventory,
+      new Date(a.checks.T128.at),
+      evidenceRoute(app),
     ],
   );
   requireState(rowCount === 1);
@@ -66,9 +92,14 @@ async function checkHead(db, c, state, now) {
   const {
     rows: [head],
   } = await db.query(
-    "select phase,digest,generation::int from hc_control.changes order by generation desc limit 1",
+    "select phase,digest,generation::int,updated from hc_control.changes order by generation desc limit 1",
   );
-  return match(c.head, c.trust, state, head, now);
+  const deadline = match(c.head, c.trust, state, head, now);
+  requireState(
+    c.head.decision.observed >= state.decision.issued &&
+      c.head.decision.observed >= +head.updated,
+  );
+  return deadline;
 }
 export async function close(db, d) {
   // Idempotent and valid after expiry. Wait for any racing spend, keep its result.
@@ -103,21 +134,41 @@ export async function reconcile(db, d, c, now, raw) {
       !returned.entries.length &&
       returned.decision.previous === d.inventory &&
       new Set([
+        r.approval,
+        r.returned,
+        r.receipt,
+        d.readiness,
         r.recipientConfirmation,
         r.delivery,
         r.revocation,
         r.archive,
         r.zeroTraffic,
-      ]).size === 5,
+      ]).size === 9,
   );
   const deadline = await checkHead(db, c, returned, now);
+  // A disabled gate alone can leave the caller authorized to enqueue work.
+  requireState((await policy(db, d.scope)).stopped);
   const { rowCount } = await db.query(
     `select from hc_control.trials x join hm_ledger l using(scope,attempt)
  join hm_attempt_receipt a using(scope,attempt) join hm_message m on m.scope=x.scope and m.id=x.message
- where x.operation=$1 and x.approval=$2 and x.closed is not null and x.spent is not null and
- x.attempt=$3 and l.message_id=x.message and l.outcome='debit' and l.micros=$4
- and a.receipt_hash=$5 and m.state='delivered' and clock_timestamp()<$6
+ join hc_control.changes prior on prior.digest=x.inventory
+ join hc_control.changes returned on returned.generation=prior.generation+1
+ where x.operation=$1 and x.approval=$2 and x.spent>=x.issued and x.spent<x.expires
+ and x.closed>=x.spent and x.closed<=returned.updated and returned.digest=$7
+ and prior.phase='committed' and returned.phase='committed' and ${admitted}
+ and x.attempt=$3 and l.message_id=x.message and l.outcome='debit' and l.micros=$4
+ and l.recorded<=returned.updated
+ and a.receipt_hash=$5 and a.receipt_hash=encode(sha256(convert_to(m.receipt,'UTF8')),'hex')
+ and a.route=m.evidence_route and m.state='delivered' and m.tries=1 and m.attempt=x.attempt
+ and exists(select from hm_evidence e where e.scope=x.scope and e.message_id=x.message
+   and e.kind='delivered' and e.route=a.route and e.attempt=x.attempt
+   and e.received_at between x.spent and returned.updated)
+ and exists(select from hm_control c where c.scope=x.scope and c.action='stop'
+   and c.recorded between x.spent and returned.updated)
+ and clock_timestamp()<$6
  and not exists(select from hm_gate where scope=x.scope and enabled)
+ and not exists(select from hm_message other where other.scope=x.scope and other.id<>x.message
+   and other.state<>'cancelled')
  and not exists(select from hm_review where scope=x.scope)
  and not exists(select from hm_ledger other where other.scope=x.scope and other.attempt<>x.attempt)`,
     [
@@ -127,6 +178,7 @@ export async function reconcile(db, d, c, now, raw) {
       r.micros,
       r.receipt,
       new Date(deadline),
+      r.returned,
     ],
   );
   requireState(rowCount === 1);
@@ -166,6 +218,10 @@ async function run(action) {
         "select clock_timestamp() at where not pg_is_in_recovery() and pg_try_advisory_xact_lock_shared(42107,1)",
       );
       requireState(row && Math.abs(Date.now() - row.at) <= 2000);
+      // Serialize admission, late feedback and scope controls with this check.
+      await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+        d.scope,
+      ]);
       const context = { trust, head: read("head.json") };
       if (action === "install")
         return record(

@@ -83,6 +83,10 @@ export async function dispatch(
   target?: string,
   alternative?: (revision: number) => ProviderPort,
 ) {
+  // Avoid reopening the transport session after the inventory trial expires.
+  // The database also enforces its own clock and the shorter spend window.
+  const trial = store.deployment?.trial;
+  if (trial && store.clock() >= trial.until) return false;
   // A committed reservation consumes rolling quota even when released.
   // Pin credentials first. No other work may rotate this serial worker's port.
   let port = "prepare" in source ? await source.prepare() : source;
@@ -94,6 +98,8 @@ export async function dispatch(
   let fence;
   let access: number;
   try {
+    if (trial && (pin?.provider !== "ses" || secondary))
+      throw new Error("Trial route mismatch");
     ({ port, rehearsal } = selectPort(
       store,
       app,
@@ -103,8 +109,6 @@ export async function dispatch(
       alternative,
     ));
     requireHandoff(app, port);
-    if (store.deployment?.trial && (pin?.provider !== "ses" || secondary))
-      throw new Error("Trial route mismatch");
     fence = await store.fence(app, mail.attemptId, mail);
     access = availableAccess(fence);
   } catch (error) {

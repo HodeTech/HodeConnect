@@ -22,6 +22,7 @@ test("T120 stage must have independent recent evidence bound to the exact diff",
   };
   const d = {
     type: "hc.install-step.1",
+    measurement: fingerprint("independent probe"),
     observed: now,
     request: fingerprint(expected),
     checks: [
@@ -55,4 +56,64 @@ test("T120 stage must have independent recent evidence bound to the exact diff",
       now,
     ),
   );
+});
+
+test("T120 B signs only readbacks bound to a signed transition and the exact host request", async () => {
+  const { generateKeyPairSync } = await import("node:crypto");
+  const { candidate, inspect, pin } = await import("./inventory.mjs");
+  const { signedStep } = await import("./observer.mjs");
+  const { checks } = await import("./apply.mjs");
+  const f = fixture(),
+    key = generateKeyPairSync("ed25519");
+  const trust = {
+    ...f.trust,
+    witnessKey: key.publicKey,
+    witnessPin: pin(key.publicKey),
+  };
+  const prior = inspect(f.genesis, trust);
+  const packet = f.build(1, prior);
+  const now = Date.now();
+  const { next, delta } = candidate(packet, trust, prior, now);
+  for (const phase of Object.keys(checks)) {
+    const expected = {
+      operation: next.decision.operation,
+      phase,
+      entered: now,
+      digest: next.digest,
+      delta,
+    };
+    const request = {
+      expected,
+      wiring: next.wiring,
+      inventory: next.digest,
+      checks: checks[phase],
+    };
+    const measurement = {
+      request: fingerprint(request),
+      observed: now,
+      checks: Object.fromEntries(checks[phase].map((k) => [k, fingerprint(k)])),
+    };
+    const step = (patch = {}, digest = prior.digest) =>
+      signedStep(
+        digest,
+        key.privateKey,
+        trust,
+        { packet, previous: f.genesis, request, measurement, ...patch },
+        now,
+      );
+    const proof = step();
+    assert.equal(
+      checkProof(proof, expected, trust, now),
+      fingerprint(expected),
+    );
+    assert.equal(proof.decision.measurement, fingerprint(measurement));
+    assert.throws(() => step({ measurement: { ...measurement, checks: {} } }));
+    assert.throws(() =>
+      step({ measurement: { ...measurement, observed: now - 1 } }),
+    );
+    assert.throws(() => step({ request: { ...request, wiring: null } }));
+    assert.throws(() => step({}, fingerprint("other")));
+    if (phase === "witness") assert.deepEqual(step({}, next.digest), proof);
+    else assert.throws(() => step({}, next.digest));
+  }
 });

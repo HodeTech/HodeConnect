@@ -72,3 +72,5 @@ M4g-05…07 · [İlk altyapı incelemesi](hosts.md) tamamlandı. Gerçek makine 
 M4g-08…10 · [İlk inceleme](operations.md) sınırlı hesapları ve [bağımsız yayın ölçümünü](qualification.md) kapsar.
 
 M4g-08…10 · [İkinci tur](implementation.md) ve [yayın doğrulaması](qualification.md).
+
+M4g-11 ve M4g-12 · [İlk inceleme](implementation.md) deneme izni, bağımsız gözlemci, yerel kanıt ve kapanış sınırlarını içerir.

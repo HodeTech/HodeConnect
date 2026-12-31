@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4g-11…12 · Verify the independent inventory receipt and trial restriction at launch. Require expiring v2 credentials, one exact SES message, matching delivery evidence and a durable stop. A trial never requeues after an unsuccessful handoff.
+
 - M4g-11…12 · Add a repeatable synthetic pair check, signed empty-platform evidence, and a single-use, message-bound SES trial with a separate reconciliation step. No product API change or production approval.
 
 - M4g-08…10 · Check both observation windows and actual panel bytes. Require separate single-use renewal confirmation and exact binding readback.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { demonstration } from "./trial-fixture.mjs";
-import { preview, accepted, approved } from "./qualification.mjs";
+import { preview, accepted, approved, trialSummary } from "./qualification.mjs";
 import { candidate, inspect } from "./inventory.mjs";
 import { permitFor } from "./supervisor-launch.mjs";
 import { fingerprint as h } from "../../dist/src/platform/plan.js";
@@ -15,6 +15,13 @@ test("T128 signed empty evidence requires all twelve current records and same de
     { checks: others },
     { checks: { ...others, T117: others.T118 } },
     { checks: { ...others, T117: { ...T117, validUntil: c.now } } },
+    {
+      checks: {
+        ...a.checks,
+        T128: { ...a.checks.T128, at: c.empty.decision.issued - 1 },
+      },
+    },
+    { operation: c.empty.decision.operation },
     { conditions: { ...a.conditions, observation: "local" } },
     { conditions: { ...a.conditions, scopes: 1 } },
     { network: h(2) },
@@ -24,6 +31,14 @@ test("T128 signed empty evidence requires all twelve current records and same de
     assert.throws(() => accepted(c.signed({ ...a, ...delta }), c, c.now));
   }
   assert.throws(() => accepted(c.acceptance, c, a.until));
+  for (const delta of [
+    { witnessKey: c.trust.key },
+    { vpn: c.trust.witnessPin },
+    { vpn: c.trust.owner },
+  ]) {
+    const trust = { ...c.trust, ...delta };
+    assert.throws(() => accepted(c.acceptance, { ...c, trust }, c.now));
+  }
 });
 test("T129 approval is for one immutable envelope, SES route, inventory and time window", () => {
   const c = demonstration();
@@ -41,6 +56,7 @@ test("T129 approval is for one immutable envelope, SES route, inventory and time
     { platform: h(3) },
     { attempts: 2 },
     { maximumMicros: 0 },
+    { readiness: c.acceptance.decision.checks.T128.record },
     { until: c.d.until + 1 },
   ]) {
     assert.throws(() => approved(c.signed({ ...c.d, ...delta }), c, c.now));
@@ -69,4 +85,41 @@ test("T129 approval is for one immutable envelope, SES route, inventory and time
       c.trust,
     ),
   );
+});
+
+test("T129 the operator checks a verified SES route and tariff before signing", () => {
+  const c = demonstration();
+  const summary = trialSummary(c.d, c, c.now, c.mail);
+  const { app } = approved(c.packet, c, c.now);
+  const { account, region, configurationSet, topic, queue } = app.route;
+  assert.deepEqual(summary, {
+    mail: c.mail,
+    route: { account, region, configurationSet, topic, queue },
+    tariff: app.capacity.tariff,
+    estimatedMicros: c.d.maximumMicros,
+    maximumMicros: c.d.maximumMicros,
+  });
+  assert.throws(() =>
+    trialSummary({ ...c.d, route: h("wrong") }, c, c.now, c.mail),
+  );
+  assert.throws(() =>
+    trialSummary(
+      { ...c.d, maximumMicros: c.d.maximumMicros - 1 },
+      c,
+      c.now,
+      c.mail,
+    ),
+  );
+  // Even a matching envelope hash cannot make the sender or reply route valid.
+  for (const delta of [
+    { from: { ...c.mail.from, displayName: "Unknown" } },
+    { replyTo: c.mail.to },
+    { purpose: "transactional" },
+    { text: "x".repeat(4096) },
+  ]) {
+    const mail = { ...c.mail, ...delta };
+    const d = { ...c.d, envelope: h(mail) };
+    assert.throws(() => trialSummary(d, c, c.now, mail));
+    assert.throws(() => preview(c.signed(d), c, c.now, mail));
+  }
 });

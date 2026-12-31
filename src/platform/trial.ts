@@ -5,6 +5,8 @@ import type { Tx } from "../storage/transaction.js";
 import type { App } from "../access/registry.js";
 import { leaseRoute } from "../messages/render.js";
 import { Problem } from "../messages/model.js";
+import { mailbox } from "../delivery/canary.js";
+import { header } from "../messaging/settings.js";
 
 export const experiment = z.strictObject({
   operation: z.uuid().lowercase(),
@@ -15,26 +17,32 @@ export type Experiment = z.infer<typeof experiment>;
 // Use the exact rendered envelope. The random per-attempt correlation ID is
 // assigned after approval and is independently recorded in the primary ledger.
 const box = z.strictObject({
-  address: z.email().max(254),
-  displayName: z.string().max(256).optional(),
+  address: mailbox,
+  displayName: header.max(256).optional(),
 });
-export const trialMail = z.strictObject({
-  from: box,
-  to: box,
-  replyTo: box.optional(),
-  purpose: z.enum(["alert", "transactional"]),
-  subject: z.string().min(1).max(512),
-  text: z.string().max(65536),
-  html: z.string().max(65536),
-  expiresAt: z.iso.datetime(),
-  tracking: z.literal("disabled"),
-  version2: z.strictObject({
-    transport: z.enum(["alerts", "billing"]),
-    parts: z.enum(["text", "html", "both"]),
-    extraTo: z.tuple([]),
-    files: z.tuple([]),
-  }),
-});
+export const trialMail = z
+  .strictObject({
+    from: box,
+    to: box,
+    replyTo: z.strictObject({ address: mailbox }).optional(),
+    purpose: z.enum(["alert", "transactional"]),
+    subject: header.max(512),
+    text: z.string().max(65536),
+    html: z.string().max(65536),
+    expiresAt: z.iso.datetime({ precision: 0 }),
+    tracking: z.literal("disabled"),
+    version2: z.strictObject({
+      transport: z.enum(["alerts", "billing"]),
+      parts: z.enum(["text", "html", "both"]),
+      extraTo: z.tuple([]),
+      files: z.tuple([]),
+    }),
+  })
+  .refine(
+    ({ version2, text, html }) =>
+      (version2.parts !== "html") === Boolean(text) &&
+      (version2.parts !== "text") === Boolean(html),
+  );
 export async function trialTarget(t: Tx, trial: Experiment) {
   const { rows } = await t.db.query<{ id: string | null }>(
     "select hc_control.trial_target($1,$2,$3) id",

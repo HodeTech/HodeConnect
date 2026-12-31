@@ -101,3 +101,67 @@ test("T119 periodic restart survives an initial inventory or witness outage", ()
     n("RestartSec") * n("StartLimitBurst") > n("StartLimitIntervalSec"),
   );
 });
+
+test("T129 worker mount and permit must independently agree on the one-use restriction", async () => {
+  const { demonstration } = await import("./trial-fixture.mjs");
+  const { fingerprint } = await import("../../dist/src/platform/plan.js");
+  const c = demonstration();
+  const grant = permitFor(c.state, c.state.entries[0], "worker", c.now + 10000);
+  const { digest, metrics, port, epoch, trial, ...rest } = grant;
+  const plain = { digest, metrics, port, epoch };
+  const mount = { ...plain, trialPin: fingerprint(trial) };
+  const launch = (p, m = mount) =>
+    launchSettings(
+      "worker",
+      grant.id,
+      p,
+      m,
+      c.installed.decision.products[0].registry,
+      c.now,
+    );
+  assert.deepEqual(JSON.parse(launch(grant).HC_TRIAL), trial);
+  assert.throws(() => launch(grant, plain));
+  assert.throws(() => launch({ ...plain, ...rest }));
+  assert.throws(() =>
+    launch({ ...grant, trial: { ...trial, until: trial.until + 1 } }),
+  );
+});
+
+test("T129 a continuation can finish a pending expired installation but cannot extend the trial", async () => {
+  const { demonstration } = await import("./trial-fixture.mjs");
+  const { candidate } = await import("./inventory.mjs");
+  const c = demonstration(),
+    at = c.installed.decision.until + 1;
+  const before = inspect(c.empty, c.trust);
+  const continuation = c.signed({
+    type: "hc.inventory.resume.1",
+    digest: c.state.digest,
+    operation: c.installed.decision.operation,
+    issued: at,
+    until: at + 10000,
+  });
+  assert.throws(() => candidate(c.installed, c.trust, before, at));
+  const { next } = candidate(c.installed, c.trust, before, at, continuation);
+  const permit = permitFor(next, next.entries[0], "worker", at + 1000);
+  assert.ok(permit.trial.until < at);
+  assert.equal(permit.trial.until, c.d.until);
+});
+
+test("T129 rejects a general-purpose workload or credential surviving the trial", async () => {
+  const { demonstration } = await import("./trial-fixture.mjs");
+  const { fingerprint } = await import("../../dist/src/platform/plan.js");
+  const c = demonstration();
+  for (const delta of [
+    { batch: true },
+    { expiresAt: new Date(c.d.until + 1).toISOString() },
+    { scopes: ["messages.write", "messages.read"] },
+    { scopes: ["templates.manage"] },
+  ]) {
+    const raw = structuredClone(c.installed.decision);
+    const [p] = raw.products;
+    Object.assign(p.registry[0].credentials[0], delta);
+    p.plan.registry = fingerprint(p.registry);
+    raw.assignments[0].identity.plan = fingerprint(p.plan);
+    assert.throws(() => inspect(c.signed(raw), c.trust));
+  }
+});

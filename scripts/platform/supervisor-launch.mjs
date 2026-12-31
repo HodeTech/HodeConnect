@@ -53,7 +53,15 @@ export function launchSettings(role, id, grant, descriptor, apps, now) {
       until: serial,
     })
     .parse(grant);
-  const m = mounted.parse(descriptor);
+  // The independently provisioned descriptor pins the entire trial restriction.
+  // A lost or altered permit must never fall back to a normal worker launch.
+  const { trialPin, ...m } = mounted
+    .extend({ trialPin: hash.optional() })
+    .parse(descriptor);
+  requireState(
+    (!p.trial || role === "worker") &&
+      trialPin === (p.trial ? fingerprint(p.trial) : undefined),
+  );
   requireState(
     p.id === id &&
       p.role === role &&

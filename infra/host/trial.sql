@@ -19,6 +19,10 @@ RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
  AND x.scope=current_setting('hodeconnect.scope',true)
  AND x.closed IS NULL AND x.spent IS NULL
  AND clock_timestamp()>=x.issued AND clock_timestamp()<x.expires
+ AND EXISTS (SELECT FROM public.hm_message m WHERE m.scope=x.scope AND m.id=x.message
+   AND (m.state='queued' AND m.tries=0 OR m.state='dispatching' AND m.tries=1)
+   AND NOT m.cancel_requested AND NOT m.content_revoked AND NOT m.secondary AND NOT m.has_copies
+   AND m.v2->>'provider'='ses' AND m.v2->>'role'='to' AND m.deadline>clock_timestamp())
  AND inv=(SELECT CASE WHEN c.phase='committed' THEN c.digest END FROM hc_control.changes c ORDER BY c.generation DESC LIMIT 1);
 $$;
 CREATE FUNCTION hc_control.spend_trial(op uuid, inv text, era int, job text, path_pin text, payload_pin text)

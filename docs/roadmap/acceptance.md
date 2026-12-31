@@ -671,7 +671,7 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 
 | Senaryo | Deney | Beklenen sonuç |
 | --- | --- | --- |
-| T117 | İki boş CX23’ü üçüncü makine ve ortak proje erişimi olmadan kur. A ve B’yi ayrı ayrı durdur. Süreli yetkileri yenile, kesintiyi ve iki yönlü geri yüklemeyi sına. | İki bağımsız yönetim yolu, ayrı kimlik ve veri, imzalı boş envanter, kapalı ürün ağı, dışarıya ulaşan alarm, ölçülmüş kayıp ve kurtarma süresi. Eski yetki ve belirsiz teslimat tekrarlanamaz. |
+| T117 | İki boş CX23’ü üçüncü makine ve ortak proje erişimi olmadan kur. Süreli yetkileri ve iki yönlü arşivi doğrula. A ve B kaybını ve geri yüklemeyi yalıtılmış yerel örneklerde sına. | İki bağımsız yönetim yolu, ayrı kimlik ve veri, imzalı boş envanter, kapalı ürün ağı, dışarıya ulaşan alarm, ölçülen yerel sonuçlar ve hedefte ölçülmeyen kayıp ile kurtarma süresi ayrı kaydedilir. Eski yetki ve belirsiz teslimat tekrarlanamaz. |
 
 **Plan incelemesi · Codex.** Tek ve dört sunuculu şablonlar, ağ kuralları, ilk yayın koşulları, kapasite ve yedek sınırları karşılaştırıldı. T52 ve T60 önceki profilin kapsamını korur. T117 için uygulama, gerçek sunucu, yük, yedek, kurtarma, bağımsız karar ve gönderim kanıtı açık. Eski saha kayıtları bu deneyi karşılamaz.
 
@@ -679,7 +679,9 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 
 ## M4g · Ürünsüz platform ve taşıma yeterliliği
 
-31 Aralık 2026 · [M4g-01…12](phases/04g-production/README.md) · [Karar 0026](../decisions/0026-independent-operation.md) · Platform, güvenlik, veri, UX, operasyon ve yayın sahibi. **Planlandı.** Her satır aynı sıradaki görevin geçme ölçütüdür. T117 ayrıca ortak kurulum kaydıdır.
+31 Aralık 2026 · [M4g-01…12](phases/04g-production/README.md) · [Karar 0026](../decisions/0026-independent-operation.md) · Platform, güvenlik, veri, UX, operasyon ve yayın sahibi. **Yerel inceleme.** Her satır aynı sıradaki görevin geçme ölçütüdür. T117 ayrıca ortak kurulum kaydıdır.
+
+**1 Ocak 2027 · İşletmeci kararı.** T117–128 için kesinti, kaynak tükenmesi, yeniden kurulum ve hatalı durum senaryoları yalnız yalıtılmış yerel ortamda uygulanır. Ek kaynak ve 24 saatlik saha provası iptal edildi. Hedefte ayrılmış iki sunucunun kurulumunu, boş durumunu, güven zincirini, yetki yenilemelerini, alarm alıcısını ve arşiv akışını hizmet kesmeden ayrıca doğrula. Her kayıtta yerel sonuç, hedefte doğrudan gözlenen sonuç ve ölçülemeyen risk ayrı belirtilir. Yerel başarı, hedef kapasitesi veya kurtarma süresi taahhüdü vermez. T129 için ayrı onay gerekir.
 
 | Senaryo | Deney | Beklenen sonuç |
 | --- | --- | --- |

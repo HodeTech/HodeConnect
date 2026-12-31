@@ -192,6 +192,9 @@ function delivery({
       HC_MODE !== "worker" ||
       apps.length !== 1 ||
       apps[0]?.route.type !== "ses-production" ||
+      apps[0].route.commercial ||
+      apps[0].messaging?.copies !== false ||
+      apps[0].credentials.some((k) => k.apiVersion !== 2) ||
       apps[0]?.zoho)
   )
     throw new Error("Unexpected trial configuration");

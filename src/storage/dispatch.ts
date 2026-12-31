@@ -511,6 +511,9 @@ async function retry(t: Tx, r: Row, due: Date) {
     ).rowCount
   )
     return move(t, r, "cancelled", "cancellation");
+  // A trial has one approved handoff. A failed final check or a throttle
+  // must not retain its payload and make another reservation on the next tick.
+  if (t.singleUse) return move(t, r, "failed", "dispatch");
   return move(t, r, "retry_wait", "dispatch", { due });
 }
 

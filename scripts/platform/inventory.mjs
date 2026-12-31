@@ -118,12 +118,29 @@ function inspectBound(packet, trust, historyDigest) {
   const group = n
     ? portfolio({ ...root, products: fingerprint(packageData) }, packageData)
     : null;
-  if (d.trial)
+  if (d.trial) {
+    const [app] = group.apps,
+      deadline = d.trial.until;
     requireState(
-      group.apps[0].route.type === "ses-production" &&
-        !group.apps[0].zoho &&
-        group.apps[0].messaging?.copies === false,
+      app.enabled &&
+        app.route.type === "ses-production" &&
+        !app.route.commercial &&
+        !app.zoho &&
+        app.messaging?.copies === false &&
+        app.credentials.some((k) => k.scopes.includes("messages.write")) &&
+        app.credentials.every(
+          (k) =>
+            k.apiVersion === 2 &&
+            k.scopes.length === 1 &&
+            !k.scopes.includes("templates.manage") &&
+            !k.batch &&
+            !k.notifications &&
+            Date.parse(k.expiresAt) > d.issued &&
+            Date.parse(k.expiresAt) <= deadline,
+        ),
+      "A trial requires expiring, single-operation v2 credentials",
     );
+  }
   const wiring = group ? productNetwork(group, d.network) : null;
   const entries = (group?.plan.entries ?? []).map((e, i) => {
     const rule = d.applications[i];
