@@ -1,3 +1,4 @@
+import { spend, trialTarget } from "../platform/trial.js";
 import { commercialReady } from "../messaging/commercial.js";
 import { describeV2, access } from "../messaging/policy.js";
 import { profileLimits } from "../access/domains.js";
@@ -387,7 +388,7 @@ export class Store extends Transactions {
         throw new Problem(503, "unavailable");
     }
   }
-  async fence(app: App, attempt: string) {
+  async fence(app: App, attempt: string, mail?: RenderedMail) {
     // Serialize with same-scope evidence and acquire the shared recipient
     // locks before the last clock and lease checks. Never hold across I/O.
     return this.run(app, async (t) => {
@@ -428,12 +429,17 @@ export class Store extends Transactions {
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
       const expires = binding(app)?.leaf.expires;
-      const until = Math.min(
+      let until = Math.min(
         expires ? Date.parse(expires) : Infinity,
         t.commercialUntil ?? Infinity,
       );
       if (t.epoch === undefined && until === Infinity) return;
       if (t.epoch !== undefined) await verifyGate(t, app, t.epoch, attempt);
+      if (this.deployment?.trial)
+        until = Math.min(
+          until,
+          await spend(t, app, this.deployment.trial, attempt, mail),
+        );
       // Bound the provider timeout by the database deadline. Charge the
       // last round trip and commit against the measured remaining duration.
       const start = performance.now();
@@ -519,13 +525,17 @@ export class Store extends Transactions {
     // A v2 rule can block one recipient or design while another message
     // on the same transport is eligible. Keep work per worker tick bounded.
     while (revoked < scanLimit && skipped.length < scanLimit) {
-      const item = await this.run(app, (t) =>
-        claim(t, app, this.vault, this.clock, skipped, {
+      const item = await this.run(app, async (t) => {
+        const trial = this.deployment?.trial;
+        const selected = trial ? await trialTarget(t, trial) : target;
+        if (selected === null || (target !== undefined && selected !== target))
+          return undefined;
+        return claim(t, app, this.vault, this.clock, skipped, {
           maxBytes,
-          target,
+          target: selected,
           after,
-        }),
-      );
+        });
+      });
       if (item && "revoked" in item) {
         revoked++;
         continue;

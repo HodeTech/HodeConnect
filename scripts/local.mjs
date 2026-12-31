@@ -401,7 +401,7 @@ try {
       for (const { name, password } of staffRoles)
         env[name.toUpperCase() + "_DB"] =
           `postgres://${name}:${password}@127.0.0.1:${port}/postgres`;
-    if (process.argv[2] === "test") {
+    if (process.argv[2] === "test" || process.argv[2] === "platform") {
       const admin = new Pool({
         connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
       });

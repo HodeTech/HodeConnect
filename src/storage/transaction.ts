@@ -237,7 +237,11 @@ export class Transactions {
       | "sweep"
       | "feedback"
     >,
-    readonly deployment?: { role: Exclude<Runtime, "combined">; epoch: number },
+    readonly deployment?: {
+      role: Exclude<Runtime, "combined">;
+      epoch: number;
+      trial?: import("../platform/trial.js").Experiment;
+    },
   ) {}
   private primary?: string;
   private changed: "access" | "primary" | undefined;

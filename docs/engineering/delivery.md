@@ -19,7 +19,7 @@ Pin the [required checks](https://docs.github.com/en/rest/branches/branch-protec
 
 ## Manual management publication
 
-**Planned M4g boundary.** [Independent platform publication](../roadmap/phases/04g-production/qualification.md) requires a new decision type and verified service supervisors. The commands below retain their current management-only meaning. They cannot certify an empty production platform or enable delivery.
+**M4g boundary.** Run [`pnpm test:pair`](../../checks/platform.sh) with Docker, OpenSSL and OpenTofu 1.13.13 (`HC_TOFU` can select the binary). This exercises mock plans and disposable local databases. It does not apply a plan. [Independent platform publication](../roadmap/phases/04g-production/qualification.md) requires a new decision type and verified service supervisors. The commands below retain their current management-only meaning. They cannot certify an empty production platform or enable delivery.
 
 [Decision 0018](../decisions/0018-manual-management.md) permits a private transfer for a single-owner production `management` plan. This route needs read access to GitHub Actions, pull requests, main and check runs. Branch protection, GitHub environments, Actions secrets, registry publication and a GitHub deployment token are unnecessary for this path. The hosted workflow retains all its existing requirements. That management approval cannot release products. [The separate M4f installation](../runbooks/product-release.md) adds a signed inventory and network for a paused installation. Provider activation requires separate evidence.
 

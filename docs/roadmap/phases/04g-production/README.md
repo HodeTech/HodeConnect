@@ -1,6 +1,6 @@
 # M4g · Production Readiness ve Bağımsız Servis İşletimi
 
-31 Aralık 2026 · **[Uygulama sürüyor](implementation.md)** · [Karar 0026](../../../decisions/0026-independent-operation.md) · [Yerleşim ve kapasite](../04d-application-access/two-host.md) · [T118–129](../../acceptance.md#m4g) · [İş sırası](../../README.md#sıradaki-işler)
+1 Ocak 2027 · **[Yerel uygulama ve inceleme](implementation.md)** · [Karar 0026](../../../decisions/0026-independent-operation.md) · [Yerleşim ve kapasite](../04d-application-access/two-host.md) · [T118–129](../../acceptance.md#m4g) · [İş sırası](../../README.md#sıradaki-işler)
 
 **Hedef.** İki yeni ve yalnız HodeConnect’e ayrılmış CX23 üzerinde sıfır bağlı uygulamayla üretime çıkabilmek. Yönetici panele girer, veri ve servis sağlığını görür, kesintiden dönebilir. Bir ürünü daha sonra aynı sürüme ekler, ayrı sınar ve yetkilendirir. İlk kurulum eski makinelerden bağımsızdır. Saha işlemi, gerçek alıcıya gönderim ve satın alma bu planla onaylanmaz.
 
@@ -31,8 +31,8 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 | M4g-08 | active | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
 | M4g-09 | active | Operasyon. Üretim izleme, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
 | M4g-10 | active | Yayın sahibi. İmzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın](qualification.md) |
-| M4g-11 | planned | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
-| M4g-12 | planned | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
+| M4g-11 | active | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
+| M4g-12 | active | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
 
 ## Dört geliştirme adımı
 

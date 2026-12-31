@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4g-11…12 · Add a repeatable synthetic pair check, signed empty-platform evidence, and a single-use, message-bound SES trial with a separate reconciliation step. No product API change or production approval.
+
 - M4g-08…10 · Check both observation windows and actual panel bytes. Require separate single-use renewal confirmation and exact binding readback.
 
 - M4g-08…10 · Restrict role renewals to primary-checked grants and verify signed releases across interruption. Add private monitoring and dashboard controls.

@@ -86,6 +86,7 @@ function validateDecision(d, c, now) {
   inWindow(d, now);
   const current = inspect(c.next, trust);
   const n = current.decision;
+  requireState(!n.trial && !c.prior?.decision?.trial);
   requireState(
     d.installation === trust.release &&
       d.plan === fingerprint(trust.root) &&

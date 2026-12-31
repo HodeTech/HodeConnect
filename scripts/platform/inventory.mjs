@@ -71,6 +71,13 @@ export const inventory = z.strictObject({
   products: z.array(z.unknown()).max(31),
   assignments: z.array(z.unknown()).max(31),
   network: z.unknown().nullable(),
+  trial: z
+    .strictObject({
+      operation: z.uuid().lowercase(),
+      until: serial,
+      platform: hash,
+    })
+    .optional(),
 });
 function inspectBound(packet, trust, historyDigest) {
   const root = validatePlan(trust.root);
@@ -99,10 +106,24 @@ function inspectBound(packet, trust, historyDigest) {
       n === d.assignments.length &&
       (n === 0) === (d.network === null),
   );
+  if (d.trial)
+    requireState(
+      n === 1 &&
+        d.trial.operation !== d.operation &&
+        d.trial.until > d.issued &&
+        d.trial.until <= d.issued + 3600000 &&
+        d.trial.until <= d.until,
+    );
   const packageData = { products: d.products, assignments: d.assignments };
   const group = n
     ? portfolio({ ...root, products: fingerprint(packageData) }, packageData)
     : null;
+  if (d.trial)
+    requireState(
+      group.apps[0].route.type === "ses-production" &&
+        !group.apps[0].zoho &&
+        group.apps[0].messaging?.copies === false,
+    );
   const wiring = group ? productNetwork(group, d.network) : null;
   const entries = (group?.plan.entries ?? []).map((e, i) => {
     const rule = d.applications[i];
@@ -122,6 +143,7 @@ function inspectBound(packet, trust, historyDigest) {
       epoch: rule.epoch,
       digest: fingerprint({
         rule,
+        ...(d.trial && { trial: d.trial }),
         e,
         peer,
         endpoint: d.network.endpoint,
@@ -225,6 +247,11 @@ export function candidate(packet, trust, prior, now, continuation) {
     d.generation === (prior?.decision.generation ?? 0) + 1 &&
       d.previous === (prior?.digest ?? null),
   );
+  if (d.trial)
+    requireState(
+      prior?.entries.length === 0 && (continuation || now < d.trial.until),
+    );
+  if (prior?.decision.trial) requireState(next.entries.length === 0);
   if (!prior)
     requireState(
       !next.entries.length && next.digest === hash.parse(trust.genesis),

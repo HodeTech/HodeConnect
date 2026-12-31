@@ -53,6 +53,7 @@ export const endorsement = z.strictObject({
   until: serial,
 });
 export function validateScope(d, trust, current) {
+  requireState(!current.decision.trial);
   const target = current.entries.find((e) => e.scope === d.scope);
   const product = current.decision.products.find(
     (p) => p.plan.scopes[0] === d.scope,

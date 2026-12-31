@@ -50,3 +50,7 @@ Yayıncı her yenilemede [arşivlenmiş isteği](../../db/staff/roles.sql) yenid
 5. Süre kaybında, yarım devirde veya belirsiz yayında yeni işi durdur, bağımsız kayıtla birincili karşılaştır. Yanlış veya eski dosyayı etkinleştirme. Uyumlu güncel kararla yeniden başlat. Bağ süresi geçtiyse yeni `check` nesli, tüm kimlik sınamaları ve ayrı etkinleştirme gerekir. Durdurma veya kurtarma kararını yenilemeyle aşma.
 
 On a dedicated pair use the [restricted file handoff and two independent renewal accounts](../roadmap/phases/04g-production/operations.md). Keep the DB publisher separate from timers. A partial file handoff requires the same pair of records before advancing the primary.
+
+### M4g-11 ve M4g-12 · İşletmeci denemesi
+
+[Platform kararı ve ilk taşıma denemesi](../roadmap/phases/04g-production/qualification.md) üründen ayrı yapılır. Deneme envanterine ürün eklemeyin, süresini yenilemeyin. Önce tek deneme hakkını kapatın, yetkiyi geri alın, geç olayları ve ücreti uzlaştırın ve doğrulanmış boş envantere dönün. Sonucu ürünün kabulü olarak kullanmayın.

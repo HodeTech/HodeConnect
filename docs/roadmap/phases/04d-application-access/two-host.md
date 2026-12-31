@@ -41,13 +41,13 @@ A ve B aynı özel ağda, mümkünse [Spread yerleşim grubunda](https://docs.he
 
 ## Uygulama ve doğrulama planı
 
-Bu sıra hedef bileşenleri gösterir. [M4g saha sırası](../04g-production/qualification.md) uyarınca 1–2 önce yalıtılmış prova için uygulanır. Yük ve kesinti deneyinden sonra yeni üretim makinelerinde tekrarlanır.
+Bu sıra hedef bileşenleri gösterir. [M4g saha sırası](../04g-production/qualification.md) uyarınca ek prova makinesi ayrılmaz. 1–2 yalnız yeni saha onayıyla mevcut iki temiz üretim makinesine uygulanır. Yıkıcı deneyleri üretime taşıma.
 
 | Sıra | Sorumlu ve kapsam | Tamamlanma kanıtı |
 | --- | --- | --- |
 | 1 | **Platform · M4d-04, 14.** İki temiz işletim sistemi imajı için ayrı OpenTofu tanımı, toplam maliyet kararı, ağ, iki firewall, makine kimlikleri, disk korumaları, Backup ve hizmet tanımları. | Sahte sağlayıcıyla iki VM, aynı özel ağ, sınırlı çıkış, yalıtılmış durum dosyası. Saha planında yalnız onaylı yeni kaynaklar. Kurulum sonrasında ikinci plan boş. |
 | 2 | **Operasyon · M4d-05, 06, 12.** B’nin kasa, dizin, sertifika, bağımsız alarm ve arşiv hizmetlerini, ardından A’nın yönlendirme, PostgreSQL ve yedekleme hizmetlerini kurun. | İki makinenin yeniden başlatılması, kasa açma, sertifika devri, izin iptali, yedek geri okuma ve alarmın diğer makine kapalıyken ulaşması. |
-| 3 | **Platform · M4g-08…11.** Önce eşdeğer yalıtılmış ortamda [yük, kesinti ve kurtarma](../04g-production/qualification.md) provası. Ardından temiz üretim hedefinde CI, Sonar, imza, doğrulanmış yedek, boş kapsam ve gözetmenlerle platform yayını. | İki makine, üç rol yöneticisi, sıfır ürün, gerçek VPN üzerinden en az 900 saniye gözlem, yönetici erişimi ve kapalı ürün ağı. T117 saha kanıtı. |
+| 3 | **Platform · M4g-08…11.** Önce yerel sentetik [yük, kesinti ve kurtarma](../04g-production/qualification.md) kontrolleri. Ardından temiz üretim hedefinde CI, Sonar, imza, doğrulanmış yedek, boş kapsam ve gözetmenlerle platform yayını. | İki makine, üç rol yöneticisi, sıfır ürün, gerçek VPN üzerinden en az 900 saniye gözlem, yönetici erişimi ve kapalı ürün ağı. T117 saha kanıtı. |
 | 4 | **Sağlayıcı ve operasyon · M4g-12.** Platform kabulünün ardından ayrı izinli, geçici test kapsamı. | [T129](../../acceptance.md#m4g) gerçek teslimat ve maliyet kanıtı, uzlaştırma ve boş duruma dönüş. |
 | 5 | **Ürün ve platform · M4f, M4.** M4g’den sonra her ürünün kendi [CI sonucunu](../../../integrations/compatibility.md), ağını, kimliğini, sağlayıcısını ve kapalı kurulum kararını doğrulayın. | Gönderimsiz kontrol, mTLS, 900 saniye gözlem, iptal ve geri dönüş. Gerçek ürün gönderimi için ayrıca ürün ve yayın sorumlusu kararı gerekir. |
 

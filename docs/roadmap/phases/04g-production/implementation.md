@@ -36,3 +36,9 @@ Node 22, yerel PostgreSQL 16 Docker, sentetik TR/EN `pnpm test:portal` ve `node 
 **İlk tur · `60de89d`.** Üç ayrı otomatik inceleme yeni onayın yanlış süre alanıyla reddedilmesini, eski işlemin üstüne geçişi ve eksik izleme ile yenileme yetkilerini ele aldı. Ubuntu, PostgreSQL ve promtool yerel kontrolleri geçti. Erişim ve alıcı doğrulaması sahaya aittir.
 
 **İkinci tur · `f6eea68`.** Üç yeni incelemede ikili yenileme onayı, kesilen kayıt devri, panel ve iki kaynaktan gözlem, gerçek paket içeriği, ağ sabitlemesi ve son yönetici kontrolü ele alındı. Yalıtılmış Ubuntu, Grafana, promtool ve yerel testler çalıştırıldı. Onaylı hedefin ölçümleri ayrıca beklenir.
+
+## Adım 4 · M4g-11, M4g-12
+
+1 Ocak 2027 · [İki makine kontrolü](../../../../checks/platform.sh), [bağımsız kabul](../../../../scripts/platform/qualification.mjs), [deneme hakkı](../../../../infra/host/trial.sql) ve [kapanış](../../../../scripts/platform/trial.mjs). [İmza testleri](../../../../scripts/platform/qualification.test.mjs) ve [iki eşzamanlı PostgreSQL oturumu](../../../../scripts/platform/trial-check.mjs) aynı hakkı ikinci kez kullandırmaz. Hata veya süre bitiminde [kapatma ve uzlaştırma](qualification.md) uygulanır. Tekrar gönderme yetkisi yoktur.
+
+Apple M5 Max, Node 22.23.1, Docker PostgreSQL 16.15. İlk `node scripts/local.mjs fleet` kısa ölçümünde 2, 5, 10 sentetik kapsamda beşer tur, sırasıyla 4, 10, 20 süreç ve en kötü kimlik gecikmesi 74, 150, 269 ms. `node scripts/local.mjs load smoke` altı kısa koşuda toplam 168 kabul, koşu başına en yüksek p95 81,023 ms, p99 93,055 ms. Bunlar yalnız yerel örneklerdir. Ayrı uzun prova iptal edildi. Hedefte sürekli kapasite ve kurtarma süresi, yönetici ve alarm kanıtı, bağımsız yayın, gerçek sağlayıcı ve alıcı teyidi bekler.

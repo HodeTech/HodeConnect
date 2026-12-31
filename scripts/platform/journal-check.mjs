@@ -10,7 +10,9 @@ export async function checkJournal(pool) {
     await db.query("create role hc_inventory;create role hc_supervisor");
     await db.query("set role hm_migrator");
     await db.query(readFileSync("infra/host/inventory.sql", "utf8"));
+    await db.query(readFileSync("infra/host/trial.sql", "utf8"));
     await db.query("reset role");
+    await (await import("./trial-check.mjs")).checkTrial(db, pool);
     await (await import("./renew-check.mjs")).checkRenewal(db);
     await db.query("set role hc_inventory");
     const { trust, genesis, build, signed } = fixture();

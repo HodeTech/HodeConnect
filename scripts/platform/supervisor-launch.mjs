@@ -3,6 +3,7 @@
 // (API), telemetry/ and a root-written environment file with witness pins.
 // review.json and session.json (worker/intake only) are private files. Never put
 // credentials in the environment. systemd copies just this unit's permit.
+import { experiment } from "../../dist/src/platform/trial.js";
 import { z } from "zod";
 import { hash, requireState, roles, serial } from "./inventory.mjs";
 import { fingerprint, fullScope } from "../../dist/src/platform/plan.js";
@@ -22,6 +23,14 @@ export function permitFor(current, entry, role, until) {
     (p) => p.plan.scopes[0] === entry.scope,
   );
   return {
+    ...(role === "worker" &&
+      current.decision.trial && {
+        trial: {
+          operation: current.decision.trial.operation,
+          inventory: current.digest,
+          until: current.decision.trial.until,
+        },
+      }),
     id: entry.id,
     scope: entry.scope,
     registry: fingerprint(product.registry),
@@ -37,6 +46,7 @@ export function launchSettings(role, id, grant, descriptor, apps, now) {
   const p = mounted
     .extend({
       id: idSchema,
+      trial: experiment.optional(),
       scope: fullScope,
       registry: hash,
       role: z.enum(roles),
@@ -58,6 +68,7 @@ export function launchSettings(role, id, grant, descriptor, apps, now) {
   );
   const dir = "/etc/hc/instances/" + id + "/" + role + "/";
   return {
+    ...(p.trial && { HC_TRIAL: JSON.stringify(p.trial) }),
     HC_PRIVATE: "yes",
     HC_PRODUCTION_REVIEW: dir + "review.json",
     ...(role !== "api" && { HC_PRODUCTION_SESSION: dir + "session.json" }),
@@ -98,6 +109,7 @@ async function launch() {
     if (process.env[name] !== undefined)
       requireState(process.env[name] === values[name]);
   }
+  requireState(process.env.HC_TRIAL === undefined);
   Object.assign(process.env, values);
   await import("../../dist/src/main.js");
 }

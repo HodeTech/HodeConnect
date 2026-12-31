@@ -103,7 +103,9 @@ export async function dispatch(
       alternative,
     ));
     requireHandoff(app, port);
-    fence = await store.fence(app, mail.attemptId);
+    if (store.deployment?.trial && (pin?.provider !== "ses" || secondary))
+      throw new Error("Trial route mismatch");
+    fence = await store.fence(app, mail.attemptId, mail);
     access = availableAccess(fence);
   } catch (error) {
     await releaseUnsent(store, app, job);
