@@ -388,6 +388,11 @@ export class Transactions {
     if (finishing && this.changed === "primary") this.reconcile(app);
     return db.query("commit");
   }
+  private transactionTime(db: PoolClient) {
+    return this.deployment
+      ? primaryTime(db, this.clock)
+      : new Date(this.clock());
+  }
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
     app: App,
@@ -434,9 +439,7 @@ export class Transactions {
         replay: false,
         db,
         s,
-        now: this.deployment
-          ? await primaryTime(db, this.clock)
-          : new Date(this.clock()),
+        now: await this.transactionTime(db),
         floor: catalog.floor,
       };
       const result = await action(tx);
@@ -574,9 +577,7 @@ export class Transactions {
           credentialId(key.sha256),
           caller.peer ? certificateId(caller.peer) : undefined,
         );
-        t.now = this.deployment
-          ? await primaryTime(t.db, this.clock)
-          : new Date(this.clock());
+        t.now = await this.transactionTime(t.db);
         if (
           !app.credentials.includes(key) ||
           state.stopped ||

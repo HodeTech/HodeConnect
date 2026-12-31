@@ -9,6 +9,7 @@ import {
   workload,
 } from "../../dist/src/access/tls.js";
 import { requireState, hash } from "./inventory.mjs";
+import { vpn } from "./vpn.mjs";
 const dir = "/etc/hc/monitor";
 const get = (name, base = dir) =>
   protectedFile(base + "/" + name)
@@ -140,7 +141,7 @@ if (import.meta.main)
     if (process.argv[2] === "heartbeat") await heartbeat(side);
     else {
       requireState(process.argv[2] === "serve");
-      endpoint(side).listen(18447, side === "a" ? "10.238.30.1" : "127.0.0.1");
+      endpoint(side).listen(18447, side === "a" ? vpn.app : "127.0.0.1");
     }
   } catch {
     console.error("Platform telemetry unavailable");

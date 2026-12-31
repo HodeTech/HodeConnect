@@ -20,6 +20,7 @@ import {
   requireState,
   inWindow,
 } from "./inventory.mjs";
+import { vpn as overlay } from "./vpn.mjs";
 import { release } from "./release.mjs";
 
 const conditions = {
@@ -82,6 +83,7 @@ const sample = z.strictObject({
 export function externalSample(raw, req, d, now) {
   challenge.parse(req);
   const report = sample.parse(raw);
+  const expected = conditions[req.phase];
   requireState(
     req.release === fingerprint(d) &&
       report.request === fingerprint(req) &&
@@ -100,8 +102,8 @@ export function externalSample(raw, req, d, now) {
         "sql",
         "controller",
       ].every((k) => d[k] === report[k]) &&
-      fingerprint(Object.keys(report.checks).sort()) ===
-        fingerprint([...conditions[req.phase]].sort()),
+      Object.keys(report.checks).length === expected.length &&
+      expected.every((name) => Object.hasOwn(report.checks, name)),
   );
   return report;
 }
@@ -111,8 +113,8 @@ export function panelProbe(ca, expected, lookup = request) {
     const host = "panel.hodeconnect.internal";
     const req = lookup(
       {
-        hostname: "10.238.10.1",
-        localAddress: "10.238.10.2",
+        hostname: overlay.panel,
+        localAddress: overlay.staff,
         servername: host,
         path: "/",
         port: 443,

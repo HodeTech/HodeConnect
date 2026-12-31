@@ -15,6 +15,12 @@ export async function checkJournal(pool) {
     await (await import("./trial-check.mjs")).checkTrial(db, pool);
     await (await import("./renew-check.mjs")).checkRenewal(db);
     await db.query("set role hc_inventory");
+    for (const invalid of ["f".repeat(63), "A".repeat(64), "f".repeat(65)]) {
+      await assert.rejects(
+        db.query("insert into hc_control.removed values ($1)", [invalid]),
+        { code: "23514" },
+      );
+    }
     const { trust, genesis, build, signed } = fixture();
     let current = null,
       last = null,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 1 January 2027 · M4g PR review
+
+- M4g-02, M4g-04…10 · [Review follow-up](docs/roadmap/phases/04g-production/implementation.md#pr-11) fixes Keycloak import paths, isolates the privileged local test, and checks exact release observations. Use the [updated realm staging procedure](docs/roadmap/phases/04g-production/hosts.md) on a fresh pair. No REST or staff contract changes.
+
 ### 1 January 2027 · M4g local implementation
 
 - M4g-01…04 · [Signed inventories and role supervisors](docs/roadmap/phases/04g-production/runtime.md) support an explicitly empty platform and isolated scope changes. Staff 1.7.0 exposes platform health to administrators. REST v2 remains at 2.2.0.

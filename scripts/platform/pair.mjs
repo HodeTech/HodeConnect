@@ -1,4 +1,5 @@
 // Render a pair without opening a network socket or collecting any private key.
+import { vpn, productSubnet } from "./vpn.mjs";
 import { z } from "zod";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -158,9 +159,11 @@ export function render(raw, approved, side, networkPin, product) {
     /^10[.](?!238[.])\d+[.]1[.]2$/.test(c.a.ip) &&
       c.b.ip === c.a.ip.slice(0, -1) + "3",
   );
-  const own = "10.238.30." + (a ? "1" : "2"),
-    peer = "10.238.30." + (a ? "2" : "1"),
-    admin = "10.238.40." + (a ? "1" : "2");
+  const own = a ? vpn.app : vpn.operations,
+    peer = a ? vpn.operations : vpn.app,
+    admin = a ? vpn.adminA : vpn.adminB;
+  const adminInput = `iifname "hc-admin" ip saddr ${vpn.operator} ip daddr ${admin}`;
+  const staffInput = `iifname "hc-staff" ip saddr ${vpn.staff} ip daddr ${vpn.panel}`;
   const inbound = a
     ? "18446, 18447, 18448"
     : "18443, 18444, 18445, 18446, 18449";
@@ -207,21 +210,17 @@ export function render(raw, approved, side, networkPin, product) {
             " udp dport 51821 accept",
           'iifname "hc-product" ip saddr ' +
             set(wiring.clients.map((x) => x.address)) +
-            " ip daddr 10.238.20.1 tcp dport 443 accept",
+            ` ip daddr ${productSubnet(1)} tcp dport 443 accept`,
         ]
       : []),
     local + "ip saddr " + c.admin + " udp dport 51823 accept",
-    'iifname "hc-admin" ip saddr 10.238.40.10 ip daddr ' +
-      admin +
-      " tcp dport 22 accept",
-    'iifname "hc-admin" ip saddr 10.238.40.10 ip daddr ' +
-      admin +
-      " icmp type echo-request accept",
+    adminInput + " tcp dport 22 accept",
+    adminInput + " icmp type echo-request accept",
     ...(a
       ? [
           local + "ip saddr " + c.staff + " udp dport 51820 accept",
-          'iifname "hc-staff" ip saddr 10.238.10.2 ip daddr 10.238.10.1 tcp dport { 53, 443 } accept',
-          'iifname "hc-staff" ip saddr 10.238.10.2 ip daddr 10.238.10.1 udp dport 53 accept',
+          staffInput + " tcp dport { 53, 443 } accept",
+          staffInput + " udp dport 53 accept",
         ]
       : []),
     'iifname "' +
@@ -291,15 +290,10 @@ export function render(raw, approved, side, networkPin, product) {
   const files = {
     "host.nft": nft,
     "hc-link.conf": tunnel(own, peer, 51822, other.linkKey, other.ip),
-    "hc-admin.conf": tunnel(admin, "10.238.40.10", 51823, x.adminKey),
+    "hc-admin.conf": tunnel(admin, vpn.operator, 51823, x.adminKey),
   };
   if (a) {
-    files["hc-staff.conf"] = tunnel(
-      "10.238.10.1",
-      "10.238.10.2",
-      51820,
-      c.staffKey,
-    );
+    files["hc-staff.conf"] = tunnel(vpn.panel, vpn.staff, 51820, c.staffKey);
     files["haproxy.cfg"] = execFileSync(
       "/bin/bash",
       [
@@ -320,16 +314,22 @@ export function render(raw, approved, side, networkPin, product) {
       "  acl staff_metrics req.ssl_sni -i metrics.hodeconnect.internal\n  tcp-request content accept if { req.ssl_hello_type 1 } staff_metrics\n  tcp-request content reject\n  use_backend metrics if staff_metrics",
     );
     files["haproxy.cfg"] +=
-      "\nbackend metrics\n  server private_dashboard 10.238.30.2:18449\n";
+      "\nbackend metrics\n  server private_dashboard " +
+      vpn.operations +
+      ":18449\n";
     files["haproxy.cfg"] +=
-      "\nlisten directory_local\n  bind 127.0.0.2:443\n  server directory 10.238.30.2:18444\n";
+      "\nlisten directory_local\n  bind 127.0.0.2:443\n  server directory " +
+      vpn.operations +
+      ":18444\n";
     if (wiring) {
       files["haproxy.cfg"] += wiring.tcp;
       files["hc-product.conf"] = wiring.gateway;
       files["cloud-ingress.json"] = JSON.stringify(wiring.cloudIngress);
     }
     files["dnsmasq.conf"] =
-      "interface=hc-staff\nexcept-interface=lo\nbind-dynamic\nno-resolv\nno-hosts\nlocal=/hodeconnect.internal/\nhost-record=panel.hodeconnect.internal,kimlik.hodeconnect.internal,metrics.hodeconnect.internal,10.238.10.1\n";
+      "interface=hc-staff\nexcept-interface=lo\nbind-dynamic\nno-resolv\nno-hosts\nlocal=/hodeconnect.internal/\nhost-record=panel.hodeconnect.internal,kimlik.hodeconnect.internal,metrics.hodeconnect.internal," +
+      vpn.panel +
+      "\n";
   }
   return files;
 }

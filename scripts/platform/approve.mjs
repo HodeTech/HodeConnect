@@ -101,17 +101,13 @@ async function main(dir, signing, out) {
   const resume = d.type === "hc.inventory.resume.1";
   const current = read("prior.json");
   const change = resume ? read("pending.json") : null;
-  const prior =
-    current === null
-      ? null
-      : history(current, trust, (resume ? change.decision : d).previous);
+  const previous = (resume ? change.decision : d).previous;
+  const prior = current === null ? null : history(current, trust, previous);
   if (resume) {
     requireState(fingerprint(inspect(change, trust).decision) === d.digest);
     console.log(JSON.stringify(change.decision, null, 2));
   }
-  requireState(
-    (prior?.digest ?? null) === (resume ? change.decision : d).previous,
-  );
+  requireState((prior?.digest ?? null) === previous);
   console.log(
     "Kapalı kurulum · Gönderim izni verilmez. Önceki nesil",
     prior?.decision.generation ?? 0,

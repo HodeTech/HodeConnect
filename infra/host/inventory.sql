@@ -2,10 +2,15 @@
 BEGIN;
 CREATE SCHEMA hc_control;
 REVOKE ALL ON SCHEMA hc_control FROM PUBLIC;
+CREATE FUNCTION hc_control.valid_digest(value text) RETURNS boolean
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path=pg_catalog
+AS $$ SELECT value COLLATE "C" ~ '^[a-f0-9]{64}$' $$;
+REVOKE ALL ON FUNCTION hc_control.valid_digest(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hc_control.valid_digest(text) TO hc_inventory;
 CREATE TABLE hc_control.changes(
  generation bigint PRIMARY KEY CHECK(generation BETWEEN 1 AND 2147483647),
  operation uuid UNIQUE NOT NULL,
- digest text UNIQUE NOT NULL CHECK(digest ~ '^[a-f0-9]{64}$'),
+ digest text UNIQUE NOT NULL CHECK(hc_control.valid_digest(digest)),
  phase text NOT NULL CHECK(phase IN ('prepare','close','install','verify','witness','committed')),
  updated timestamptz NOT NULL DEFAULT clock_timestamp());
 CREATE TABLE hc_control.retired(
@@ -13,7 +18,7 @@ CREATE TABLE hc_control.retired(
  epoch bigint NOT NULL,
  PRIMARY KEY(instance,epoch));
 CREATE TABLE hc_control.removed(
- digest text PRIMARY KEY CHECK(digest ~ '^[a-f0-9]{64}$'));
+ digest text PRIMARY KEY CHECK(hc_control.valid_digest(digest)));
 GRANT USAGE ON SCHEMA hc_control TO hc_inventory,hc_supervisor;
 GRANT SELECT,INSERT ON hc_control.changes,hc_control.retired,hc_control.removed TO hc_inventory;
 GRANT UPDATE(phase,updated) ON hc_control.changes TO hc_inventory;
@@ -24,11 +29,11 @@ GRANT SELECT ON hc_control.changes TO hc_supervisor;
 CREATE TABLE hc_control.renewals(
  login name PRIMARY KEY CHECK(login::text ~ '^r-hc_[a-f0-9]{20}$'),
  scope text UNIQUE NOT NULL,
- approval text UNIQUE NOT NULL CHECK(approval ~ '^[a-f0-9]{64}$'),
+ approval text UNIQUE NOT NULL CHECK(hc_control.valid_digest(approval)),
  inventory text NOT NULL REFERENCES hc_control.changes(digest),
  epoch int NOT NULL CHECK(epoch>0),
- route text NOT NULL CHECK(route ~ '^[a-f0-9]{64}$'),
- continuity text NOT NULL CHECK(continuity ~ '^[a-f0-9]{64}$'),
+ route text NOT NULL CHECK(hc_control.valid_digest(route)),
+ continuity text NOT NULL CHECK(hc_control.valid_digest(continuity)),
  revision bigint NOT NULL CHECK(revision>=0),
  valid_until timestamptz NOT NULL CHECK(isfinite(valid_until))
 );
@@ -38,7 +43,7 @@ CREATE TABLE hc_control.confirmations(
  login name PRIMARY KEY REFERENCES hc_control.renewals(login) ON DELETE CASCADE,
  approval text NOT NULL,
  binding text NOT NULL,
- proof text NOT NULL CHECK(proof ~ '^[a-f0-9]{64}$'),
+ proof text NOT NULL CHECK(hc_control.valid_digest(proof)),
  previous_until timestamptz NOT NULL,
  next_until timestamptz NOT NULL,
  approved_at timestamptz NOT NULL

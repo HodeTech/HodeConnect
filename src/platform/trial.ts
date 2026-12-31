@@ -58,8 +58,7 @@ export async function spend(
   mail?: RenderedMail,
 ) {
   if (
-    !mail ||
-    mail.attemptId !== attempt ||
+    mail?.attemptId !== attempt ||
     !t.epoch ||
     app.route.type !== "ses-production"
   )

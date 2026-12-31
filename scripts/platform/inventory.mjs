@@ -49,7 +49,7 @@ export function inWindow(d, now) {
     Number.isSafeInteger(now) &&
       d.issued <= now &&
       now < d.until &&
-      d.until - d.issued <= 3600_000,
+      d.until - d.issued <= 3_600_000,
     "Approval expired or not yet valid",
   );
 }

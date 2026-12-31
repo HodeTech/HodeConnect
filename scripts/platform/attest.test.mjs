@@ -50,6 +50,8 @@ test("T127 incompatible independent measurements never sign the next challenge",
     { image: d.plan },
     { send: true },
     { checks: { worker: d.image } },
+    { checks: { ...sample.checks, extra: d.image } },
+    { checks: { worker: d.image, unexpected: d.plan } },
     { request: d.sql },
   ])
     assert.throws(() => issue({ ...sample, ...change }));

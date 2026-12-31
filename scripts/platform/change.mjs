@@ -66,27 +66,9 @@ async function clock(db) {
   return +row.at;
 }
 
-async function apply(db, packet, trust, host, continuation) {
-  await clock(db);
-  const rows = (
-    await db.query(
-      "select *,generation::int as number from hc_control.changes order by generation desc limit 2",
-    )
-  ).rows;
-  let [row] = rows;
-  const input = inspect(packet, trust),
-    d = input.decision;
-  const prior = await host.current(),
-    remote = await host.witness();
-  if (row?.phase === "committed" && row.operation === d.operation) {
-    requireState(
-      row.number === d.generation &&
-        row.digest === input.digest &&
-        remote === row.digest &&
-        prior?.digest === row.digest,
-    );
-    return row;
-  }
+async function predecessor(rows, input, prior, remote, host, continuation) {
+  const [row] = rows;
+  const d = input.decision;
   const resuming = row && row.phase !== "committed";
   if (resuming)
     requireState(
@@ -111,6 +93,37 @@ async function apply(db, packet, trust, host, continuation) {
     switched && prior?.digest === input.digest
       ? await host.previous(d.previous)
       : prior;
+  return { resuming, previous };
+}
+async function apply(db, packet, trust, host, continuation) {
+  await clock(db);
+  const rows = (
+    await db.query(
+      "select *,generation::int as number from hc_control.changes order by generation desc limit 2",
+    )
+  ).rows;
+  let [row] = rows;
+  const input = inspect(packet, trust),
+    d = input.decision;
+  const prior = await host.current(),
+    remote = await host.witness();
+  if (row?.phase === "committed" && row.operation === d.operation) {
+    requireState(
+      row.number === d.generation &&
+        row.digest === input.digest &&
+        remote === row.digest &&
+        prior?.digest === row.digest,
+    );
+    return row;
+  }
+  const { resuming, previous } = await predecessor(
+    rows,
+    input,
+    prior,
+    remote,
+    host,
+    continuation,
+  );
   const { next, delta, authorization } = candidate(
     packet,
     trust,

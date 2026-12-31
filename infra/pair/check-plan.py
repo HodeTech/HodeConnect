@@ -15,6 +15,34 @@ def expected(mode):
     return resources
 
 
+def verify_machine(resource, pinned):
+    change = resource["change"]
+    if not pinned:
+        if change["actions"] != ["create"]:
+            raise ValueError
+        return
+    if (change["actions"] != ["no-op"]
+            or str(change["after"]["id"]) != str(pinned[resource["index"]])):
+        raise ValueError
+
+
+def verify_resources(resources, mode, settled, pinned):
+    remaining = expected(mode)
+    for resource in resources:
+        change = resource["change"]
+        if resource["mode"] == "data" and change["actions"] in (["read"], ["no-op"]):
+            continue
+        if (resource["mode"] != "managed" or "previous_address" in resource
+                or change.get("importing") or "deposed" in resource
+                or change["actions"] not in ([["no-op"]] if settled else [["create"], ["no-op"]])):
+            raise ValueError
+        remaining.remove(resource["address"])
+        if resource["address"].startswith("hcloud_server.fresh["):
+            verify_machine(resource, pinned)
+    if remaining:
+        raise ValueError
+
+
 def verify(plan, mode, settled):
     pair = plan["variables"]["pair"]["value"]
     if (pair["mode"] != mode or plan.get("errored")
@@ -27,35 +55,18 @@ def verify(plan, mode, settled):
         raise ValueError
     if settled and plan["output_changes"]["pair_inventory"]["actions"] != ["no-op"]:
         raise ValueError
-    remaining = expected(mode)
-    for resource in plan["resource_changes"]:
-        change = resource["change"]
-        if resource["mode"] == "data" and change["actions"] in (["read"], ["no-op"]):
-            continue
-        if (resource["mode"] != "managed" or "previous_address" in resource
-                or change.get("importing") or "deposed" in resource
-                or change["actions"] not in ([["no-op"]] if settled else [["create"], ["no-op"]])):
-            raise ValueError
-        remaining.remove(resource["address"])
-        if resource["address"].startswith("hcloud_server.fresh["):
-            if pinned:
-                if (change["actions"] != ["no-op"]
-                        or str(change["after"]["id"]) != str(pinned[resource["index"]])):
-                    raise ValueError
-            elif change["actions"] != ["create"]:
-                raise ValueError
-    if remaining:
-        raise ValueError
+    verify_resources(plan["resource_changes"], mode, settled, pinned)
+
+
+def rejected(plan, mode, settled):
+    try:
+        verify(plan, mode, settled)
+    except ValueError:
+        return
+    raise AssertionError("Unsafe plan accepted")
 
 
 def test():
-    def rejected(plan, mode, settled):
-        try:
-            verify(plan, mode, settled)
-        except ValueError:
-            return
-        raise AssertionError("Unsafe plan accepted")
-
     for mode in ("fresh", "retain"):
         pair = {"mode": mode}
         plan = {"variables": {"pair": {"value": pair}},

@@ -2,6 +2,7 @@ import { randomUUID, generateKeyPairSync, sign } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import { productFixture } from "../product-fixture.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
+import { productSubnet } from "./vpn.mjs";
 import { pin } from "./inventory.mjs";
 export function fixture() {
   const { privateKey, publicKey: key } = generateKeyPairSync("ed25519");
@@ -77,7 +78,7 @@ export function fixture() {
       for (const v of [p, f.products.assignments[0]])
         Object.assign(v, {
           port: 3411,
-          peer: "10.238.20.7",
+          peer: productSubnet(7),
           metrics: { api: 4007, worker: 5007, intake: 6007 },
         });
       Object.assign(f.network.peers[0], {

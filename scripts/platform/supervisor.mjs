@@ -85,7 +85,7 @@ export async function reconcile(
   pending = false,
 ) {
   const desired = new Set(units(entries, role));
-  const pattern = new RegExp("^hc-" + role + "@hc_[a-f0-9]{20}\\.service$");
+  const pattern = new RegExp("^hc-" + role + "@hc_[a-f0-9]{20}[.]service$");
   const revisions = new Map(
     entries.map((x) => [units([x], role)[0], x.digest]),
   );
@@ -137,6 +137,78 @@ const system = async (...args) =>
     })
   ).stdout;
 const json = (path) => decode(protectedFile(path, 16 * 1024 * 1024, true), 32);
+function instanceControl({
+  role,
+  wake,
+  invocations,
+  observe,
+  publish,
+  current,
+  startUntil,
+  closing,
+}) {
+  return async (verb, unit) => {
+    if (verb === "stop") {
+      await system("stop", unit);
+      wake.delete(unit);
+      invocations.delete(unit);
+      return;
+    }
+    if (
+      closing() ||
+      Date.now() >= startUntil ||
+      Date.now() < (wake.get(unit)?.next ?? 0)
+    )
+      return false;
+    const entry = current.entries.find((e) => units([e], role)[0] === unit);
+    const permit = permitFor(current, entry, role, startUntil);
+    const path = "/run/hc-" + role + "/" + entry.id + ".json";
+    publish(path, permit, 0o600);
+    const wait = Math.min(30000, (wake.get(unit)?.wait ?? 1000) * 2);
+    wake.set(unit, { wait, next: Date.now() + wait });
+    try {
+      await system("start", unit);
+      const identity = await observe(unit);
+      requireState(identity);
+      invocations.set(unit, identity);
+    } catch {
+      console.error("Instance unavailable", role);
+      return false;
+    } finally {
+      // Type=exec has copied the one-use permit into the unit credentials.
+      rmSync(path, { force: true });
+    }
+  };
+}
+async function observedInstances(
+  role,
+  entries,
+  actual,
+  observe,
+  started,
+  invocations,
+) {
+  requireState(actual.every((unit) => units(entries, role).includes(unit)));
+  const instances = [];
+  for (const unit of units(entries, role)) {
+    if (!actual.includes(unit)) continue;
+    const identity = await observe(unit).catch(() => undefined);
+    if (!identity) continue;
+    if (invocations.get(unit) !== identity) {
+      // A replacement invocation never inherits an earlier unit's permit.
+      started.delete(unit);
+      invocations.delete(unit);
+      await system("stop", unit);
+      continue;
+    }
+    if (
+      started.get(unit) ===
+      entries.find((x) => units([x], role)[0] === unit).digest
+    )
+      instances.push({ unit, identity });
+  }
+  return instances;
+}
 export async function supervise(role) {
   const index = roles.indexOf(role);
   requireState(index >= 0);
@@ -238,38 +310,16 @@ export async function supervise(role) {
       );
       // Even the same systemd instance name must retire on an epoch or wiring change.
       // BindsTo tears down all managed children on lost primary, lock or signed witness.
-      const request = async (verb, unit) => {
-        if (verb === "stop") {
-          await system("stop", unit);
-          wake.delete(unit);
-          invocations.delete(unit);
-          return;
-        }
-        if (
-          closing ||
-          Date.now() >= startUntil ||
-          Date.now() < (wake.get(unit)?.next ?? 0)
-        )
-          return false;
-        const entry = current.entries.find((e) => units([e], role)[0] === unit);
-        const permit = permitFor(current, entry, role, startUntil);
-        const path = "/run/hc-" + role + "/" + entry.id + ".json";
-        publish(path, permit, 0o600);
-        const wait = Math.min(30000, (wake.get(unit)?.wait ?? 1000) * 2);
-        wake.set(unit, { wait, next: Date.now() + wait });
-        try {
-          await system("start", unit);
-          const identity = await observe(unit);
-          requireState(identity);
-          invocations.set(unit, identity);
-        } catch {
-          console.error("Instance unavailable", role);
-          return false;
-        } finally {
-          // Type=exec has copied the one-use permit into the unit credentials.
-          rmSync(path, { force: true });
-        }
-      };
+      const request = instanceControl({
+        role,
+        wake,
+        invocations,
+        observe,
+        publish,
+        current,
+        startUntil,
+        closing: () => closing,
+      });
       await reconcile(
         role,
         current.entries,
@@ -279,28 +329,14 @@ export async function supervise(role) {
         switching || !!row.pending,
       );
       try {
-        const actual = await list();
-        requireState(
-          actual.every((unit) => units(current.entries, role).includes(unit)),
+        const instances = await observedInstances(
+          role,
+          current.entries,
+          await list(),
+          observe,
+          started,
+          invocations,
         );
-        const instances = [];
-        for (const unit of units(current.entries, role)) {
-          if (!actual.includes(unit)) continue;
-          const identity = await observe(unit).catch(() => undefined);
-          if (!identity) continue;
-          if (invocations.get(unit) !== identity) {
-            // A replacement invocation never inherits an earlier unit's permit.
-            started.delete(unit);
-            invocations.delete(unit);
-            await system("stop", unit);
-            continue;
-          }
-          if (
-            started.get(unit) ===
-            current.entries.find((x) => units([x], role)[0] === unit).digest
-          )
-            instances.push({ unit, identity });
-        }
         const path = "/run/hc-" + role + "/heartbeat.json";
         const report = {
           role,

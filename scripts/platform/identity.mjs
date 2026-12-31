@@ -1,5 +1,5 @@
 // Offline import for a fresh realm only. No users, passwords, tokens or imported realm exports.
-import { writeFileSync } from "node:fs";
+import { lstatSync, realpathSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { requireState } from "./inventory.mjs";
@@ -130,18 +130,33 @@ export function productionRealm(panel, directory, metrics) {
     ],
   };
 }
+// The operator prepares a private tmpfs directory. Never take a path from the CLI.
+export function stageRealm(dir) {
+  const mount = lstatSync(dir);
+  requireState(
+    mount.isDirectory() &&
+      realpathSync(dir) === dir &&
+      mount.uid === process.getuid() &&
+      (mount.mode & 0o777) === 0o700,
+  );
+  const read = (name) =>
+    protectedFile(dir + "/" + name, 256)
+      .toString()
+      .trim();
+  const output = productionRealm(
+    read("panel"),
+    read("directory"),
+    read("metrics"),
+  );
+  writeFileSync(dir + "/staff-realm.json", JSON.stringify(output), {
+    mode: 0o600,
+    flag: "wx",
+  });
+}
 if (import.meta.main) {
   try {
-    const read = (path) => protectedFile(path, 256).toString().trim();
-    const output = productionRealm(
-      read(process.argv[2]),
-      read(process.argv[3]),
-      read(process.argv[5]),
-    );
-    writeFileSync(process.argv[4], JSON.stringify(output), {
-      mode: 0o600,
-      flag: "wx",
-    });
+    requireState(process.argv.length === 2);
+    stageRealm("/run/hc/realm");
   } catch {
     console.error("Fresh realm generation refused");
     process.exitCode = 1;

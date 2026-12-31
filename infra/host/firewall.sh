@@ -11,8 +11,8 @@ exec 9>lock
 flock -w 60 9
 tool=/opt/hc-control/infra/host/firewall.sh
 verify(){
- local target=$1
- [[ -f $target && ! -L $target && $(stat -c%u "$target") == 0 && $(sha256sum "$target"|cut -c1-64) == "$2" ]]
+ local target=$1 expected=$2
+ [[ -f $target && ! -L $target && $(stat -c%u "$target") == 0 && $(sha256sum "$target"|cut -c1-64) == "$expected" ]]
  nft --check -f "$target"
 }
 case "$1" in

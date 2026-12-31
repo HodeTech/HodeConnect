@@ -451,49 +451,24 @@ export async function dashboard(ui, user, navigate) {
     if (!user.management || user.grants.some((g) => g.scope !== user.scope))
       output.append(entries(data.apps));
   }
-  function platform(p, current, create = false) {
-    const heading = el("h2", t("Platform sağlığı", "Platform health"));
-    const card = box("card platform-health", heading);
-    if (!p) {
-      card.append(
-        el(
-          "p",
-          t(
-            "Envanter doğrulanamadı. Servis gözlemini kontrol edin.",
-            "Inventory unavailable. Check service monitoring.",
-          ),
-          "attention",
-        ),
+  function platformState(verified, expected) {
+    if (!verified)
+      return t(
+        "Güncel durum doğrulanamadı · son gözlem",
+        "Status unverified · last observation",
       );
-      return card;
-    }
-    const oldest = Math.min(
-      ...[p.api, p.worker, p.intake].map((s) => Date.parse(s.observed)),
+    if (!expected) return t("Bağlı uygulama yok", "No connected applications");
+    return (
+      t("Bağlı uygulama sayısı · ", "Connected applications · ") + num(expected)
     );
-    const remaining = oldest + 30000 - Date.now();
-    const fresh = current && remaining > 0 && remaining <= 32000;
-    const verified = fresh && p.verified;
-    const state = verified
-      ? p.api.expected
-        ? t("Bağlı uygulama sayısı · ", "Connected applications · ") +
-          num(p.api.expected)
-        : t("Bağlı uygulama yok", "No connected applications")
-      : t(
-          "Güncel durum doğrulanamadı · son gözlem",
-          "Status unverified · last observation",
-        );
-    const meta = el(
-      "p",
-      t("Üretim", "Production") +
-        " · " +
-        p.image.slice(0, 12) +
-        " · " +
-        t("Nesil ", "Generation ") +
-        p.generation,
-    );
-    const callout = el("strong", state, verified ? "" : "attention");
-    callout.setAttribute("role", "status");
-    card.append(meta, callout);
+  }
+  function instanceState(fresh, s) {
+    if (!fresh) return t("Eski ölçüm", "Stale");
+    if (!s.healthy || s.expected !== s.running)
+      return t("Kontrol gerekli", "Check required");
+    return s.expected ? t("Çalışan", "Running") : t("Boşta", "Idle");
+  }
+  function platformNote(phase, fresh, verified) {
     const guidance = {
       prepare: t(
         "Ön kontroller sürüyor. Ağ ve kimlik eşlemesini inceleyin.",
@@ -526,13 +501,50 @@ export async function dashboard(ui, user, navigate) {
         "Ölçüm güncel değil. Yenileyin veya platform işletmecisine başvurun.",
         "Observation out of date. Refresh or contact the platform operator.",
       );
-    else if (!verified && p.phase === "committed")
+    else if (!verified && phase === "committed")
       note.textContent = t(
         "Beklenen servisler doğrulanamadı. İşletmeciyle kapsamı ve servis kayıtlarını inceleyin.",
         "Expected services could not be verified. Review scope and service records with the operator.",
       );
-    else note.textContent = guidance[p.phase];
-    card.append(note);
+    else note.textContent = guidance[phase];
+    return note;
+  }
+  function platform(p, current, create = false) {
+    const heading = el("h2", t("Platform sağlığı", "Platform health"));
+    const card = box("card platform-health", heading);
+    if (!p) {
+      card.append(
+        el(
+          "p",
+          t(
+            "Envanter doğrulanamadı. Servis gözlemini kontrol edin.",
+            "Inventory unavailable. Check service monitoring.",
+          ),
+          "attention",
+        ),
+      );
+      return card;
+    }
+    const oldest = Math.min(
+      ...[p.api, p.worker, p.intake].map((s) => Date.parse(s.observed)),
+    );
+    const remaining = oldest + 30000 - Date.now();
+    const fresh = current && remaining > 0 && remaining <= 32000;
+    const verified = fresh && p.verified;
+    const state = platformState(verified, p.api.expected);
+    const meta = el(
+      "p",
+      t("Üretim", "Production") +
+        " · " +
+        p.image.slice(0, 12) +
+        " · " +
+        t("Nesil ", "Generation ") +
+        p.generation,
+    );
+    const callout = el("strong", state, verified ? "" : "attention");
+    callout.setAttribute("role", "status");
+    card.append(meta, callout);
+    card.append(platformNote(p.phase, fresh, verified));
     const grid = box("platform-grid");
     for (const [label, s] of [
       ["REST API", p.api],
@@ -545,17 +557,7 @@ export async function dashboard(ui, user, navigate) {
           el("b", label),
           el(
             "span",
-            s.running +
-              " / " +
-              s.expected +
-              " · " +
-              (!fresh
-                ? t("Eski ölçüm", "Stale")
-                : s.healthy && s.expected === s.running
-                  ? s.expected
-                    ? t("Çalışan", "Running")
-                    : t("Boşta", "Idle")
-                  : t("Kontrol gerekli", "Check required")),
+            s.running + " / " + s.expected + " · " + instanceState(fresh, s),
           ),
           el("small", s.observed.slice(0, 19).replace("T", " ") + " UTC"),
         ),

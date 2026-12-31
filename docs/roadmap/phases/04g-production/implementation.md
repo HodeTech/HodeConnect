@@ -82,3 +82,11 @@ Yayın sahibi ve işletmeci için durum kaydı. Başlangıç `3abbd7f`, yerel uy
 - Geri dönüşte gerçek trafik açmadan dur. Bağımsız kayıtlar ve işlem durumunu uzlaştır. İlk kurulumda geri dönülecek çalışma sürümü yoktur. Sonraki geçişlerde yalnız uyumlu, doğrulanmış ve yeniden imzalanmış önceki sürüm seçilebilir. Denemeyi, eski yetkiyi veya sonuçsuz gönderimi yeniden başlatma.
 
 **Karar.** 12 görevde yerel sonuç kaydedildi. [T117–129](../../acceptance.md#m4g) için saha kabulü verilmedi. İki hazır üretim makinesinde yıkıcı test yapılmayacak. Sürekli yük, kapasite ve kurtarma süresi ölçülmedi. Hedefe geçiş yeni onayla başlar.
+
+## PR 11
+
+1 Ocak 2027 · M4g-02, M4g-04…10 · İlk SonarCloud taramasının 36 kaydı. [Çıktı yolu](../../../../scripts/platform/identity.mjs) korumalı dizine sabitlendi. [Yazma testi](../../../../scripts/platform/identity.test.mjs) eski argümanları, izinleri, bağlantıyı ve aynı çıktının üzerine yazmayı denetler. [Dış gözlem](../../../../scripts/platform/attest.mjs) kanıt adlarını tam küme olarak karşılaştırır. [Linux test imajı](../../../../checks/pair.Dockerfile) varsayılan olarak ayrıcalıksızdır. Yalnız [ağsız makine testi](../../../../checks/pair-linux.sh) nftables ve geçici SSH sunucusunu kurmak için açıkça root kullanır.
+
+[Özel tünel adresleri](../../../../scripts/platform/vpn.mjs) ağ üretimi ve ölçümlerde ortaktır. [Plan denetimi](../../../../infra/pair/check-plan.py), süreç denetleyicisi, yönetici ekranı ve teslimat kararları daha küçük işlevlere ayrıldı. [Kontrol şemasının](../../../../infra/host/inventory.sql) özet doğrulaması [deneme kayıtları](../../../../infra/host/trial.sql) ile ortaktır. [PostgreSQL testi](../../../../scripts/platform/journal-check.mjs) yanlış uzunluğu ve büyük harfi reddeder.
+
+Doğrulama ortamı yukarıdaki yerel kurulumdur. `pnpm verify`, `pnpm test:pair`, `pnpm test:portal` ve `pnpm docs:change --base origin/main` ile denetle. T119 ve T121–127 saha kanıtları ayrıca gerekir. REST ve personel sözleşmeleri değişmedi. Yeni kurulumda iki kontrol SQL dosyasını aynı sürümden sırayla kullan. Geri dönüşte imzalı önceki denetleyiciyi ve ona ait veritabanı dönüş noktasını birlikte doğrula. Sağlayıcı erişimi kapalı kalır.

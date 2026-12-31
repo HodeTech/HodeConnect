@@ -214,6 +214,16 @@ function config(dir) {
     next: read("inventory.json"),
   };
 }
+function readObservations(c, phase) {
+  let proof, vpn;
+  try {
+    proof = c.read("external.json");
+    if (phase === "observe") vpn = c.read("vpn.json");
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+  }
+  return { proof, vpn };
+}
 async function install() {
   const dir = "/etc/hc/release",
     c = config(dir),
@@ -258,13 +268,7 @@ async function install() {
         const stop = performance.now() + (phase === "observe" ? 9000 : 60000);
         for (;;) {
           requireState(performance.now() < stop);
-          let proof, vpn;
-          try {
-            proof = c.read("external.json");
-            if (phase === "observe") vpn = c.read("vpn.json");
-          } catch (e) {
-            if (e.code !== "ENOENT") throw e;
-          }
+          const { proof, vpn } = readObservations(c, phase);
           if (
             proof?.decision?.request === fingerprint(req) &&
             (phase !== "observe" || vpn?.decision?.request === fingerprint(req))

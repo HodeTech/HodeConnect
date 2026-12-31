@@ -217,7 +217,7 @@ async function sign(mode, dir, signing, out) {
   console.log(
     JSON.stringify(summary, null, 2).replace(
       /[\p{Cf}\u007f-\u009f\u2028\u2029]/gu,
-      (ch) => "\\u{" + ch.codePointAt(0).toString(16) + "}",
+      (ch) => String.raw`\u{` + ch.codePointAt(0).toString(16) + "}",
     ),
   );
   return approve(d, trust, "TEK DENEME", signing, out, (p) =>

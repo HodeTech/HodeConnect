@@ -297,6 +297,13 @@ export async function deployPair(db, packet, config, supervise) {
     await db.query("select pg_advisory_unlock(42107,1)");
   }
 }
+function serviceChecks(record, plan, group) {
+  if (record) return ["inventory", "api", "worker", "feedback"];
+  const phases = [];
+  if (plan.route !== "management" || group) phases.push("api");
+  if (group || plan.route.startsWith("ses-")) phases.push("feedback");
+  return phases;
+}
 async function installRelease(
   db,
   value,
@@ -385,14 +392,7 @@ async function installRelease(
     });
     for (const phase of [
       "verify",
-      ...(record
-        ? ["inventory", "api", "worker", "feedback"]
-        : plan.route === "management" && !group
-          ? []
-          : ["api"]),
-      ...(!record && (group || plan.route.startsWith("ses-"))
-        ? ["feedback"]
-        : []),
+      ...serviceChecks(record, plan, group),
       "paused",
       "directory",
       "panel",

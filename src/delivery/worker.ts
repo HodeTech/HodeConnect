@@ -75,6 +75,28 @@ function requireHandoff(app: App, port: ProviderPort) {
   )
     throw new Error("Unsupported commercial handoff");
 }
+function settleDispatch(
+  store: Store,
+  app: App,
+  job: RenderedMail,
+  mail: RenderedMail,
+  port: ProviderPort,
+  result: DispatchResult,
+  rehearsal?: ReturnType<typeof rehearsalPort>,
+) {
+  if (result.outcome === "accepted") {
+    if (app.route.type === "sink" && port instanceof Sink)
+      return store.settleSink(app, mail, result.receiptId);
+    if (rehearsal)
+      return store.settleRehearsal(
+        app,
+        mail,
+        result.receiptId,
+        rehearsal.feedback(store.clock()),
+      );
+  }
+  return store.settle(app, job, result);
+}
 export async function dispatch(
   store: Store,
   app: App,
@@ -134,19 +156,6 @@ export async function dispatch(
     }
     measure?.(result);
   }
-  if (
-    app.route.type === "sink" &&
-    port instanceof Sink &&
-    result.outcome === "accepted"
-  ) {
-    await store.settleSink(app, mail, result.receiptId);
-  } else if (rehearsal && result.outcome === "accepted") {
-    await store.settleRehearsal(
-      app,
-      mail,
-      result.receiptId,
-      rehearsal.feedback(store.clock()),
-    );
-  } else await store.settle(app, job, result);
+  await settleDispatch(store, app, job, mail, port, result, rehearsal);
   return true;
 }

@@ -9,7 +9,7 @@ CREATE TABLE hc_control.trials (
  closed timestamptz, UNIQUE(scope,epoch), UNIQUE(scope,message),
  CHECK(isfinite(issued) AND expires>issued AND expires<=issued+interval '1 hour'),
  CHECK((spent IS NULL)=(attempt IS NULL)),
- CHECK(approval ~ '^[0-9a-f]{64}$' AND envelope ~ '^[0-9a-f]{64}$' AND route ~ '^[0-9a-f]{64}$')
+ CHECK(hc_control.valid_digest(approval) AND hc_control.valid_digest(envelope) AND hc_control.valid_digest(route))
 );
 REVOKE ALL ON hc_control.trials FROM PUBLIC;
 CREATE FUNCTION hc_control.trial_target(op uuid, inv text, generation int)
