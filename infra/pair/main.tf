@@ -42,8 +42,8 @@ variable "pair" {
       var.pair.monthly_cents > 0 && var.pair.monthly_cents <= var.pair.approved_cents && floor(var.pair.approved_cents) == var.pair.approved_cents && floor(var.pair.monthly_cents) == var.pair.monthly_cents &&
       var.pair.image_id > 0 && floor(var.pair.image_id) == var.pair.image_id &&
       try(startswith(var.pair.network, "10.") && var.pair.network != "10.238.0.0/16" && format("%s/16", cidrhost(var.pair.network, 0)) == var.pair.network, false) &&
-      alltrue([for v in [var.pair.admin, var.pair.staff] : try(can(cidrnetmask(v)) && format("%s/32", cidrhost(v, 0)) == v && !can(regex("^(0|10|127|169[.]254|192[.]168|172[.](1[6-9]|2[0-9]|3[01])|22[4-9]|23[0-9]|24[0-9]|25[0-5])[.]", v)), false)]) &&
-      (length(var.pair.fresh_ids) == 0 || (var.pair.mode == "fresh" && keys(var.pair.fresh_ids) == tolist(["a", "b"]))) &&
+      alltrue([for v in [var.pair.admin, var.pair.staff] : try(can(cidrnetmask(v)) && format("%s/32", cidrhost(v, 0)) == v && !can(regex("^(0|10|127|169[.]254|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|192[.]168|172[.](1[6-9]|2[0-9]|3[01])|22[4-9]|23[0-9]|24[0-9]|25[0-5])[.]", v)), false)]) &&
+      (length(var.pair.fresh_ids) == 0 || (var.pair.mode == "fresh" && keys(var.pair.fresh_ids) == tolist(["a", "b"]) && length(distinct(values(var.pair.fresh_ids))) == 2 && alltrue([for id in values(var.pair.fresh_ids) : id > 0 && id == floor(id)]))) &&
       keys(var.pair.servers) == tolist(["a", "b"]) &&
       length(distinct([for s in var.pair.servers : lower(s.name)])) == 2 &&
       length(distinct([for s in var.pair.servers : s.key_id])) == 2 &&
@@ -170,7 +170,13 @@ resource "hcloud_server" "fresh" {
     ipv4_enabled = true
     ipv6_enabled = false
   }
-  lifecycle { prevent_destroy = true }
+  lifecycle {
+    prevent_destroy = true
+    postcondition {
+      condition     = length(local.c.fresh_ids) == 0 || try(tonumber(self.id) == local.c.fresh_ids[each.key], false)
+      error_message = "Managed server differs from the independently recorded machine."
+    }
+  }
 }
 locals {
   nodes = local.retain ? { for k, s in data.hcloud_server.existing : k => s.id } : { for k, s in hcloud_server.fresh : k => tonumber(s.id) }

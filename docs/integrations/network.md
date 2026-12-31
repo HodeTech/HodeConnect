@@ -216,3 +216,5 @@ Kimlik yenilemesinde [geçiş sırasını](../runbooks/private.md) izleyin. Dene
 ### Beklenen API iznini sınama
 
 Kurulum testinde her makine kimliğini kendi işiyle doğrulayın. Örneğin yazıcı için `HC_EXPECTED_RIGHT=messages.write pnpm mail:check` çalıştırın. İstemci bağlantı ayarlarını yukarıdaki gibi verin. mTLS denetimi tek hak bekler. Beklenen hak verilmişse birebir eşleşme aranır. Okuyucu için `messages.read`, olay tüketicisi için `events.read` kullanın. `--probe` bağlantı sınamasıdır. Aktif kimliğin yetkisini karşılaştırmak için aktivasyondan sonra aynı komutu bu seçenek olmadan tekrar çalıştırın. İki işlem de e-posta göndermez.
+
+For dedicated production hosts use the [two-host access procedure](../roadmap/phases/04g-production/hosts.md). A confirmed management path does not open an application network. Verify a product's peer, DNS and mTLS separately after its signed installation.

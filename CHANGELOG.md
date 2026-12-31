@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4g-05…07, M4g-11 · Pin retained server IDs, protect firewall changes with timed rollback and verify SSH archive transfer offline. The owner cancelled the separate load rehearsal. Local results carry no production capacity assurance.
+
 - M4d-14, M4g-05…07 · [Dedicated pair](docs/roadmap/phases/04g-production/hosts.md) adds an OpenTofu root, verified per-role network configuration and encrypted archival utilities. Run a separate installation and restore exercise before accepting either host.
 
 - M4g-01…04 · [Independent installation](docs/roadmap/phases/04g-production/implementation.md) adds signed inventory validation, change journal, role supervision and optional management health in staff 1.7.0. No new REST v2 fields or dispatch permissions.

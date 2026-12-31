@@ -93,3 +93,5 @@ Run [recovery](../../db/staff/recover.sql) and [reinstatement](../../db/staff/re
 ## M4g-07 · İki ayrı PostgreSQL kümesi
 
 [İki makine prosedürünü](../roadmap/phases/04g-production/hosts.md) her yönde uygulayın. Tabanı, PostgreSQL sistem kimliğini, zaman çizgisini ve WAL sürekliliğini karşılaştırın. Aynı segment için yeniden şifrelenmiş iki kopya varsa ayrı dizinlerde açıp düz içerik özetlerini eşleyin. Farkta durun. Hedef PostgreSQL 16 üzerinde `pg_verifybackup` çalıştırın. Bağımsız erişim kaydı, engellemeler ve yeni olay nesli doğrulanmadan eski yayını açmayın.
+
+For the dedicated pair, follow the [restricted transfer and readback procedure](../roadmap/phases/04g-production/hosts.md). Validate archived WAL including partial segments against the chosen recovery timeline. An SSH receipt alone does not establish a recoverable point. Never run destructive drills on either reserved production machine.

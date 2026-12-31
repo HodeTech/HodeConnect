@@ -8,6 +8,7 @@ StateDirectory=hc-bao
 LogsDirectory=hc-bao
 StateDirectoryMode=0700
 LogsDirectoryMode=0700
+ExecStartPre=/usr/bin/grep -qx b /etc/hc/side
 ExecStart=/opt/hc-tools/bao server -config=/etc/hc/bao/bao.hcl
 Restart=on-failure
 RestartSec=15

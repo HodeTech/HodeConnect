@@ -16,9 +16,16 @@ def expected(mode):
 
 
 def verify(plan, mode, settled):
-    if (plan["variables"]["pair"]["value"]["mode"] != mode or plan.get("errored")
+    pair = plan["variables"]["pair"]["value"]
+    if (pair["mode"] != mode or plan.get("errored")
             or plan.get("complete") is False or plan.get("deferred_changes")
             or plan.get("resource_drift")):
+        raise ValueError
+    # On the second plan an empty or wrong backend must never create another pair.
+    pinned = pair.get("fresh_ids") or {}
+    if mode == "fresh" and settled and not pinned:
+        raise ValueError
+    if settled and plan["output_changes"]["pair_inventory"]["actions"] != ["no-op"]:
         raise ValueError
     remaining = expected(mode)
     for resource in plan["resource_changes"]:
@@ -30,27 +37,56 @@ def verify(plan, mode, settled):
                 or change["actions"] not in ([["no-op"]] if settled else [["create"], ["no-op"]])):
             raise ValueError
         remaining.remove(resource["address"])
+        if resource["address"].startswith("hcloud_server.fresh["):
+            if pinned:
+                if (change["actions"] != ["no-op"]
+                        or str(change["after"]["id"]) != str(pinned[resource["index"]])):
+                    raise ValueError
+            elif change["actions"] != ["create"]:
+                raise ValueError
     if remaining:
         raise ValueError
 
 
 def test():
+    def rejected(plan, mode, settled):
+        try:
+            verify(plan, mode, settled)
+        except ValueError:
+            return
+        raise AssertionError("Unsafe plan accepted")
+
     for mode in ("fresh", "retain"):
-        plan = {"variables": {"pair": {"value": {"mode": mode}}},
+        pair = {"mode": mode}
+        plan = {"variables": {"pair": {"value": pair}},
+                "output_changes": {"pair_inventory": {"actions": ["no-op"]}},
                 "resource_changes": [{"mode": "managed", "address": address,
                                       "change": {"actions": ["no-op"]}}
                                      for address in sorted(expected(mode))]}
+        if mode == "fresh":
+            servers = [r for r in plan["resource_changes"]
+                       if r["address"].startswith("hcloud_server.fresh[")]
+            for resource in servers:
+                resource["change"]["actions"] = ["create"]
+            verify(plan, mode, False)
+            pair["fresh_ids"] = {"a": 91, "b": 92}
+            rejected(plan, mode, False)
+            for resource, (node, machine) in zip(servers, pair["fresh_ids"].items()):
+                resource["index"] = node
+                resource["change"] = {"actions": ["no-op"], "after": {"id": str(machine)}}
+            pair["fresh_ids"]["a"] = 99
+            rejected(plan, mode, True)
+            pair["fresh_ids"]["a"] = 91
         verify(plan, mode, True)
+        plan["output_changes"]["pair_inventory"]["actions"] = ["update"]
+        rejected(plan, mode, True)
+        plan["output_changes"]["pair_inventory"]["actions"] = ["no-op"]
         item = plan["resource_changes"][0]
         for actions in [["create"], ["delete"], ["create", "delete"], ["delete", "create"], ["update"]]:
             item["change"]["actions"] = actions
             if actions == ["create"]:
                 verify(plan, mode, False)
-            try:
-                verify(plan, mode, actions == ["create"])
-            except ValueError:
-                continue
-            raise AssertionError(actions)
+            rejected(plan, mode, actions == ["create"])
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ const iface = z
   .refine((name) => name !== "lo" && !name.startsWith("hc-"));
 const machine = z.strictObject({
   id: z.int().positive(),
-  name: z.string().regex(/^[a-zA-Z0-9-]{1,61}$/),
+  name: z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]{0,60}$/),
   ip,
   publicIf: iface,
   privateIf: iface,
@@ -148,10 +148,8 @@ export function render(raw, approved, side, networkPin, product) {
       .size === 5,
   );
   requireState(
-    x.ip.startsWith("10.") &&
-      !x.ip.startsWith("10.238.") &&
-      x.ip.split(".").slice(0, 3).join(".") ===
-        other.ip.split(".").slice(0, 3).join("."),
+    /^10[.](?!238[.])\d+[.]1[.]2$/.test(c.a.ip) &&
+      c.b.ip === c.a.ip.slice(0, -1) + "3",
   );
   const own = "10.238.30." + (a ? "1" : "2"),
     peer = "10.238.30." + (a ? "2" : "1"),

@@ -10,7 +10,8 @@ for role in api worker intake; do
  if ! getent passwd "$name" >/dev/null; then
    useradd -r -U -M -d /nonexistent -s /usr/sbin/nologin "$name"
  fi
- [[ $(id -u "$name") -ne 0 && $(id -gn "$name") == "$name" ]]
+ [[ $(id -u "$name") -ne 0 && $(id -Gn "$name") == "$name" ]]
+ [[ $(getent passwd "$name" | cut -d: -f6-7) == /nonexistent:/usr/sbin/nologin ]]
  install -d -o root -g "$name" -m 0750 "/etc/hc/instances/$1/$role"
  install -d -o root -g root -m 0755 "/etc/systemd/system/hc-$role@$1.service.d"
  printf '[Service]\nMemoryMax=%sM\nMemorySwapMax=0\n' "$(($2 / 3))" >"/etc/systemd/system/hc-$role@$1.service.d/memory.conf"

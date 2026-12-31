@@ -62,3 +62,7 @@ A ve B → dış yaşam sinyali denetimi ve çevrimdışı kurtarma kopyası
 M4g-01…12 için [çalışma kaydı](../roadmap/phases/04g-production/implementation.md) geçerlidir. Mevcut yönetim planının özeti, her ürünü bağlayan portföy özetiyle değişir. Yönetim kökünün ürün listesi olmadan doğrulanan sürümünü sabitle. Ayrı bir nesil kararıyla tam portföyü, atamaları, ağ ve dönemleri bağla. Etkin uygulamaları tek tek karşılaştır. Bir komşu eklenmesi diğerinin sürecini değiştirmemeli. Panel ancak güncel yönetim yetkisi ile toplu sağlık özetini okuyabilir.
 
 İşletmecinin önceden ayırdığı iki makine yeni kuruluma ayrılmışsa, bağımsız proje, görüntü, temiz disk, SSH ve maliyet kontrolünden sonra mevcut kaynak yolunu kullan. Otomatik kaynak oluşturma, içe aktarma, silme ve yeniden kurma yok. Eski hizmetler, veri veya paylaşım varsa dur. Yalıtılmış prova ve üretim aynı anda aynı proje veya makineyi kullanamaz. Hedef doğrulaması veya yetkili imzası eksik kalırsa yalnız yerel aday üretilir.
+
+## 1 Ocak 2027 · Kaynak kapsamı
+
+İşletmeci iki hazır makineyi yalnız üretime ayırdı. Ek kaynak ve 24 saatlik eşdeğer ortam deneyi iptal edildi. Bu çalışmada sadece yerel geliştirme ve doğrulama yapılır. Yıkıcı deneyleri üretime taşıma. T128 yerel doğru çalışma ile hedefteki kesintisiz boş servis gözlemini ayırır. Sürekli yük, gerçek kapasite ve arızadan dönüş süreleri kanıtlanmadı. İleride ürün açılışı için ilgili ürünün kendi kapasite kararını ayrıca al.

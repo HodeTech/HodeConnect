@@ -11,11 +11,17 @@ grep -qx 'ID=ubuntu' /etc/os-release
 grep -qx 'VERSION_ID="24.04"' /etc/os-release
 [[ $(uname -m) == x86_64 ]]
 [[ ! -e /etc/hc/side || $(cat /etc/hc/side) == "$1" ]]
+# Service accounts must traverse the root-managed configuration directory.
+# Never broaden permissions on an existing installation to make this pass.
+[[ ! -L /etc/hc && $(stat -c '%u:%g:%a' /etc/hc) =~ ^0:0:7[15][15]$ ]]
 sha256sum --strict --quiet -c "/etc/hc/approved-$1.sha256"
 timedatectl show -p NTPSynchronized --value | grep -qx yes
 /usr/lib/postgresql/16/bin/postgres --version |grep -q ' 16[.]'
 /usr/bin/node -e 'if (+process.versions.node.split(".")[0]!==22)process.exit(1)'
-for tool in nft wg age haproxy pg_verifybackup; do command -v "$tool" >/dev/null; done
+for tool in nft wg wg-quick age haproxy pg_verifybackup pg_basebackup ssh sshd; do command -v "$tool" >/dev/null; done
+if [[ $1 == a ]]; then
+ [[ $(dpkg-query -W -f='${Status}' polkitd) == 'install ok installed' ]]
+fi
 account(){
  local name=$1
  if ! getent passwd "$name" >/dev/null; then
@@ -27,10 +33,12 @@ account(){
 install -d -m 0700 /etc/hc-wireguard
 install -d -m 0755 -o root /etc/hc/peer-backup
 install -d -m 0750 -o root -g postgres /etc/hc/peer-backup/postgres
+install -d -m 0755 -o root -g root /var/empty/hc-incoming
 if ! getent passwd hc-incoming >/dev/null; then
-  useradd -r -U -M -d /nonexistent -s /bin/sh hc-incoming
+  useradd -r -U -M -d /var/empty/hc-incoming -s /bin/sh hc-incoming
 fi
-[[ $(id -u hc-incoming) -ne 0 && $(id -gn hc-incoming) == hc-incoming ]]
+[[ $(id -u hc-incoming) -ne 0 && $(id -Gn hc-incoming) == hc-incoming ]]
+[[ $(getent passwd hc-incoming | cut -d: -f6-7) == /var/empty/hc-incoming:/bin/sh ]]
 install -d -m 0700 -o hc-incoming -g hc-incoming /var/lib/hc-incoming
 install -d -m 0755 /etc/ssh/sshd_config.d
 printf 'DenyUsers hc-incoming\n' >/etc/ssh/sshd_config.d/10-hc-deny-incoming.conf
@@ -38,8 +46,10 @@ local_ip=10.238.30.1
 peer_ip=10.238.30.2
 if [[ $1 == b ]]; then local_ip=10.238.30.2; peer_ip=10.238.30.1; fi
 sed -e "s/@LOCAL@/$local_ip/g" -e "s/@PEER@/$peer_ip/g" infra/host/sshd.conf >/etc/hc/peer-backup/sshd.conf
+runuser -u hc-incoming -- test -x /opt/hc-control/infra/host/receive.sh
+runuser -u postgres -- test -x /opt/hc-control/infra/host/archive.sh
 install -m 0644 infra/host/postgres.conf /etc/hc/postgres.conf
-units=(hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
+units=(hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
  getent group hc-health >/dev/null || groupadd -r hc-health
  for name in hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
@@ -48,7 +58,7 @@ if [[ $1 == a ]]; then
    install -d -o root -g hc-supervisor-"$role" -m 0750 /etc/hc/"$role"
  done
  install -d -m 0700 /etc/hc/health
- install -m 0644 infra/host/hc-supervisor.rules /etc/polkit-1/rules.d/49-hc-supervisor.rules
+ install -D -m 0644 infra/host/hc-supervisor.rules /etc/polkit-1/rules.d/49-hc-supervisor.rules
  units+=(hc-{api,worker,intake,supervisor}@.service hc-health.service hc-health.timer)
 else
  account hc-bao

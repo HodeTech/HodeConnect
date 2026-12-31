@@ -6,7 +6,18 @@ umask 077
 export PATH=/opt/hc-tools:/usr/bin:/bin
 [[ $(cat /etc/hc/side) == b && $BAO_ADDR == https://vault.hodeconnect.internal:8200 && -s $BAO_CACERT ]]
 [[ -z ${BAO_SKIP_VERIFY-} ]]
-bao audit list -format=json | jq -e 'keys | length >= 2' >/dev/null
+# Two mount names can still point to one destination. Count distinct sinks,
+# not names. A raw audit stream must never receive issuance requests.
+bao audit list -detailed -format=json | jq -e '
+  type == "object" and
+  all(.[]; ((.options.log_raw // "false") | tostring) == "false") and
+  ([.[] |
+    if .type == "file" then
+      .options.file_path | select(type == "string" and startswith("/var/log/hc-bao/") and (contains("..") | not))
+    elif .type == "syslog" then "syslog"
+    elif .type == "socket" then .options.address | select(type == "string" and length > 0)
+    else empty end
+  ] | unique | length >= 2)' >/dev/null
 for role in panel kimlik archive vault db-panel db-identity; do
  name="$role.hodeconnect.internal"
  case $role in

@@ -110,7 +110,7 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 1. **M4g-01…04 · [Çalışma modeli ve panel](phases/04g-production/runtime.md).** İmzalı boş kayıt, üç sürekli servis, mevcut imajda kapsam değişikliği ve anlaşılır yönetim akışını birlikte sınayın.
 2. **M4g-05…07 · [İki temiz CX23](phases/04g-production/hosts.md).** M4d-14 ile aynı tanımlardan OpenTofu, özel ağ, VPN, kimlik, kasa, PostgreSQL ve karşılıklı yedekleri hazırlayın.
 3. **M4g-08…10 · [Sürekli işletim](phases/04g-production/operations.md).** Yetki yenileme, bağımsız alarm, kurulum ve geri dönüş araçlarını tamamlayın.
-4. **M4g-11…12 · [Saha kararı](phases/04g-production/qualification.md).** Önce yalıtılmış 24 saatlik yük ve kesinti provası yapın. Temiz üretim kurulumunda ayrı imza, panel, servis ve geri yükleme kanıtlarıyla platformu kabul edin. Sonra ayrıca izinli sağlayıcı denemesini yapıp tekrar boş duruma dönün.
+4. **M4g-11…12 · [Saha kararı](phases/04g-production/qualification.md).** Ayrı prova iptal edildi. Yerel sentetik sonuçları kapasite taahhüdünden ayırın. Temiz üretim kurulumunda ayrı imza, panel, servis ve geri yükleme kanıtlarıyla platformu kabul edin. Sonra ayrıca izinli sağlayıcı denemesini yapıp tekrar boş duruma dönün.
 
 **M4g’den sonra · Ürünleri ayrı ayrı bağlayın.** Her ürün için kendi [CI sabitlemesini](../integrations/compatibility.md), ağ ve kimliklerini, haklarını, göndericisini ve sağlayıcı kanıtını aynı dağıtım adayıyla doğrulayın. [PR #10 kopyaları](phases/04f-fleet/step6.md#pr-10-uyumluluğu) yerel ölçümdür. [M4f](phases/04f-fleet/README.md) kapsamında ayrı kapalı kurulum kararı alın. [M4 geçiş koşullarını](phases/04-rollout/README.md) tamamlamadan gerçek ürün gönderimi açmayın.
 

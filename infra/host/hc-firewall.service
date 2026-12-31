@@ -1,0 +1,13 @@
+[Unit]
+Description=Load the last confirmed HodeConnect firewall table
+Before=network-pre.target
+Wants=network-pre.target
+DefaultDependencies=no
+After=local-fs.target
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStartPre=/usr/sbin/nft --check -f /etc/hc/firewall/approved.nft
+ExecStart=/usr/sbin/nft -f /etc/hc/firewall/approved.nft
+[Install]
+WantedBy=sysinit.target

@@ -693,7 +693,7 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 | T125 | İşletmeci cihazı kapalıyken en az iki yetki devri, kesik yenileme, süre bitimi, duraklatma ve soğuk açılış dene. | Taze kanıtla aynı haklar sürer. Kesinti izin genişletmez. Kilitli kasa insan müdahalesini açıkça bildirir. |
 | T126 | Sıfır envanter, beklenen tek örneğin kaybı, bütün serilerin kaybı ve iki makine kesintisi dene. | Gerçek boşluk yanlış alarm üretmez. Eksik gözlem bildirilir. Bağımsız alıcı, teyit, yedek yol ve kapanışın süreleri kayıtlı. |
 | T127 | Temiz ve ikinci imzalı yayını, bozuk makbuzu, yarım kurulumu ve eski onayı dene. | Gerçek VPN ile en az 900 saniye eksiksiz gözlem. İmza tek kullanımlı. Yalnız yönetim yazması ayrıca açılabilir. |
-| T128 | İki sentetik kapsamla 24 saat, iki kat pik, 5 ve 10 kapsam ölçümü, kesinti ve hedefte bağımsız dönüş dene. | [Hizmet ve kurtarma hedefleri](phases/04g-production/qualification.md) sağlanır. Sızıntı, açıklanamayan kayıp ve tekrar yok. Üretimde sıfır ürün doğrulanır. |
+| T128 | Yalnız yerelde sentetik yük, kesinti ve geri okuma dene. Ayrı 24 saatlik prova iptal edildi. Hedefte kesintisiz boş platform gözlemi yap. | [Kapasite ve kurtarma hedefleri](phases/04g-production/qualification.md) ölçülmediyse açıkça kaydedilir. Sızıntı, açıklanamayan kayıp ve tekrar yok. Üretimde sıfır ürün doğrulanır. |
 | T129 | Platform kabulünden sonra süreli yetkili deneme kapsamıyla ilk sağlayıcı ve ayrıca onaylı tek gerçek teslimatı doğrula. | API, sağlayıcı, alıcı, olay ve maliyet eşleşir. Belirsizlikte tekrar yok. Deneme yetkisi kaldırılmış ve boş durum doğrulanmış. |
 
 **Kapanış.** T117 ve T118–128 platformun saha kabulü için birlikte gerekir. T129 ayrıca gerçekleşmeden ilk sağlayıcı ve M4g kapanmaz. Bu satırlar hiçbir ürünün canlı kullanım iznini, M3 veya M4f kabulünü devralmaz. [Kapsam ve kanıt formu](phases/04g-production/qualification.md) her sürümde yenilenir.
@@ -703,3 +703,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **M4g-01…04 · 31 Aralık 2026 · Codex.** [T118–121 yerel deneyleri](phases/04g-production/runtime.md) imzalı envanter, rol farkları ve eksik gözlemle sınırlıdır. Hedef kurulum ve ürün gönderimi açık kalır.
 
 **M4d-14 ve M4g-05…07 · 1 Ocak 2027 · Codex.** [T117, T122–124](phases/04g-production/hosts.md) için OpenTofu 1.13.13 ile yedi sahte plan ve yalıtılmış Ubuntu 24.04 üzerinde iki nftables kuralı, HAProxy kimlik yapılandırması, systemd birim söz dizimi ve şifreli örnek dosya geri okuması geçti. systemd deneyi servis başlatmaz. Temiz kurulum, gerçek kimlik ve tam geri yükleme bekliyor.
+
+**M4g-05…07, M4g-11 · 1 Ocak 2027 · Codex.** İkinci turda 13 sahte OpenTofu testi, dört ağ testi, gerçek yalıtılmış SSH deneyi, sanal WebAuthn ve PG16 zaman noktasına dönüş geçti. T128'de ayrı yük provası işletmeci kararıyla iptal edildi. T117 ve T122–124 için hedef kanıtı oluşmadı.

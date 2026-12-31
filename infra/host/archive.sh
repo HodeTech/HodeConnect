@@ -13,7 +13,7 @@ limit=1800
 case "$kind" in
  wal)
   [[ $account == postgres && $# == 3 ]]
-  [[ $3 =~ ^([A-F0-9]{24}([.][0-9A-F]{8}[.]backup)?|[A-F0-9]{8}[.]history)$ ]]
+  [[ $3 =~ ^([A-F0-9]{24}([.][0-9A-F]{8}[.]backup|[.]partial)?|[A-F0-9]{8}[.]history)$ ]]
   [[ $2 == "pg_wal/$3" && -s $2 && -f $2 && ! -L $2 ]]
   name=$3
   limit=100

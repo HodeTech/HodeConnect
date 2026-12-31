@@ -11,7 +11,7 @@ docker run --rm --network none --cap-add NET_ADMIN -v "$work:/test:ro" -v "$PWD/
 for n in /test/*.nft; do nft --check -f "$n"; done
 mkdir -p /opt/hc-control/infra /etc/hc/edge /opt/hc-tools
 ln -s /src /opt/hc-control/infra/host
-for exe in /usr/bin/node /opt/hc-tools/bao /usr/sbin/sshd; do
+for exe in /usr/bin/node /opt/hc-tools/bao; do
   if ! test -e "$exe"; then ln -s /usr/bin/true "$exe"; fi
 done
 printf "[Service]\nExecStart=/usr/bin/true\n" >/etc/systemd/system/postgresql.service

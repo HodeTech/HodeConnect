@@ -118,3 +118,15 @@ run "unexpected_existing" {
   providers       = { hcloud = hcloud.retain }
   expect_failures = [hcloud_network.private]
 }
+
+run "carrier_nat" {
+  command = plan
+  variables { pair = merge({ project = "123", environment = "staging", location = "hel1", mode = "fresh", image_id = 44, owner = "sample", network = "10.239.0.0/16", admin = "192.0.2.1/32", staff = "192.0.2.2/32", servers = { a = { name = "node-a", key_id = 111 }, b = { name = "node-b", key_id = 222 } }, monthly_cents = 1400, approved_cents = 1500, expires = "2099-01-01T00:00:00Z" }, { admin = "100.127.1.1/32" }) }
+  expect_failures = [var.pair]
+}
+
+run "repeated_machine" {
+  command = plan
+  variables { pair = merge({ project = "123", environment = "staging", location = "hel1", mode = "fresh", image_id = 44, owner = "sample", network = "10.239.0.0/16", admin = "192.0.2.1/32", staff = "192.0.2.2/32", servers = { a = { name = "node-a", key_id = 111 }, b = { name = "node-b", key_id = 222 } }, monthly_cents = 1400, approved_cents = 1500, expires = "2099-01-01T00:00:00Z" }, { fresh_ids = { a = 91, b = 91 } }) }
+  expect_failures = [var.pair]
+}

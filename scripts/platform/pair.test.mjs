@@ -126,3 +126,20 @@ test("T123 closed product handoff keeps dedicated management routes", () => {
       });
   }
 });
+
+test("T122 network input must preserve the reserved A and B addresses", () => {
+  const nodes = { a: node(2), b: node(1) };
+  const swapped = {
+    ...pair,
+    a: { ...pair.a, ...nodes.a },
+    b: { ...pair.b, ...nodes.b },
+  };
+  assert.throws(() =>
+    render(
+      swapped,
+      fingerprint({ ...common, nodes }),
+      "a",
+      fingerprint(swapped),
+    ),
+  );
+});
