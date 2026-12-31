@@ -14,6 +14,7 @@ import {
   verifyPrivileges,
   verifyRuntime,
 } from "../access/database.js";
+import { status } from "../platform/status.js";
 import { portfolio } from "../platform/portfolio.js";
 import { bind } from "../platform/plan.js";
 import { verifyStaff } from "./permissions.js";
@@ -312,6 +313,13 @@ async function main() {
         }),
       },
       work,
+      () => {
+        try {
+          return status(json("platform.json"), plan.image, work.size);
+        } catch {
+          return null;
+        }
+      },
     ),
     assets(),
     gateway ? (req) => gateway.source(req.socket) : undefined,

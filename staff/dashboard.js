@@ -401,6 +401,7 @@ export async function dashboard(ui, user, navigate) {
       if (group.length) summary(data, group, synthetic);
     }
     if (user.management) {
+      output.prepend(platform(data.platform));
       await draftsSummary().catch((error) => {
         if (error.status && error.status < 500) throw error;
         output.append(
@@ -416,6 +417,106 @@ export async function dashboard(ui, user, navigate) {
       });
     }
     output.append(entries(data.apps));
+  }
+  function platform(p) {
+    const heading = el("h2", t("Platform sağlığı", "Platform health"));
+    const card = box("card", heading);
+    if (!p) {
+      card.append(
+        el(
+          "p",
+          t(
+            "Envanter doğrulanamadı. Servis gözlemini kontrol edin.",
+            "Inventory unavailable. Check service monitoring.",
+          ),
+          "attention",
+        ),
+      );
+      return card;
+    }
+    const state = p.verified
+      ? p.api.expected
+        ? t("Servisler çalışıyor", "Services running")
+        : t("Bağlı uygulama yok", "No connected applications")
+      : t(
+          "Güncel durum doğrulanamadı · son gözlem",
+          "Status unverified · last observation",
+        );
+    const meta = el(
+      "p",
+      t("Üretim", "Production") +
+        " · " +
+        p.image.slice(0, 12) +
+        " · " +
+        t("Nesil ", "Generation ") +
+        p.generation,
+    );
+    const callout = el("strong", state, p.verified ? "" : "attention");
+    callout.setAttribute("role", "status");
+    card.append(meta, callout);
+    const grid = box("overview-metrics");
+    for (const [label, s] of [
+      ["REST API", p.api],
+      [t("Gönderim işçisi", "Delivery worker"), p.worker],
+      [t("Geri bildirim", "Feedback intake"), p.intake],
+    ]) {
+      grid.append(
+        box(
+          "card",
+          el("b", label),
+          el(
+            "span",
+            s.running +
+              " / " +
+              s.expected +
+              " · " +
+              (s.healthy
+                ? s.expected
+                  ? t("Çalışan", "Running")
+                  : t("Boşta", "Idle")
+                : t("Kontrol gerekli", "Check required")),
+          ),
+          el("small", utc(s.observed)),
+        ),
+      );
+    }
+    card.append(
+      grid,
+      el(
+        "p",
+        t(
+          "Servis durumu gönderim izni vermez.",
+          "Service status does not authorize delivery.",
+        ),
+      ),
+    );
+    for (const [label, value] of [
+      [t("Son yedek", "Last backup"), p.backup],
+      [t("Son alarm kontrolü", "Last alert check"), p.alarm],
+      [t("Son sağlayıcı kontrolü", "Last provider check"), p.provider],
+    ]) {
+      card.append(
+        el(
+          "p",
+          label +
+            " · " +
+            (value ? utc(value) : t("Kanıt bekleniyor", "Awaiting evidence")),
+        ),
+      );
+    }
+    card.append(
+      el(
+        "small",
+        t("Kurulum işlemi", "Installation operation") + " · " + p.operation,
+      ),
+    );
+    if (p.verified && !p.api.expected)
+      card.append(
+        button(t("İlk uygulamayı hazırla", "Prepare first application"), () =>
+          navigate("controls", true),
+        ),
+      );
+    return card;
   }
   async function draftsSummary() {
     const status = await command("applicationStatus");

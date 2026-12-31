@@ -1,6 +1,6 @@
 # M4g · Production Readiness ve Bağımsız Servis İşletimi
 
-31 Aralık 2026 · **Planlandı** · [Karar 0026](../../../decisions/0026-independent-operation.md) · [Yerleşim ve kapasite](../04d-application-access/two-host.md) · [T118–129](../../acceptance.md#m4g) · [İş sırası](../../README.md#sıradaki-işler)
+31 Aralık 2026 · **[Uygulama sürüyor](implementation.md)** · [Karar 0026](../../../decisions/0026-independent-operation.md) · [Yerleşim ve kapasite](../04d-application-access/two-host.md) · [T118–129](../../acceptance.md#m4g) · [İş sırası](../../README.md#sıradaki-işler)
 
 **Hedef.** İki yeni ve yalnız HodeConnect’e ayrılmış CX23 üzerinde sıfır bağlı uygulamayla üretime çıkabilmek. Yönetici panele girer, veri ve servis sağlığını görür, kesintiden dönebilir. Bir ürünü daha sonra aynı sürüme ekler, ayrı sınar ve yetkilendirir. İlk kurulum eski makinelerden bağımsızdır. Saha işlemi, gerçek alıcıya gönderim ve satın alma bu planla onaylanmaz.
 
@@ -21,10 +21,10 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 
 | Kimlik | Durum | Sorumlu ve teslim | Kabul | Kayıt |
 | --- | --- | --- | --- | --- |
-| M4g-01 | planned | Platform ve güvenlik. Boş envanter, yayın ve yetki sınırı, bağımlılık ve risk kararı | T118 | [Durum ve yetkiler](runtime.md) |
-| M4g-02 | planned | Backend. Sürekli API, worker ve intake yönetimi, görev yalıtımı ve güvenli kapanış | T119 | [Servis yaşam döngüsü](runtime.md) |
-| M4g-03 | planned | Platform. Mevcut imaja kapsam ekleme, güncelleme, iptal ve çıkarma | T120 | [Envanter değişikliği](runtime.md) |
-| M4g-04 | planned | Panel ve UX. Boş başlangıç, hazırlık, yönlendirmeli kurulum ve kurtarılabilir işlemler | T121 | [Yönetici deneyimi](runtime.md) |
+| M4g-01 | active | Platform ve güvenlik. Boş envanter, yayın ve yetki sınırı, bağımlılık ve risk kararı | T118 | [Durum ve yetkiler](implementation.md) |
+| M4g-02 | active | Backend. Sürekli API, worker ve intake yönetimi, görev yalıtımı ve güvenli kapanış | T119 | [Servis yaşam döngüsü](runtime.md) |
+| M4g-03 | active | Platform. Mevcut imaja kapsam ekleme, güncelleme, iptal ve çıkarma | T120 | [Envanter değişikliği](runtime.md) |
+| M4g-04 | active | Panel ve UX. Boş başlangıç, hazırlık, yönlendirmeli kurulum ve kurtarılabilir işlemler | T121 | [Yönetici deneyimi](runtime.md) |
 | M4g-05 | planned | Altyapı. M4d-14 iki sunuculu OpenTofu çıktısını işletim servislerine bağlama ve yeniden kurma | T117, T122 | [Kurulum](hosts.md) |
 | M4g-06 | planned | Ağ ve güvenlik. VPN, özel DNS, HAProxy, çıkış, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
 | M4g-07 | planned | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |

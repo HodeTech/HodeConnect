@@ -1,3 +1,4 @@
+import type { statusResponse } from "../platform/status.js";
 import { commercial } from "../access/commercial.js";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -232,6 +233,7 @@ export class Service {
     private readonly pool: Pool,
     readonly b: Boundary,
     private readonly work: Map<string, Work>,
+    private readonly platform?: () => z.infer<typeof statusResponse>,
   ) {}
   private searchOptions(a: Actor) {
     const app = a.scope ? this.work.get(a.scope)?.app : null;
@@ -487,7 +489,18 @@ export class Service {
       )
         throw new Denied();
     });
-    return { body: { start, end, apps } };
+    const management =
+      this.b.onboarding &&
+      active === this.b.scopes[0] &&
+      grants.some((g) => g.scope === active);
+    return {
+      body: {
+        start,
+        end,
+        apps,
+        ...(management && { platform: this.platform?.() ?? null }),
+      },
+    };
   }
   private async compareUsage(
     query: Extract<Command, { action: "usage" }>,

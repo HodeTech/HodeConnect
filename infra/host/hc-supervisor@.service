@@ -1,0 +1,28 @@
+[Unit]
+Description=HodeConnect %i supervisor
+After=network-online.target postgresql.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+[Service]
+Type=simple
+User=hc-supervisor-%i
+Group=hc-health
+RuntimeDirectory=hc-%i
+RuntimeDirectoryMode=0750
+WorkingDirectory=/opt/hc-control
+ExecStart=/usr/bin/node scripts/platform/supervisor.mjs %i
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=32
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

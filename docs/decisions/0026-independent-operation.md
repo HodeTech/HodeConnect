@@ -56,3 +56,9 @@ A ve B → dış yaşam sinyali denetimi ve çevrimdışı kurtarma kopyası
 **Geçiş sınırı.** Bu karar yalnız M4g hedefini tanımlar. Saha araçları yeni imza, durdurma, yenileme ve geri dönüş deneylerini geçene kadar eski komutlara yeni anlam verilmez. M4g için iki ürünün CI sonucu aranmaz. İlgili ürünün bağlantı ve canlı kabulü M4f ve M4 içinde yürür. Çoklu ürün kabulünde iki ürünün kanıtı korunur.
 
 **Yeniden açma.** Ürün başına bellek veya bağlantı bütçesi aşılırsa, ortak yönetim başka kapsamın sırrını okuyabiliyorsa, herkese açık olay girişi gerekirse, hizmet seviyesi tek sunucu kaybına kesintisiz dayanmayı gerektirirse veya tek yetkili işletimi değişirse kararı tekrar incele. İlgili değişikliği durdur, gönderimi kapalı tut, [güvenli geri dönüşü](../roadmap/phases/04g-production/qualification.md) uygula.
+
+## Uygulama öncesi inceleme · 31 Aralık 2026
+
+M4g-01…12 için [çalışma kaydı](../roadmap/phases/04g-production/implementation.md) geçerlidir. Mevcut yönetim planının özeti, her ürünü bağlayan portföy özetiyle değişir. Yönetim kökünün ürün listesi olmadan doğrulanan sürümünü sabitle. Ayrı bir nesil kararıyla tam portföyü, atamaları, ağ ve dönemleri bağla. Etkin uygulamaları tek tek karşılaştır. Bir komşu eklenmesi diğerinin sürecini değiştirmemeli. Panel ancak güncel yönetim yetkisi ile toplu sağlık özetini okuyabilir.
+
+İşletmecinin önceden ayırdığı iki makine yeni kuruluma ayrılmışsa, bağımsız proje, görüntü, temiz disk, SSH ve maliyet kontrolünden sonra mevcut kaynak yolunu kullan. Otomatik kaynak oluşturma, içe aktarma, silme ve yeniden kurma yok. Eski hizmetler, veri veya paylaşım varsa dur. Yalıtılmış prova ve üretim aynı anda aynı proje veya makineyi kullanamaz. Hedef doğrulaması veya yetkili imzası eksik kalırsa yalnız yerel aday üretilir.

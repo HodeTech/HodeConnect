@@ -398,7 +398,7 @@ function validate(bytes, proof, expected, now, reference) {
   );
   check(
     info.version === "2.2.0" &&
-      staffContract.info.version === "1.6.0" &&
+      staffContract.info.version === "1.7.0" &&
       paths["/v2/extensions"]?.get?.operationId === "extensions" &&
       paths["/v2/submissions/batch"]?.post?.operationId === "batch" &&
       webhooks?.deliveryEvent?.post?.operationId === "receiveNotification" &&

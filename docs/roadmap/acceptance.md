@@ -699,3 +699,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **Kapanış.** T117 ve T118–128 platformun saha kabulü için birlikte gerekir. T129 ayrıca gerçekleşmeden ilk sağlayıcı ve M4g kapanmaz. Bu satırlar hiçbir ürünün canlı kullanım iznini, M3 veya M4f kabulünü devralmaz. [Kapsam ve kanıt formu](phases/04g-production/qualification.md) her sürümde yenilenir.
 
 **Plan doğrulaması · 31 Aralık 2026 · Codex · M4g-01…12.** Node 22.23.1, pnpm 12.18.0, Python 3.12 ve yerel sentetik ortamda `pnpm verify` ile mevcut 370 servis ve 10 araç testi geçti. `pnpm docs:change` ile `origin/main` ve `origin/development` karşılaştırıldı. Görev sayıları, yeni senaryoların tekil eşleşmesi, faz bağımlılıkları ve doküman bağlantıları incelendi. Bu sonuç planın ve mevcut davranışın kontrolüdür. T117–129 için yeni uygulama, sağlayıcı ve saha kanıtı henüz yok.
+
+**M4g-01…04 · 31 Aralık 2026 · Codex.** [T118–121 yerel deneyleri](phases/04g-production/runtime.md) imzalı envanter, rol farkları ve eksik gözlemle sınırlıdır. Hedef kurulum ve ürün gönderimi açık kalır.

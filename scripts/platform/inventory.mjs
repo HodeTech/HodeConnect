@@ -1,0 +1,177 @@
+// The release owner signs the entire next inventory. No materialized credentials.
+import { createHash, verify } from "node:crypto";
+import { canonicalize } from "json-canonicalize";
+import { z } from "zod";
+import {
+  fingerprint,
+  fullScope,
+  validatePlan,
+} from "../../dist/src/platform/plan.js";
+import { portfolio } from "../../dist/src/platform/portfolio.js";
+import { productNetwork } from "../product-network.mjs";
+export const hash = z.string().regex(/^[0-9a-f]{64}$/);
+export const serial = z.int().positive();
+export const roles = ["api", "worker", "intake"];
+export function requireState(ok, reason = "Platform evidence mismatch") {
+  if (!ok) throw new Error(reason);
+}
+export function pin(key) {
+  requireState(key.type === "public" && key.asymmetricKeyType === "ed25519");
+  return createHash("sha256")
+    .update(key.export({ type: "spki", format: "der" }))
+    .digest("hex");
+}
+export function authenticated(schema, packet, key, expected) {
+  const { decision, signature } = z
+    .strictObject({
+      decision: schema,
+      signature: z.string().regex(/^[a-zA-Z0-9_-]{86}$/),
+    })
+    .parse(packet);
+  const bytes = Buffer.from(signature, "base64url");
+  requireState(
+    pin(key) === expected &&
+      bytes.toString("base64url") === signature &&
+      verify(null, Buffer.from(canonicalize(decision)), key, bytes),
+    "Signature rejected",
+  );
+  return decision;
+}
+export const windowFields = {
+  operation: z.uuid(),
+  issued: serial,
+  until: serial,
+};
+export function inWindow(d, now) {
+  requireState(
+    Number.isSafeInteger(now) &&
+      d.issued <= now &&
+      now < d.until &&
+      d.until - d.issued <= 3600_000,
+    "Approval expired or not yet valid",
+  );
+}
+const boundary = z.strictObject({
+  scope: fullScope,
+  epoch: serial,
+  vault: hash,
+  memoryMiB: serial,
+});
+export const inventory = z.strictObject({
+  type: z.literal("hc.inventory.1"),
+  environment: z.literal("production"),
+  release: hash,
+  root: hash,
+  generation: serial,
+  previous: hash.nullable(),
+  ...windowFields,
+  applications: z.array(boundary).max(31),
+  products: z.array(z.unknown()).max(31),
+  assignments: z.array(z.unknown()).max(31),
+  network: z.unknown().nullable(),
+});
+export function inspect(packet, trust) {
+  const root = validatePlan(trust.root);
+  requireState(
+    root.route === "management" &&
+      root.solo &&
+      !root.products &&
+      root.solo.releaseKey === trust.owner,
+  );
+  const d = authenticated(inventory, packet, trust.key, trust.owner);
+  requireState(
+    d.root === fingerprint(root) && d.release === hash.parse(trust.release),
+  );
+  const n = d.applications.length;
+  requireState(
+    n === d.products.length &&
+      n === d.assignments.length &&
+      (n === 0) === (d.network === null),
+  );
+  const packageData = { products: d.products, assignments: d.assignments };
+  const group = n
+    ? portfolio({ ...root, products: fingerprint(packageData) }, packageData)
+    : null;
+  const wiring = group ? productNetwork(group, d.network) : null;
+  const entries = (group?.plan.entries ?? []).map((e, i) => {
+    const rule = d.applications[i];
+    requireState(
+      rule.scope === e.scope &&
+        rule.vault ===
+          fingerprint({
+            release: d.release,
+            scope: e.scope,
+            epoch: rule.epoch,
+          }),
+    );
+    const peer = d.network.peers.find((p) => p.scope === e.scope);
+    return {
+      id: e.id,
+      scope: e.scope,
+      epoch: rule.epoch,
+      digest: fingerprint({
+        rule,
+        e,
+        peer,
+        endpoint: d.network.endpoint,
+        publicKey: d.network.publicKey,
+      }),
+    };
+  });
+  const budget = z
+    .strictObject({
+      connections: serial,
+      memoryMiB: serial,
+      scopes: z.int().nonnegative(),
+    })
+    .parse(trust.available);
+  requireState(
+    n <= budget.scopes &&
+      (group?.plan.connections.maximum ?? 0) <= budget.connections &&
+      d.applications.reduce((a, x) => a + x.memoryMiB, 0) <= budget.memoryMiB,
+    "Insufficient measured capacity",
+  );
+  return { decision: d, digest: fingerprint(d), entries, wiring };
+}
+export function difference(old, next) {
+  const before = new Map(old?.entries.map((x) => [x.id, x]) ?? []);
+  const after = new Map(next.entries.map((x) => [x.id, x]));
+  const changed = (map, x) => map.get(x.id)?.digest !== x.digest;
+  const stop = [...before.values()].filter((x) => changed(after, x));
+  const start = next.entries.filter((x) => changed(before, x));
+  for (const e of start)
+    requireState(
+      !before.has(e.id) || e.epoch > before.get(e.id).epoch,
+      "Expected a higher epoch",
+    );
+  return { stop, start };
+}
+export function candidate(packet, trust, prior, now) {
+  const next = inspect(packet, trust),
+    d = next.decision;
+  inWindow(d, now);
+  requireState(
+    d.generation === (prior?.decision.generation ?? 0) + 1 &&
+      d.previous === (prior?.digest ?? null),
+  );
+  if (!prior)
+    requireState(
+      !next.entries.length && next.digest === hash.parse(trust.genesis),
+      "Explicit signed empty inventory required",
+    );
+  return { next, delta: difference(prior, next) };
+}
+export function units(entries, role) {
+  z.enum(roles).parse(role);
+  return entries.map(
+    ({ id }) =>
+      "hc-" +
+      role +
+      "@" +
+      z
+        .string()
+        .regex(/^hc_[a-f0-9]{20}$/)
+        .parse(id) +
+      ".service",
+  );
+}

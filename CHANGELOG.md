@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4g-01…04 · [Independent installation](docs/roadmap/phases/04g-production/implementation.md) adds signed inventory validation, change journal, role supervision and optional management health in staff 1.7.0. No new REST v2 fields or dispatch permissions.
+
 ### 31 December 2026 · Independent production operation planned
 
 - M4g-01…12 · [Four delivery steps](docs/roadmap/phases/04g-production/README.md) and [T118–129](docs/roadmap/acceptance.md#m4g) separate the two-host platform, first provider verification and later product onboarding. [Decision 0026](docs/decisions/0026-independent-operation.md) proposes scoped processes and signed configuration changes on a fixed image. No runtime, contract, deployment or access change.

@@ -462,7 +462,7 @@ const doc = {
   openapi: "3.1.0",
   info: {
     title: "HodeConnect private staff",
-    version: "1.6.0",
+    version: "1.7.0",
     description:
       "Check closed sender class enums for marketing before updating clients.",
   },
@@ -487,7 +487,7 @@ const doc = {
     "/staff/v1/command": {
       post: {
         description:
-          "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
+          "Management administrators may receive platform health on overview. A null or unverified report cannot authorize actions. Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         security: [{ session: [] }],
         parameters: [
           {

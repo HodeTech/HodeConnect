@@ -401,6 +401,18 @@ try {
       for (const { name, password } of staffRoles)
         env[name.toUpperCase() + "_DB"] =
           `postgres://${name}:${password}@127.0.0.1:${port}/postgres`;
+    if (process.argv[2] === "test") {
+      const admin = new Pool({
+        connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
+      });
+      try {
+        await (
+          await import("./platform/journal-check.mjs")
+        ).checkJournal(admin);
+      } finally {
+        await admin.end();
+      }
+    }
     if (restore) {
       const { restoreDrill } = await import("./restore.mjs");
       const admin = new Pool({

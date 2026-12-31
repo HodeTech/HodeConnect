@@ -2204,6 +2204,8 @@ async function run() {
       );
       await update();
       const owner = await visit("admin", 320);
+      await owner.getByRole("heading", { name: "Platform sağlığı" }).waitFor();
+      await owner.getByText(/Envanter doğrulanamadı/).waitFor();
       await click(owner, "Tüm kayıtları aç");
       await owner
         .getByRole("heading", { name: "İlk uygulamanızı hazırlayın" })
