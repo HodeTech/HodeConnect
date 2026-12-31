@@ -79,7 +79,7 @@
 
 ## Bugün nerede duruyoruz?
 
-**18 fazdaki 144 görevin** 67’si yerelde doğrulandı (`local`), 10’u sürüyor (`active`), 50’si dış kanıt bekliyor (`blocked`) ve 17’si planlandı (`planned`). [Son kayıtlı kurulumda](phases/04d-application-access/production.md#imzalı-yönetim-yayını) ürün trafiği ve genel gönderim kapalıydı.
+**18 fazdaki 144 görevin** 67’si yerelde doğrulandı (`local`), 13’ü sürüyor (`active`), 51’i dış kanıt bekliyor (`blocked`) ve 13’ü planlandı (`planned`). [Son kayıtlı kurulumda](phases/04d-application-access/production.md#imzalı-yönetim-yayını) ürün trafiği ve genel gönderim kapalıydı.
 
 | Faz | Yerel kabulü tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -97,7 +97,7 @@
 
 M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
-**50 görev `blocked` durumunda.** [M3](phases/03-ses/README.md) için 5, [M4](phases/04-rollout/README.md) için 5, [M4b](phases/04b-console/README.md) için 4, [M4c](phases/04c-platform/README.md) için 10, [M4d](phases/04d-application-access/README.md) için 13, [M4e](phases/04e-messaging/README.md) için 3 ve [M4f](phases/04f-fleet/README.md) için 10 görev dış kanıt bekliyor. Yerel doğrulaması tamamlanan görevlerde de canlı kullanım koşulları ayrıca izleniyor.
+**51 görev `blocked` durumunda.** [M3](phases/03-ses/README.md) için 5, [M4](phases/04-rollout/README.md) için 5, [M4b](phases/04b-console/README.md) için 4, [M4c](phases/04c-platform/README.md) için 10, [M4d](phases/04d-application-access/README.md) için 14, [M4e](phases/04e-messaging/README.md) için 3 ve [M4f](phases/04f-fleet/README.md) için 10 görev dış kanıt bekliyor. Yerel doğrulaması tamamlanan görevlerde de canlı kullanım koşulları ayrıca izleniyor.
 
 **Stockholm SES · son kayıt 25 Aralık.** [İki alan adı ve DKIM](phases/03-ses/qualification.md#stockholm-staging) doğrulandı. [İzinli posta kutusu denemelerinden birinde](phases/03-ses/qualification.md#named-mailbox-exercise) alıcı teslimatı doğruladı. [İzleme izni düzeltildikten sonraki ayrı denemede](phases/03-ses/qualification.md#tracking-override) SES kabulü ile teslimat olayı eşleşti. [Yeni salt okunur kontrol](phases/03-ses/qualification.md#production-access-granted) üretim erişimini (`GRANTED`) doğruladı. Hesap sahibine gelen AWS bildirimi 24 saatte 50.000 alıcı ve saniyede 14 alıcı bildiriyor. Canlı kota ayrıca ölçülmeli. [Eski sandbox başlatıcısı](../runbooks/amazon.md) bu hesapla çalışmaz. Gerçek ürün için hesap ayrımı, gönderici ve kurum kabulü açık.
 
@@ -125,7 +125,7 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 5. **M3 → M4d → M4 · Sağlayıcıyı ve güvenli bağlantıyı doğrula, sonra kontrollü geçişi başlat.** [M3 koşulları](phases/03-ses/README.md) sağlanınca bölge, gönderici, yetki, simülatör olayları, kesinti ve kota kanıtlarını tamamla. M2c, M3 ve M4d kabulünden sonra [M4-01…03](phases/04-rollout/README.md) için gerçek ortam ayrımını, seçilen ürünün eski göndericisinin durduğunu ve bağımsız kurtarmayı doğrula. M4-04 için ayrı onaylı süre, adet ve bütçe ile tek hizmeti dene. M4-05’te kimlik doğrulama iletilerini ayrı değerlendir.
 6. **M4 → M4b → M4c · Yönetim deneyimini hedef ortamda doğrula.** [M4b-01…04](phases/04b-console/README.md) için ayrı kimlik ve ikinci faktör, kalıcı denetim, gerçek defter ve fatura mutabakatı, klavye ve yardımcı teknoloji denemeleri ile yayın sorumlusu onayı gerekiyor. [M4c’nin iki tur kullanıcı çalışmasını](phases/04c-platform/experience.md) ve bağımsız kabulünü kaydet. M4d için gereken ortam kontrolleri M4c fazının kapanmasını beklemez.
 
-**Planlanan 17 görev** M4g-05…12, M4d-14 (iki özel sunucu), M6-08 (isteğe bağlı SMS değerlendirmesi), M8-01…03 ve M9-01…04’tür. [27 Aralık kapsam kararı](../decisions/0021-transport-boundary.md) ve [15 kabul senaryosu](acceptance.md#ortak-taşıma-kabulü) M5–M8’in 15 görevini günceller. Yeni içerik, dil, şablon veya iş kuralı için bu fazları beklemeyin. [Sorumluluk ayrımını](../engineering/product-architecture.md) uygulayın.
+**Planlanan 13 görev** M4g-08…12, M6-08 (isteğe bağlı SMS değerlendirmesi), M8-01…03 ve M9-01…04’tür. [27 Aralık kapsam kararı](../decisions/0021-transport-boundary.md) ve [15 kabul senaryosu](acceptance.md#ortak-taşıma-kabulü) M5–M8’in 15 görevini günceller. Yeni içerik, dil, şablon veya iş kuralı için bu fazları beklemeyin. [Sorumluluk ayrımını](../engineering/product-architecture.md) uygulayın.
 
 - **M5** yerelde doğrulandı. [İki alanın DNS doğrulaması](phases/05-portability/implementation.md#m5-01--bölge-doğrulaması) kaydedildi. Zoho müşteri onayı, veri işleyen kararı, harcama, dış olay girişi ve iki yönlü gerçek geçiş kanıtlarını ayrıca toplayın. İlk SES ürün denemesi için Zoho onayı gerekmez.
 - **[M6](phases/06-service-mail/README.md#uygulama-sırası)** e-posta görevleri M6-01…04 ve M6-06 için yerel T105–109 provalarını tamamladı. M4 saha kabulüyle birlikte aynı sürümde M4e ve M4f kanıtlarını doğrulayın. M6-08 kapsam dışında ve planlı olduğu için fazın genel durumu `active` kalır.

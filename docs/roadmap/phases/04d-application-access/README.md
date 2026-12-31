@@ -48,7 +48,7 @@
 | M4d-11 | blocked | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [✓ Tamamlandı · Olay yönetimi](qualification.md) |
 | M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [✓ Tamamlandı · PR 4 incelemesi ve saha kararı](pr4-review.md) |
 | M4d-13 | blocked | Platform ve operasyon. İlk üründen önce yönetim kurulumu, [Keycloak](production.md#personel-dizini), [SES oturum yenilemesi](production.md#pr-5-oturum-yenileme-incelemesi), gönderici seçimi ve tek yetkili işletim | T09, T15, T19, T41, T42, T46, T52, T57, T60 | [Kurulum, imaj, oturum yenileme ve üretim geçişi](production.md) |
-| M4d-14 | planned | Platform ve operasyon. İki temiz CX23, yeni kimlik ve kasa, özel bağlantılar, iki yönlü şifreli arşiv, bağımsız kurtarma ve kapalı yayın | T17, T41, T48, T52, T60, T87, T89, T100, T117 | [İki sunucunun kurulum ve test planı](two-host.md) |
+| M4d-14 | blocked | Platform ve operasyon. İki temiz CX23, yeni kimlik ve kasa, özel bağlantılar, iki yönlü şifreli arşiv, bağımsız kurtarma ve kapalı yayın | T17, T41, T48, T52, T60, T87, T89, T100, T117 | [İki sunucunun kurulum ve test planı](two-host.md) |
 
 ## İlk dört teslim adımının tarihsel kapsamı
 

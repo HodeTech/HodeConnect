@@ -25,9 +25,9 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 | M4g-02 | active | Backend. Sürekli API, worker ve intake yönetimi, görev yalıtımı ve güvenli kapanış | T119 | [Servis yaşam döngüsü](runtime.md) |
 | M4g-03 | active | Platform. Mevcut imaja kapsam ekleme, güncelleme, iptal ve çıkarma | T120 | [Envanter değişikliği](runtime.md) |
 | M4g-04 | active | Panel ve UX. Boş başlangıç, hazırlık, yönlendirmeli kurulum ve kurtarılabilir işlemler | T121 | [Yönetici deneyimi](runtime.md) |
-| M4g-05 | planned | Altyapı. M4d-14 iki sunuculu OpenTofu çıktısını işletim servislerine bağlama ve yeniden kurma | T117, T122 | [Kurulum](hosts.md) |
-| M4g-06 | planned | Ağ ve güvenlik. VPN, özel DNS, HAProxy, çıkış, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
-| M4g-07 | planned | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
+| M4g-05 | active | Altyapı. M4d-14 iki sunuculu OpenTofu çıktısını işletim servislerine bağlama ve yeniden kurma | T117, T122 | [Kurulum](hosts.md) |
+| M4g-06 | active | Ağ ve güvenlik. VPN, özel DNS, HAProxy, çıkış, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
+| M4g-07 | active | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
 | M4g-08 | planned | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
 | M4g-09 | planned | Operasyon. Üretim izleme, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
 | M4g-10 | planned | Yayın sahibi. İmzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın](qualification.md) |

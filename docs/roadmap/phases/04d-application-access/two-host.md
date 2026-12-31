@@ -76,3 +76,5 @@ Bu sıra hedef bileşenleri gösterir. [M4g saha sırası](../04g-production/qua
 - **Üçüncü özel CX23** ancak ölçümle seçilir. A kaynak sıkıntısı yaşıyorsa uygulama veritabanını ayrı sunucuya taşıma seçeneğini, B’de kasa yalıtımı veya kaynak sınırı sorunluysa izleme ve arşivi ayırmayı değerlendirin. Kurtarma süresi sağlanamıyorsa öncelik yedek çalışma kapasitesidir. Bir makineyi aynı anda bu üç ihtiyaca tahsis etmeyin.
 
 **Doğrulama sınırı.** Bu kayıt bir plan incelemesidir. [Plan testleri](../../../../test/platform.test.ts), [kurulum provası](../../../../scripts/deploy-check.mjs) ve [ağ testleri](../../../../scripts/product-network.test.mjs) yeni yerleşimle genişletilmelidir. Ücretli kaynak açılmadı, sunucuya erişilmedi. Plan geri çekilirse otomatik uygulama yapılmaz. Kurulum sırasında sorun çıkarsa yeni erişim ve gönderim kapalı tutulur, bağımsız konsol ve yedekler korunur. Silme veya yeniden kurma ayrı karar gerektirir.
+
+**M4d-14 · 1 Ocak 2027.** [M4g kurulum kaydı](../04g-production/hosts.md) ve [çift kökü](../../../../infra/pair/main.tf) T117’nin yerel kısmını başlattı. Hedefte iki ayrı makine kanıtı bekleniyor.

@@ -89,3 +89,7 @@ Run [recovery](../../db/staff/recover.sql) and [reinstatement](../../db/staff/re
 ### Ticari kapsamın geri yüklenmesi
 
 [Kapalı kurtarmada](commercial.md#tanığı-uzlaştırma) yetkili kayıt defterine göre her kapsamın değişmez akış doğrulayıcısını sınayın. `v1-commercial` bulunan kurulum eski ikiliye dönemez. [Yerel prova](../../scripts/restore.mjs) imzalı ticari kuyruk karşılaştırmasını, bağımsız akış etiketini, yanlış trafik türü reddini ve kurtarma bağlantısıyla duraklatılmış kuyruğun iş vermediğini sınar. Etkin olması beklenen ticari kapsamı duraklattığınızda aynı güncel ölçümde `hodeconnect_commercial_expected=1`, `hodeconnect_paused=1`, `hodeconnect_commercial_ready=0` arayın. Eksik bir değeri sıfır saymayın. Sahada yedek sonrasındaki `hm_control` anahtar ve sertifika iptallerini, son bağı, ürünün kalıcı tercihlerini, vazgeçilen niyetleri ve sağlayıcı kanıtlarını bağımsız kayıtlarla uzlaştırın. Yeni olay neslinde tüm tüketiciler uzlaşana ve işleyen iptal yolu doğrulanana kadar gönderim kapalı kalır.
+
+## M4g-07 · İki ayrı PostgreSQL kümesi
+
+[İki makine prosedürünü](../roadmap/phases/04g-production/hosts.md) her yönde uygulayın. Tabanı, PostgreSQL sistem kimliğini, zaman çizgisini ve WAL sürekliliğini karşılaştırın. Aynı segment için yeniden şifrelenmiş iki kopya varsa ayrı dizinlerde açıp düz içerik özetlerini eşleyin. Farkta durun. Hedef PostgreSQL 16 üzerinde `pg_verifybackup` çalıştırın. Bağımsız erişim kaydı, engellemeler ve yeni olay nesli doğrulanmadan eski yayını açmayın.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4d-14, M4g-05…07 · [Dedicated pair](docs/roadmap/phases/04g-production/hosts.md) adds an OpenTofu root, private role-specific configuration and encrypted archival utilities. Run a separate installation and restore exercise before accepting either host.
+
 - M4g-01…04 · [Independent installation](docs/roadmap/phases/04g-production/implementation.md) adds signed inventory validation, change journal, role supervision and optional management health in staff 1.7.0. No new REST v2 fields or dispatch permissions.
 - M4g-01…04 · Both reviews covered scoped launch permits, stale report handling and signed recovery for interrupted installation work.
 

@@ -84,3 +84,9 @@ for profile in panel products; do
   cat "$work/$profile.nft"
 } | sudo unshare --net nft --check -f -
 done
+
+HC_PAIR_PARSE="$work" node --test scripts/platform/pair.test.mjs
+for node in a b; do
+  sudo unshare --net nft --check -f "$work/$node.nft"
+done
+systemd-analyze verify infra/host/hc-{supervisor,api,worker,intake}@.service infra/host/hc-health.{service,timer}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Store a verified encrypted %i copy on peer
+After=network-online.target
+[Service]
+Type=oneshot
+User=postgres
+UMask=0077
+ExecStart=/opt/hc-control/infra/host/archive.sh %i
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+TimeoutStartSec=1h
+LimitCORE=0

@@ -701,3 +701,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **Plan doğrulaması · 31 Aralık 2026 · Codex · M4g-01…12.** Node 22.23.1, pnpm 12.18.0, Python 3.12 ve yerel sentetik ortamda `pnpm verify` ile mevcut 370 servis ve 10 araç testi geçti. `pnpm docs:change` ile `origin/main` ve `origin/development` karşılaştırıldı. Görev sayıları, yeni senaryoların tekil eşleşmesi, faz bağımlılıkları ve doküman bağlantıları incelendi. Bu sonuç planın ve mevcut davranışın kontrolüdür. T117–129 için yeni uygulama, sağlayıcı ve saha kanıtı henüz yok.
 
 **M4g-01…04 · 31 Aralık 2026 · Codex.** [T118–121 yerel deneyleri](phases/04g-production/runtime.md) imzalı envanter, rol farkları ve eksik gözlemle sınırlıdır. Hedef kurulum ve ürün gönderimi açık kalır.
+
+**M4d-14 ve M4g-05…07 · 1 Ocak 2027 · Codex.** [T117, T122–124](phases/04g-production/hosts.md) için OpenTofu 1.13.13 ile yedi sahte plan ve yalıtılmış Ubuntu 24.04 üzerinde iki nftables kuralı, HAProxy kimlik yapılandırması, systemd birim söz dizimi ve şifreli örnek dosya geri okuması geçti. systemd deneyi servis başlatmaz. Temiz kurulum, gerçek kimlik ve tam geri yükleme bekliyor.

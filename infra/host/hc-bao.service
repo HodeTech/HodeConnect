@@ -1,0 +1,23 @@
+[Unit]
+Description=HodeConnect internal secrets and issuing authority
+After=network-online.target
+[Service]
+User=hc-bao
+Group=hc-bao
+StateDirectory=hc-bao
+LogsDirectory=hc-bao
+StateDirectoryMode=0700
+LogsDirectoryMode=0700
+ExecStart=/opt/hc-tools/bao server -config=/etc/hc/bao/bao.hcl
+Restart=on-failure
+RestartSec=15
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+MemoryMax=420M
+MemorySwapMax=0
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

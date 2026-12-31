@@ -1,0 +1,57 @@
+#!/bin/bash
+# Provision only a dedicated, independently identified Ubuntu target. Never
+# activate network rules, create owner credentials, or start a release here.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /opt/hc-control
+[[ $EUID == 0 && $# == 2 && $1 =~ ^[ab]$ && $2 =~ ^[a-f0-9]{64}$ ]]
+[[ $(sha256sum /etc/machine-id|cut -c1-64) == "$2" ]]
+grep -qx 'ID=ubuntu' /etc/os-release
+grep -qx 'VERSION_ID="24.04"' /etc/os-release
+[[ $(uname -m) == x86_64 ]]
+[[ ! -e /etc/hc/side || $(cat /etc/hc/side) == "$1" ]]
+sha256sum --strict --quiet -c "/etc/hc/approved-$1.sha256"
+timedatectl show -p NTPSynchronized --value | grep -qx yes
+/usr/lib/postgresql/16/bin/postgres --version |grep -q ' 16[.]'
+/usr/bin/node -e 'if (+process.versions.node.split(".")[0]!==22)process.exit(1)'
+for tool in nft wg age haproxy pg_verifybackup; do command -v "$tool" >/dev/null; done
+account(){
+ local name=$1
+ if ! getent passwd "$name" >/dev/null; then
+   useradd -r -U -M -d /nonexistent -s /usr/sbin/nologin "$name"
+ fi
+ [[ $(id -u "$name") -ne 0 && $(id -gn "$name") == "$name" ]]
+ install -d -m 0750 -o root -g "$name" "/etc/hc/${name#hc-}"
+}
+install -d -m 0700 /etc/hc-wireguard
+install -d -m 0755 -o root /etc/hc/archive
+install -m 0644 infra/host/postgres.conf /etc/hc/postgres.conf
+units=(hc-backup@.service hc-backup@.timer)
+if [[ $1 == a ]]; then
+ getent group hc-health >/dev/null || groupadd -r hc-health
+ for name in hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
+ usermod -aG hc-health hc-panel
+ for role in api worker intake; do
+   install -d -o root -g hc-supervisor-"$role" -m 0750 /etc/hc/"$role"
+ done
+ install -d -m 0700 /etc/hc/health
+ install -m 0644 infra/host/hc-supervisor.rules /etc/polkit-1/rules.d/49-hc-supervisor.rules
+ units+=(hc-{api,worker,intake,supervisor}@.service hc-health.service hc-health.timer)
+else
+ account hc-bao
+ account hc-bao-archive
+ install -D -m 0644 infra/host/hc-backup@vault.service.d/identity.conf /etc/systemd/system/hc-backup@vault.service.d/identity.conf
+ account hc-keycloak
+ install -d -m 0700 -o hc-keycloak -g hc-keycloak /opt/hc-tools/keycloak/data
+ install -m 0640 -o root -g hc-keycloak infra/host/keycloak.conf /etc/hc/keycloak/keycloak.conf
+ install -m 0640 -o root -g hc-bao infra/host/bao.hcl /etc/hc/bao/bao.hcl
+ units+=(hc-bao.service hc-keycloak.service)
+fi
+for unit in "${units[@]}"; do
+ install -m 0644 "infra/host/$unit" "/etc/systemd/system/$unit"
+done
+systemd-analyze verify "${units[@]}"
+systemctl daemon-reload
+printf '%s\n' "$1" >/etc/hc/side
+printf 'Prepared host %s. Services remain disabled until independently verified.\n' "$1"
