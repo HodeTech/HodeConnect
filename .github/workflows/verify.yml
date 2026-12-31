@@ -63,6 +63,7 @@ jobs:
           tofu -chdir=infra/pair init -backend=false -lockfile=readonly
           tofu -chdir=infra/pair validate
           tofu -chdir=infra/pair test
+          python3 infra/pair/check-plan.py --test
           node scripts/staff-contract.mjs
           pnpm test:staff
           pnpm test:integration

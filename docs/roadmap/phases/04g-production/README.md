@@ -66,3 +66,5 @@ Her adımda görev kimliğiyle kod, test ve belgeyi birlikte kaydet. İlk incele
 [Adım 1 uygulama kaydı](implementation.md) · T118–121 otomatik incelemesi saha onayından ayrı tutulur.
 
 İkinci tur · [İmza ve kesinti sınırları](implementation.md)
+
+M4g-05…07 · [İlk altyapı incelemesi](hosts.md) tamamlandı. Gerçek makine kabulü bekleniyor.

@@ -1,3 +1,5 @@
+import { fixture } from "./fixture.mjs";
+import { inspect } from "./inventory.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { render } from "./pair.mjs";
@@ -12,6 +14,14 @@ const machine = (n) => ({
   adminKey: key(n),
   linkKey: key(n + 2),
   sshPin: fingerprint(n),
+  users: {
+    resolver: 10,
+    ntp: 11,
+    archive: 12,
+    edge: 13,
+    automation: 14,
+    ...(n === 1 ? { panel: 15, sync: 16 } : { vaultArchive: 17 }),
+  },
 });
 const common = { project: "42", environment: "staging", location: "hel1" };
 const approved = fingerprint({ ...common, nodes: { a: node(1), b: node(2) } });
@@ -28,7 +38,7 @@ const pair = {
 };
 test("T122/T123 independent management and private WireGuard on both nodes", () => {
   for (const side of ["a", "b"]) {
-    const output = render(pair, approved, side);
+    const output = render(pair, approved, side, fingerprint(pair));
     const rules = output["host.nft"];
     assert.doesNotMatch(rules, /51821|hc-product/);
     assert.equal(rules.includes("51820"), side === "a");
@@ -46,9 +56,73 @@ test("T122/T123 independent management and private WireGuard on both nodes", () 
   }
   for (const invalid of [
     { project: "43" },
+    { staff: "127.0.0.1" },
+    { b: { ...pair.b, privateIf: "hc-link" } },
+    { a: { ...pair.a, users: { ...pair.a.users, ntp: 13 } } },
     { staffKey: pair.b.adminKey },
     { a: { ...pair.a, privateIf: "eth0" } },
     { b: { ...pair.b, id: 1 } },
   ])
-    assert.throws(() => render({ ...pair, ...invalid }, approved, "a"));
+    assert.throws(() =>
+      render(
+        { ...pair, ...invalid },
+        approved,
+        "a",
+        fingerprint({ ...pair, ...invalid }),
+      ),
+    );
+});
+
+test("T123 topology and per-service rules are independently pinned", () => {
+  const pin = fingerprint(pair);
+  assert.throws(() =>
+    render({ ...pair, staffKey: key(17) }, approved, "a", pin),
+  );
+  const files = render(pair, approved, "a", pin);
+  const rules = files["host.nft"];
+  assert.match(rules, /meta skuid 10 ip daddr 192.0.2.3 udp dport 53/);
+  assert.match(rules, /ip daddr 127.0.0.2 tcp dport 443 meta skuid != .*drop/);
+  assert.match(files["dnsmasq.conf"], /except-interface=lo/);
+  assert.doesNotMatch(files["haproxy.cfg"], /hc_products/);
+});
+test("T123 closed product handoff keeps dedicated management routes", () => {
+  const f = fixture(),
+    trust = f.trust;
+  trust.root.domain = "panel.hodeconnect.internal";
+  trust.root.issuer = "https://kimlik.hodeconnect.internal/realms/staff";
+  const initial = f.build(0);
+  trust.genesis = fingerprint(initial.decision);
+  const data = f.build(1, inspect(initial, trust)).decision;
+  data.products[0].plan.issuer = trust.root.issuer;
+  data.assignments[0].identity.plan = fingerprint(data.products[0].plan);
+  data.network.publicKey = key(23);
+  data.network.peers[0].publicKey = key(24);
+  const input = { ...pair, environment: "production" };
+  const approved = fingerprint({
+    ...common,
+    environment: "production",
+    nodes: { a: node(1), b: node(2) },
+  });
+  const product = { packet: f.signed(data), trust, digest: fingerprint(data) };
+  const output = render(input, approved, "a", fingerprint(input), product);
+  assert.match(output["host.nft"], /udp dport 51821 accept/);
+  assert.match(output["host.nft"], /18443, 18444/);
+  assert.match(output["haproxy.cfg"], /frontend hc_products/);
+  assert.match(output["haproxy.cfg"], /listen directory_local/);
+  assert.throws(() =>
+    render(input, approved, "b", fingerprint(input), product),
+  );
+  assert.throws(() =>
+    render(input, approved, "a", fingerprint(input), {
+      ...product,
+      digest: trust.genesis,
+    }),
+  );
+  if (process.env.HC_PAIR_PARSE) {
+    for (const [name, bytes] of Object.entries(output))
+      writeFileSync(process.env.HC_PAIR_PARSE + "/pair-" + name, bytes, {
+        flag: "wx",
+        mode: 0o600,
+      });
+  }
 });

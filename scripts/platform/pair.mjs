@@ -1,10 +1,12 @@
 // Render a pair without opening a network socket or collecting any private key.
 import { z } from "zod";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { decode } from "../../dist/src/shared/json.js";
-import { hash, requireState } from "./inventory.mjs";
+import { readTrust } from "./apply.mjs";
+import { hash, requireState, inspect } from "./inventory.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 const key = z
   .string()
@@ -15,7 +17,31 @@ const key = z
       Buffer.from(x, "base64").some(Boolean),
   );
 const ip = z.ipv4();
-const iface = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$/);
+const publicIp = ip.refine((value) => {
+  const [a, b] = value.split(".").map(Number);
+  return (
+    a > 0 &&
+    a < 224 &&
+    ![10, 127].includes(a) &&
+    !(a === 169 && b === 254) &&
+    !(a === 172 && b >= 16 && b <= 31) &&
+    !(a === 192 && b === 168) &&
+    !(a === 100 && b >= 64 && b < 128)
+  );
+});
+const uid = z.int().positive().max(65534);
+const users = z.strictObject({
+  resolver: uid,
+  ntp: uid,
+  archive: uid,
+  edge: uid,
+  automation: uid,
+});
+
+const iface = z
+  .string()
+  .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$/)
+  .refine((name) => name !== "lo" && !name.startsWith("hc-"));
 const machine = z.strictObject({
   id: z.int().positive(),
   name: z.string().regex(/^[a-zA-Z0-9-]{1,61}$/),
@@ -30,14 +56,14 @@ const schema = z.strictObject({
   project: z.string().regex(/^[1-9]\d{0,17}$/),
   environment: z.enum(["staging", "production"]),
   location: z.enum(["hel1", "nbg1", "fsn1"]),
-  a: machine,
-  b: machine,
-  admin: ip,
-  staff: ip,
+  a: machine.extend({ users: users.extend({ panel: uid, sync: uid }) }),
+  b: machine.extend({ users: users.extend({ vaultArchive: uid }) }),
+  admin: publicIp,
+  staff: publicIp,
   staffKey: key,
-  dns: ip,
-  ntp: ip,
-  relay: ip,
+  dns: publicIp,
+  ntp: publicIp,
+  relay: publicIp,
 });
 function tunnel(own, other, port, pub, endpoint) {
   return [
@@ -55,9 +81,43 @@ function tunnel(own, other, port, pub, endpoint) {
     "",
   ].join("\n");
 }
-export function render(raw, approved, side) {
+// The infrastructure and operational pins must originate outside this input.
+// A populated handoff re-renders only the product additions. Never substitute
+// the legacy single-host firewall returned by productNetwork().
+function productWiring(c, product) {
+  if (!product) return null;
+  const { packet, trust, digest } = product;
+  const installed = inspect(packet, trust);
+  requireState(
+    installed.digest === hash.parse(digest) &&
+      trust.root.project === c.project &&
+      trust.root.region === c.location &&
+      trust.root.environment === c.environment &&
+      trust.root.domain === "panel.hodeconnect.internal" &&
+      trust.root.issuer === "https://kimlik.hodeconnect.internal/realms/staff",
+  );
+  const n = installed.decision.network;
+  if (n) {
+    const forbidden = new Set([
+      c.staffKey,
+      c.a.adminKey,
+      c.b.adminKey,
+      c.a.linkKey,
+      c.b.linkKey,
+    ]);
+    requireState(
+      !forbidden.has(n.publicKey) &&
+        !n.peers.some((p) => forbidden.has(p.publicKey)),
+    );
+  }
+  return installed.wiring;
+}
+export function render(raw, approved, side, networkPin, product) {
   const c = schema.parse(raw);
   z.enum(["a", "b"]).parse(side);
+  requireState(fingerprint(c) === hash.parse(networkPin));
+  requireState(side === "a" || !product);
+  const wiring = productWiring(c, product);
   const a = side === "a",
     x = c[side],
     other = a ? c.b : c.a;
@@ -74,10 +134,14 @@ export function render(raw, approved, side) {
   );
   requireState(
     c.a.id !== c.b.id &&
-      c.a.name !== c.b.name &&
+      c.a.name.toLowerCase() !== c.b.name.toLowerCase() &&
       c.a.sshPin !== c.b.sshPin &&
       c.a.ip !== c.b.ip &&
-      x.privateIf !== x.publicIf,
+      [c.a, c.b].every(
+        (m) =>
+          m.privateIf !== m.publicIf &&
+          new Set(Object.values(m.users)).size === Object.keys(m.users).length,
+      ),
   );
   requireState(
     new Set([x.adminKey, x.linkKey, other.adminKey, other.linkKey, c.staffKey])
@@ -93,7 +157,31 @@ export function render(raw, approved, side) {
     peer = "10.238.30." + (a ? "2" : "1"),
     admin = "10.238.40." + (a ? "1" : "2");
   const inbound = a ? "18446, 18447, 18448" : "18443, 18444, 18445, 18446";
-  const outbound = a ? "18443, 18444, 18445, 18446" : "18446, 18447, 18448";
+  const u = x.users;
+  const set = (xs) => "{ " + xs.join(", ") + " }";
+  const inter = (ids, port) =>
+    'oifname "hc-link" ip saddr ' +
+    own +
+    " ip daddr " +
+    peer +
+    " meta skuid " +
+    set(ids) +
+    " tcp dport " +
+    port +
+    " accept";
+  const outbound = a
+    ? [
+        inter([u.edge], "{ 18443, 18444 }"),
+        inter([u.automation], 18445),
+        inter([u.archive], 18446),
+      ]
+    : [
+        inter([u.archive, u.vaultArchive], 18446),
+        inter([u.automation], "{ 18447, 18448 }"),
+      ];
+  const external = 'oifname "' + x.publicIf + '" ';
+  const dns = external + "meta skuid " + u.resolver + " ip daddr " + c.dns;
+
   const local = 'iifname "' + x.publicIf + '" ';
   const nft = [
     "table inet hodeconnect",
@@ -103,6 +191,17 @@ export function render(raw, approved, side) {
     " type filter hook input priority -10; policy drop;",
     " ct state invalid drop",
     ' iifname "lo" accept',
+    ...(wiring
+      ? [
+          local +
+            "ip saddr " +
+            set(wiring.cloudIngress.source_ips) +
+            " udp dport 51821 accept",
+          'iifname "hc-product" ip saddr ' +
+            set(wiring.clients.map((x) => x.address)) +
+            " ip daddr 10.238.20.1 tcp dport 443 accept",
+        ]
+      : []),
     local + "ip saddr " + c.admin + " udp dport 51823 accept",
     'iifname "hc-admin" ip saddr 10.238.40.10 ip daddr ' +
       admin +
@@ -141,6 +240,13 @@ export function render(raw, approved, side) {
     "chain forward { type filter hook forward priority -10; policy drop; }",
     "chain output {",
     " type filter hook output priority -10; policy drop;",
+    ...(a
+      ? [
+          'oifname "lo" ip daddr 127.0.0.2 tcp dport 443 meta skuid != ' +
+            set([u.panel, u.sync]) +
+            " drop",
+        ]
+      : []),
     'oifname "lo" accept',
     "ct state established,related ct direction reply accept",
     'oifname "' +
@@ -150,17 +256,21 @@ export function render(raw, approved, side) {
       " ip daddr " +
       other.ip +
       " udp sport 51822 udp dport 51822 accept",
-    'oifname "hc-link" ip saddr ' +
-      own +
+    ...outbound,
+    dns + " udp dport 53 accept",
+    dns + " tcp dport 53 accept",
+    external +
+      "meta skuid " +
+      u.ntp +
       " ip daddr " +
-      peer +
-      " tcp dport { " +
-      outbound +
-      " } accept",
-    "ip daddr " + c.dns + " udp dport 53 accept",
-    "ip daddr " + c.dns + " tcp dport 53 accept",
-    "ip daddr " + c.ntp + " udp dport 123 accept",
-    "meta skuid 0 ip daddr " + c.relay + " tcp dport 443 accept",
+      c.ntp +
+      " udp dport 123 accept",
+    external +
+      "meta skuid " +
+      set([0, u.automation]) +
+      " ip daddr " +
+      c.relay +
+      " tcp dport 443 accept",
     'oifname { "' +
       x.privateIf +
       '", "' +
@@ -184,20 +294,43 @@ export function render(raw, approved, side) {
     );
     files["haproxy.cfg"] = execFileSync(
       "/bin/bash",
-      ["infra/host/management.sh", "haproxy"],
-      { encoding: "utf8" },
+      [
+        fileURLToPath(
+          new URL("../../infra/host/management.sh", import.meta.url),
+        ),
+        "haproxy",
+      ],
+      { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } },
     );
     files["haproxy.cfg"] +=
       "\nlisten directory_local\n  bind 127.0.0.2:443\n  server directory 10.238.30.2:18444\n";
+    if (wiring) {
+      files["haproxy.cfg"] += wiring.tcp;
+      files["hc-product.conf"] = wiring.gateway;
+      files["cloud-ingress.json"] = JSON.stringify(wiring.cloudIngress);
+    }
     files["dnsmasq.conf"] =
-      "interface=hc-staff\nbind-dynamic\nno-resolv\nno-hosts\nlocal=/hodeconnect.internal/\nhost-record=panel.hodeconnect.internal,kimlik.hodeconnect.internal,10.238.10.1\n";
+      "interface=hc-staff\nexcept-interface=lo\nbind-dynamic\nno-resolv\nno-hosts\nlocal=/hodeconnect.internal/\nhost-record=panel.hodeconnect.internal,kimlik.hodeconnect.internal,10.238.10.1\n";
   }
   return files;
 }
 if (import.meta.main) {
-  const [source, approved, side, out] = process.argv.slice(2);
+  const [source, approved, side, out, networkPin, digest] =
+    process.argv.slice(2);
   try {
-    const files = render(decode(protectedFile(source)), approved, side);
+    requireState([7, 8].includes(process.argv.length));
+    let product;
+    if (digest !== undefined) {
+      const { read, trust } = readTrust("/etc/hc/inventory");
+      product = { packet: read("candidate.json"), trust, digest };
+    }
+    const files = render(
+      decode(protectedFile(source)),
+      approved,
+      side,
+      networkPin,
+      product,
+    );
     mkdirSync(out, { mode: 0o700 });
     for (const [name, text] of Object.entries(files))
       writeFileSync(out + "/" + name, text, { mode: 0o600, flag: "wx" });

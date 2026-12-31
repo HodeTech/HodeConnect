@@ -1,0 +1,19 @@
+[Unit]
+Description=Receive encrypted HodeConnect copies through the private link
+After=network-online.target wg-quick@hc-link.service
+Requires=wg-quick@hc-link.service
+[Service]
+Type=simple
+RuntimeDirectory=sshd
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/usr/sbin/sshd -t -f /etc/hc/peer-backup/sshd.conf
+ExecStart=/usr/sbin/sshd -D -e -f /etc/hc/peer-backup/sshd.conf
+Restart=on-failure
+RestartSec=15
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hc-incoming
+PrivateTmp=yes
+ProtectHome=yes
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

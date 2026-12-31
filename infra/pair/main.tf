@@ -4,6 +4,11 @@ terraform {
     hcloud = { source = "hetznercloud/hcloud", version = "1.72.0" }
   }
   backend "http" {}
+  # Supply methods and keys from an independent TF_ENCRYPTION configuration.
+  encryption {
+    state { enforced = true }
+    plan { enforced = true }
+  }
 }
 provider "hcloud" {}
 variable "project_id" {
@@ -26,6 +31,8 @@ variable "pair" {
     approved_cents = number
     expires        = string
     same_host_risk = optional(bool, false)
+    # Empty only for a new project. Pin the allocated IDs before the second plan.
+    fresh_ids = optional(map(number), {})
   })
   validation {
     condition = (
@@ -36,6 +43,7 @@ variable "pair" {
       var.pair.image_id > 0 && floor(var.pair.image_id) == var.pair.image_id &&
       try(startswith(var.pair.network, "10.") && var.pair.network != "10.238.0.0/16" && format("%s/16", cidrhost(var.pair.network, 0)) == var.pair.network, false) &&
       alltrue([for v in [var.pair.admin, var.pair.staff] : try(can(cidrnetmask(v)) && format("%s/32", cidrhost(v, 0)) == v && !can(regex("^(0|10|127|169[.]254|192[.]168|172[.](1[6-9]|2[0-9]|3[01])|22[4-9]|23[0-9]|24[0-9]|25[0-5])[.]", v)), false)]) &&
+      (length(var.pair.fresh_ids) == 0 || (var.pair.mode == "fresh" && keys(var.pair.fresh_ids) == tolist(["a", "b"]))) &&
       keys(var.pair.servers) == tolist(["a", "b"]) &&
       length(distinct([for s in var.pair.servers : lower(s.name)])) == 2 &&
       length(distinct([for s in var.pair.servers : s.key_id])) == 2 &&
@@ -64,6 +72,12 @@ data "hcloud_image" "os" {
 data "hcloud_ssh_key" "key" {
   for_each = local.c.servers
   id       = each.value.key_id
+  lifecycle {
+    postcondition {
+      condition     = self.id == each.value.key_id && can(regex("^ssh-ed25519 +[^ ]+", self.public_key)) && try(self.labels["project"] == var.project_id && self.labels["environment"] == local.c.environment && self.labels["service"] == "hodeconnect", false)
+      error_message = "Bind the two independent SSH key IDs to the approved project and environment."
+    }
+  }
 }
 data "hcloud_servers" "project" {}
 data "hcloud_server" "existing" {
@@ -74,6 +88,8 @@ data "hcloud_server" "existing" {
       condition = (
         self.id == each.value.id && self.name == each.value.name && self.location == local.c.location && self.server_type == "cx23" && self.primary_disk_size >= 40 &&
         self.backups && self.delete_protection && self.rebuild_protection && can(cidrnetmask("${self.ipv4_address}/32")) &&
+        contains([tostring(local.c.image_id), data.hcloud_image.os.name], self.image) &&
+        coalesce(self.iso, "none") == "none" && coalesce(self.rescue, "none") == "none" &&
         self.status == "running" && alltrue([for k, v in local.tags : try(self.labels[k] == v, false)]) &&
         (local.c.same_host_risk || try(self.placement_group_id > 0, false))
       )
@@ -91,9 +107,14 @@ resource "hcloud_network" "private" {
     precondition {
       condition = (
         var.project_id == local.c.project && timecmp(local.c.expires, plantimestamp()) > 0 &&
-        length(distinct([for k in data.hcloud_ssh_key.key : sha256(k.public_key)])) == 2 &&
+        length(distinct([for k in data.hcloud_ssh_key.key : try(sha256(regex("^ssh-ed25519 +([^ ]+)", k.public_key)[0]), "")])) == 2 &&
         (local.retain ? toset([for x in data.hcloud_servers.project.servers : tonumber(x.id)]) == toset([for x in local.c.servers : x.id]) :
-        (length(data.hcloud_servers.project.servers) == 0 || toset([for x in data.hcloud_servers.project.servers : x.name]) == toset([for x in local.c.servers : x.name]))) &&
+          ((length(data.hcloud_servers.project.servers) == 0 && length(local.c.fresh_ids) == 0) || (
+            alltrue([for k, s in local.c.servers : try(one([for x in data.hcloud_servers.project.servers : x.id if x.name == s.name]) == local.c.fresh_ids[k], false)]) &&
+            length(data.hcloud_servers.project.servers) == 2 &&
+            toset([for x in data.hcloud_servers.project.servers : x.name]) == toset([for x in local.c.servers : x.name]) &&
+            alltrue([for x in data.hcloud_servers.project.servers : x.location == local.c.location && x.server_type == "cx23" && x.backups && x.delete_protection && x.rebuild_protection && alltrue([for k, v in local.tags : try(x.labels[k] == v, false)])])
+        ))) &&
         (!local.retain || local.c.same_host_risk || length(distinct([for x in data.hcloud_server.existing : x.placement_group_id])) == 1)
       )
       error_message = "Unexpected project inventory, placement, duplicate key or expired approval."
@@ -156,7 +177,7 @@ locals {
   clean = { for k, s in data.hcloud_server.existing : k => (alltrue([for id in s.firewall_ids : id == tonumber(hcloud_firewall.host[k].id)]) && alltrue([for n in s.network : n.network_id == tonumber(hcloud_network.private.id) && n.ip == local.addresses[k] && length(n.alias_ips) == 0])) }
 }
 resource "hcloud_firewall_attachment" "existing" {
-  for_each    = data.hcloud_server.existing
+  for_each    = local.retain ? local.c.servers : {}
   firewall_id = hcloud_firewall.host[each.key].id
   server_ids  = [each.value.id]
   lifecycle {

@@ -3,7 +3,7 @@
 # activate network rules, create owner credentials, or start a release here.
 set -euo pipefail
 umask 077
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/usr/lib/postgresql/16/bin:/usr/sbin:/usr/bin:/sbin:/bin
 cd /opt/hc-control
 [[ $EUID == 0 && $# == 2 && $1 =~ ^[ab]$ && $2 =~ ^[a-f0-9]{64}$ ]]
 [[ $(sha256sum /etc/machine-id|cut -c1-64) == "$2" ]]
@@ -25,9 +25,21 @@ account(){
  install -d -m 0750 -o root -g "$name" "/etc/hc/${name#hc-}"
 }
 install -d -m 0700 /etc/hc-wireguard
-install -d -m 0755 -o root /etc/hc/archive
+install -d -m 0755 -o root /etc/hc/peer-backup
+install -d -m 0750 -o root -g postgres /etc/hc/peer-backup/postgres
+if ! getent passwd hc-incoming >/dev/null; then
+  useradd -r -U -M -d /nonexistent -s /bin/sh hc-incoming
+fi
+[[ $(id -u hc-incoming) -ne 0 && $(id -gn hc-incoming) == hc-incoming ]]
+install -d -m 0700 -o hc-incoming -g hc-incoming /var/lib/hc-incoming
+install -d -m 0755 /etc/ssh/sshd_config.d
+printf 'DenyUsers hc-incoming\n' >/etc/ssh/sshd_config.d/10-hc-deny-incoming.conf
+local_ip=10.238.30.1
+peer_ip=10.238.30.2
+if [[ $1 == b ]]; then local_ip=10.238.30.2; peer_ip=10.238.30.1; fi
+sed -e "s/@LOCAL@/$local_ip/g" -e "s/@PEER@/$peer_ip/g" infra/host/sshd.conf >/etc/hc/peer-backup/sshd.conf
 install -m 0644 infra/host/postgres.conf /etc/hc/postgres.conf
-units=(hc-backup@.service hc-backup@.timer)
+units=(hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
  getent group hc-health >/dev/null || groupadd -r hc-health
  for name in hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
@@ -41,6 +53,7 @@ if [[ $1 == a ]]; then
 else
  account hc-bao
  account hc-bao-archive
+ install -d -m 0750 -o root -g hc-bao-archive /etc/hc/peer-backup/hc-bao-archive
  install -D -m 0644 infra/host/hc-backup@vault.service.d/identity.conf /etc/systemd/system/hc-backup@vault.service.d/identity.conf
  account hc-keycloak
  install -d -m 0700 -o hc-keycloak -g hc-keycloak /opt/hc-tools/keycloak/data
@@ -51,7 +64,8 @@ fi
 for unit in "${units[@]}"; do
  install -m 0644 "infra/host/$unit" "/etc/systemd/system/$unit"
 done
-systemd-analyze verify "${units[@]}"
+for unit in "${units[@]}"; do systemd-analyze verify "/etc/systemd/system/$unit"; done
 systemctl daemon-reload
 printf '%s\n' "$1" >/etc/hc/side
+chmod 0644 /etc/hc/side
 printf 'Prepared host %s. Services remain disabled until independently verified.\n' "$1"

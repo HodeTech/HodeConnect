@@ -90,3 +90,5 @@ for node in a b; do
   sudo unshare --net nft --check -f "$work/$node.nft"
 done
 systemd-analyze verify infra/host/hc-{supervisor,api,worker,intake}@.service infra/host/hc-health.{service,timer}
+sudo unshare --net nft --check -f "$work/pair-host.nft"
+haproxy -c -f "$work/pair-haproxy.cfg"
