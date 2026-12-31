@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4g-08…10 · Check both observation windows and actual panel bytes. Require separate single-use renewal confirmation and exact binding readback.
+
 - M4g-08…10 · Restrict role renewals to primary-checked grants and verify signed releases across interruption. Add private monitoring and dashboard controls.
 
 - M4g-08…10 · Dedicated renewal timers, independent observations, paired host metrics and signed release controls. No production activation.

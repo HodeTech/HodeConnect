@@ -6,7 +6,7 @@ import {
   sign,
 } from "node:crypto";
 import { request } from "node:https";
-import { writeFileSync, renameSync, readFileSync } from "node:fs";
+import { writeFileSync, renameSync } from "node:fs";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
@@ -162,13 +162,13 @@ export function attest(d, raw, report, role, key, now) {
   );
   if (req.phase !== "freeze") inWindow(d, now);
   if (role === "vpn")
-    requireState(req.phase === "observe" && hash.parse(report));
+    requireState(req.phase === "observe" && hash.parse(report) === d.panel);
   else externalSample(report, req, d, now);
   const decision = {
     type: "hc.platform.receipt.1",
     request: fingerprint(req),
     report: fingerprint(report),
-    observed: now,
+    observed: role === "vpn" ? now : report.observed,
     closed: true,
     ok: true,
   };
@@ -206,12 +206,9 @@ async function main(dir, role) {
         trust.root.domain === "panel.hodeconnect.internal",
     );
     inWindow(d, Date.now());
-    const expected = createHash("sha256")
-      .update(readFileSync("staff/index.html"))
-      .digest("hex");
     report = await panelProbe(
       protectedFile(dir + "/ca.pem", 65536, true),
-      expected,
+      d.panel,
     );
   } else report = read("measured.json");
   const proof = attest(d, req, report, role, key, Date.now());

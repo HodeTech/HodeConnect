@@ -61,7 +61,7 @@ if [[ $1 == a ]]; then
  done
  install -d -m 0700 /etc/hc/health
  install -D -m 0644 infra/host/hc-supervisor.rules /etc/polkit-1/rules.d/49-hc-supervisor.rules
- units+=(hc-panel.service hc-release.service hc-{sync,audit,renew@,session-intake@,session-worker@}.{service,timer})
+ units+=(hc-panel.service hc-release.service hc-renew-confirm@.service hc-{sync,audit,renew@,session-intake@,session-worker@}.{service,timer})
  units+=(hc-{api,worker,intake,supervisor}@.service hc-health.service hc-health.timer)
 else
  account hc-bao

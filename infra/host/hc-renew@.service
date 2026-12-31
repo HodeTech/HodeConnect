@@ -1,12 +1,14 @@
 [Unit]
 Description=HodeConnect renew %i maintenance
-After=network-online.target
+Requisite=hc-api@%i.service hc-intake@%i.service hc-worker@%i.service
+Requires=hc-renew-confirm@%i.service
+After=hc-renew-confirm@%i.service network-online.target hc-api@%i.service hc-intake@%i.service hc-worker@%i.service
 [Service]
 Type=oneshot
 User=r-%i
 WorkingDirectory=/opt/hc-control
 
-ExecStart=/usr/bin/node scripts/platform/renew.mjs %i
+ExecStart=/usr/bin/node scripts/platform/renew.mjs %i renew
 TimeoutStartSec=9
 UMask=0027
 NoNewPrivileges=yes

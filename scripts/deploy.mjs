@@ -214,7 +214,7 @@ async function verifyPredecessor(db, d) {
         active[1].decision.sql === d.sql &&
         active[1].decision.products === d.products &&
         (!pair ||
-          ["artifact", "archive", "contracts", "pair"].every(
+          ["artifact", "archive", "contracts", "pair", "panel"].every(
             (k) => active[1].decision[k] === d[k],
           )),
     );
@@ -291,6 +291,7 @@ export async function deployPair(db, packet, config, supervise) {
       supervise,
       undefined,
       () => recordInventory(db, config, check()),
+      config.next.decision.applications.map((a) => a.scope),
     );
   } finally {
     await db.query("select pg_advisory_unlock(42107,1)");
@@ -303,6 +304,7 @@ async function installRelease(
   supervise,
   products,
   record,
+  installedScopes,
 ) {
   const plan = validatePlan(value);
   const group = plan.products ? portfolio(plan, products) : undefined;
@@ -349,15 +351,15 @@ async function installRelease(
       if (phase !== "freeze") windowAvailable();
       if (phase === "panel") {
         await directory();
-        if (group)
+        if (group || record)
           await transaction(db, async () => {
             await pendingLock();
             check();
             await enrollOwner(
               db,
               plan,
-              group.plan.entries.map((e) => e.scope),
-              d.operation,
+              group ? group.plan.entries.map((e) => e.scope) : installedScopes,
+              group ? d.operation : undefined,
             );
           });
       }
@@ -402,11 +404,11 @@ async function installRelease(
       await pendingLock();
       // A successful probe before observation does not establish that the
       // directory still permits the owner to manage every installed scope.
-      if (group)
+      if (group || record)
         await enrollOwner(
           db,
           plan,
-          group.plan.entries.map((e) => e.scope),
+          group ? group.plan.entries.map((e) => e.scope) : installedScopes,
         );
       await directory();
       if (record) {

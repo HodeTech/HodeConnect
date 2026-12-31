@@ -245,7 +245,7 @@ export function digest(dir) {
   }
 }
 // Only export the pinned, smoke-tested image. No checkout, keys or host volumes are mounted.
-export function exportImage(stage, work) {
+export function exportImage(stage, work, panel) {
   const s = stageSchema.parse(stage);
   privateDir(work);
   const info = decode(
@@ -278,6 +278,19 @@ export function exportImage(stage, work) {
       record.revision === s.revision &&
       record.sql === s.sql,
   );
+  if (panel !== undefined)
+    requireProof(
+      createHash("sha256")
+        .update(
+          run("docker", [
+            ...options,
+            "/bin/cat",
+            s.image,
+            "/srv/staff/index.html",
+          ]),
+        )
+        .digest("hex") === panel,
+    );
   const fd = openSync(join(work, "app.tar.gz"), "wx", 0o600);
   try {
     run(

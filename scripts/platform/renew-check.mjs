@@ -5,10 +5,13 @@ export async function checkRenewal(db) {
   const scope = "test/renew/check/development";
   const digest = fingerprint("lease");
   const login = '"r-hc_0123456789abcdefabcd"';
+  const verifier = login.replace("r-hc_", "c-hc_");
   await db.query("begin");
   try {
     await db.query(`create role ${login} login noinherit nosuperuser nobypassrls;
- grant usage on schema hc_control to ${login};
+ create role ${verifier} login noinherit nosuperuser nobypassrls;
+ grant usage on schema hc_control to ${login},${verifier};
+ grant execute on function hc_control.confirm_lease to ${verifier};
  grant execute on function hc_control.renew_lease to ${login};
  insert into hc_control.changes(generation,operation,digest,phase) values(1,gen_random_uuid(),'${digest}','committed');
  insert into hc_control.renewals values('r-hc_0123456789abcdefabcd','${scope}','${digest}','${digest}',1,'${digest}','${digest}',0,now()+interval '1 minute');
@@ -27,7 +30,34 @@ export async function checkRenewal(db) {
     await deny("select * from hc_control.renewals", "42501");
     await deny("select * from hm_lease(2,repeat('a',64),now(),true)", "42501");
     const call = (from, to) =>
-      `select * from hc_control.renew_lease('${digest}','${digest}',date_trunc('milliseconds',now())+interval '${from} seconds',date_trunc('milliseconds',now())+interval '${to} seconds')`;
+      `select * from hc_control.renew_lease('${digest}','${digest}',date_trunc('milliseconds',now())+interval '${from} seconds',date_trunc('milliseconds',now())+interval '${to} seconds','${digest}')`;
+    const stage = (from, to) =>
+      call(from, to).replace("renew_lease", "confirm_lease");
+    const confirm = async (from, to) => {
+      await db.query(
+        `reset session authorization;set local session authorization ${verifier}`,
+      );
+      await deny(call(from, to), "42501");
+      await deny("select * from hc_control.confirmations", "42501");
+      assert.equal((await db.query(stage(from, to))).rowCount, 1);
+      await db.query(
+        `reset session authorization;set local session authorization ${login}`,
+      );
+    };
+    await deny(stage(10, 20), "42501");
+    await deny(
+      call(10, 20)
+        .replace("renew_lease", "check_lease")
+        .replace(/\)$/, ",true)"),
+      "42501",
+    );
+    await deny(call(10, 20), "P0001");
+    await confirm(10, 20);
+    await deny(call(10, 21), "P0001");
+    await deny(
+      call(10, 20).replace(/'[a-f0-9]+'\)$/, "repeat('a',64))"),
+      "P0001",
+    );
     await deny(call(10, 61), "P0001");
     const first = (await db.query(call(10, 20))).rows[0];
     assert.equal(first.digest, digest);
@@ -42,6 +72,13 @@ export async function checkRenewal(db) {
     assert.equal(first.generation, 2);
     assert.ok(first.valid_until > first.at_time);
     await deny(call(10, 25), "P0001");
+    await deny(call(20, 30), "P0001");
+    await confirm(20, 30);
+    await db.query(
+      `reset session authorization;update hc_control.confirmations set approved_at=clock_timestamp()-interval '30 seconds';set local session authorization ${login}`,
+    );
+    await deny(call(20, 30), "P0001");
+    await confirm(20, 30);
     assert.equal((await db.query(call(20, 30))).rowCount, 1);
     await db.query(
       `reset session authorization;update hm_intake set healthy=false where scope='${scope}';set local session authorization ${login}`,

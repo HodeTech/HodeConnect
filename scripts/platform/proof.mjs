@@ -6,7 +6,7 @@ import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 import { continuity, verifyBinding } from "../../dist/src/access/binding.js";
-import { leaseRoute } from "../../dist/src/messages/render.js";
+
 import { approve, distinct } from "./approve.mjs";
 import {
   authenticated,
@@ -22,6 +22,7 @@ import {
   observation,
   endorsement,
   validate,
+  validateScope,
   renewal,
 } from "./renew.mjs";
 
@@ -32,26 +33,6 @@ export function proofWindow(d, now) {
       now < d.until &&
       Number.isFinite(new Date(d.until).getTime()),
   );
-}
-function validateScope(d, trust, state) {
-  const index = state.decision.applications.findIndex(
-    (a) => a.scope === d.scope && a.epoch === d.epoch,
-  );
-  const app = state.decision.products[index]?.registry[0];
-  requireState(
-    app &&
-      state.digest === d.inventory &&
-      app.route.type === "ses-production" &&
-      d.route === leaseRoute(app) &&
-      new Set([
-        d.signer,
-        d.observer,
-        trust.witnessPin,
-        trust.owner,
-        trust.root.solo.recoveryKey,
-      ]).size === 5,
-  );
-  return app;
 }
 const sample = observation.pick({
   intake: true,
@@ -72,6 +53,7 @@ export function measure(d, b, raw, now) {
     d.issued <= observed &&
       observed <= now &&
       now < Math.min(d.until, observed + 1000 * Math.min(300, dnsTTL)) &&
+      d.issued <= data.intake &&
       data.intake <= now &&
       now - data.intake < 30000 &&
       b.digest === data.apiRead &&
@@ -152,7 +134,7 @@ async function main(role, dir, keys, out) {
       "base64url",
     ),
   });
-  let result = issue(p);
+  let result;
   if (role === "signer") {
     const measurement = read("measurement.json");
     trust.observer = createPublicKey(pub("lease-observer.pub"));
@@ -191,7 +173,7 @@ async function main(role, dir, keys, out) {
     );
     result = { owner, measurement, consent };
     validate(result, trust, state);
-  }
+  } else result = issue(p);
   const path =
     dir + (role === "observer" ? "/measurement.json" : "/request.json");
   writeFileSync(path + ".next", canonicalize(result), { mode: 0o600 });

@@ -49,5 +49,7 @@ test("T125 two process readback, DNS TTL, intake and authority cut off the lease
   assert.equal(propose(d, p, row, t).until, t + 50000);
   assert.throws(() => measure(d, b, { ...sample, apiRead: h(6) }, t));
   assert.throws(() => measure(d, b, sample, t + 50000));
+  assert.throws(() => measure(d, b, { ...sample, intake: d.issued - 1 }, t));
+  assert.throws(() => measure(d, b, { ...sample, workerRead: h(6) }, t));
   assert.throws(() => propose(d, p, { ...row, valid_until: t }, t));
 });

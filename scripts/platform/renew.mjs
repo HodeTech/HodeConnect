@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { z } from "zod";
 import { privateDatabase } from "../../dist/src/access/keys.js";
 import { protectedFile } from "../../dist/src/access/tls.js";
+import { registry } from "../../dist/src/access/registry.js";
 import { leaseRoute } from "../../dist/src/messages/render.js";
 import { fingerprint, fullScope } from "../../dist/src/platform/plan.js";
 import { readTrust } from "./apply.mjs";
@@ -51,18 +52,23 @@ export const endorsement = z.strictObject({
   previous: serial,
   until: serial,
 });
-export function validate(input, trust, current) {
-  const d = authenticated(grant, input.owner, trust.key, trust.owner);
+export function validateScope(d, trust, current) {
   const target = current.entries.find((e) => e.scope === d.scope);
-  const app = current.decision.products.find(
+  const product = current.decision.products.find(
     (p) => p.plan.scopes[0] === d.scope,
-  )?.registry[0];
+  );
+  requireState(product);
+  const [app] = registry(product.registry);
   requireState(
     target &&
       target.epoch === d.epoch &&
-      app?.route.type === "ses-production" &&
+      app.enabled &&
+      app.route.type === "ses-production" &&
       d.inventory === current.digest &&
       d.route === leaseRoute(app) &&
+      ![trust.vpn, trust.root.trustRoot].some(
+        (k) => k === d.observer || k === d.signer,
+      ) &&
       new Set([
         trust.owner,
         trust.witnessPin,
@@ -71,6 +77,11 @@ export function validate(input, trust, current) {
         d.signer,
       ]).size === 5,
   );
+  return app;
+}
+export function validate(input, trust, current) {
+  const d = authenticated(grant, input.owner, trust.key, trust.owner);
+  validateScope(d, trust, current);
   const proof = authenticated(
     observation,
     input.measurement,
@@ -95,6 +106,7 @@ export function renewal({ d, proof: p, permission: r }, row, now) {
   requireState(
     d.issued <= p.observed &&
       p.observed <= now &&
+      d.issued <= p.intake &&
       p.intake <= now &&
       now - p.intake < 30000 &&
       row.enabled &&
@@ -123,19 +135,40 @@ export function renewal({ d, proof: p, permission: r }, row, now) {
   return r.until;
 }
 const busy = new WeakSet();
-export async function extend(db, checked, current, trust, head) {
+export async function extend(
+  db,
+  checked,
+  current,
+  trust,
+  head,
+  confirming = false,
+) {
   requireState(
     typeof db.totalCount !== "number" && !busy.has(db),
     "Dedicated connection required",
   );
   busy.add(db);
   try {
-    return await extendTransaction(db, checked, current, trust, head);
+    return await extendTransaction(
+      db,
+      checked,
+      current,
+      trust,
+      head,
+      confirming,
+    );
   } finally {
     busy.delete(db);
   }
 }
-async function extendTransaction(db, checked, current, trust, head) {
+async function extendTransaction(
+  db,
+  checked,
+  current,
+  trust,
+  head,
+  confirming,
+) {
   const { d, proof } = checked;
   await db.query("begin");
   try {
@@ -144,22 +177,33 @@ async function extendTransaction(db, checked, current, trust, head) {
     // under the inventory and scope locks. Never give a timer hm_platform.
     const {
       rows: [row],
-    } = await db.query("select * from hc_control.renew_lease($1,$2,$3,$4)", [
-      fingerprint(d),
-      proof.binding,
-      new Date(permission.previous),
-      new Date(permission.until),
-    ]);
+    } = await db.query(
+      confirming
+        ? "select * from hc_control.confirm_lease($1,$2,$3,$4,$5)"
+        : "select * from hc_control.renew_lease($1,$2,$3,$4,$5)",
+      [
+        fingerprint(d),
+        proof.binding,
+        new Date(permission.previous),
+        new Date(permission.until),
+        fingerprint(checked),
+      ],
+    );
     const latest = {
       phase: "committed",
       digest: row.inventory,
       generation: row.sequence,
     };
-    const now = +row.at_time;
     requireState(
-      Math.abs(Date.now() - now) <= 2000 &&
-        fingerprint(row.witness) === proof.witness,
+      fingerprint(row.witness) === proof.witness && proof.intake <= +row.intake,
     );
+    // A wait on the previous confirmation or a slow response must not let
+    // either controller cross the old lease, head, or intake deadline.
+    const {
+      rows: [time],
+    } = await db.query("select clock_timestamp() as at");
+    const now = +time.at;
+    requireState(now >= +row.at_time && Math.abs(Date.now() - now) <= 2000);
     match(head, trust, current, latest, now);
     const until = renewal(checked, row, now);
     await db.query("commit");
@@ -173,9 +217,10 @@ async function extendTransaction(db, checked, current, trust, head) {
     throw error;
   }
 }
-async function main(id) {
+async function main(id, action) {
   requireState(/^hc_[a-f0-9]{20}$/.test(id));
-  const dir = "/etc/hc/renew/" + id;
+  const confirming = z.enum(["confirm", "renew"]).parse(action) === "confirm";
+  const dir = "/etc/hc/" + action + "/" + id;
   const { trust, read } = readTrust(dir);
   for (const k of ["observer", "signer"])
     trust[k] = createPublicKey(
@@ -191,7 +236,7 @@ async function main(id) {
   requireState(
     uri.hostname === "db." + trust.root.domain &&
       uri.pathname === "/" + trust.root.database &&
-      uri.username === "r-" + id &&
+      uri.username === (confirming ? "c-" : "r-") + id &&
       uri.searchParams.get("sslmode") === "verify-full",
   );
   const db = new Client({
@@ -204,7 +249,7 @@ async function main(id) {
   try {
     console.log(
       JSON.stringify(
-        await extend(db, packet, current, trust, read("head.json")),
+        await extend(db, packet, current, trust, read("head.json"), confirming),
       ),
     );
   } finally {
@@ -212,7 +257,7 @@ async function main(id) {
   }
 }
 if (import.meta.main)
-  await main(process.argv[2]).catch(() => {
+  await main(process.argv[2], process.argv[3]).catch(() => {
     console.error("Renewal held. Check epoch, intake and signed observations.");
     process.exitCode = 1;
   });

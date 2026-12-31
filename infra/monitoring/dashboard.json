@@ -36,11 +36,30 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Erişilemiyor",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Bağlı",
+                  "color": "green"
+                },
+                "-1": {
+                  "text": "Hedef yok",
+                  "color": "red"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
-      "description": "1 bağlantı başarılı. 0 ve eksik sonuçlar ayrı incelenir.",
+      "description": "Bir hedef yoksa tarama tanımını, erişilemiyorsa tüneli ve tarama kimliğini denetleyin.",
       "title": "Makine erişimi",
       "gridPos": {
         "x": 0,
@@ -63,7 +82,7 @@
             "type": "prometheus",
             "uid": "hc-pair"
           },
-          "expr": "up{job=\"hc-pair\"}",
+          "expr": "up{job=\"hc-pair\"} or on(side) label_replace(vector(-1), \"side\", \"a\", \"\", \"\") or on(side) label_replace(vector(-1), \"side\", \"b\", \"\", \"\")",
           "legendFormat": "{{side}}",
           "instant": true,
           "range": false
@@ -229,8 +248,8 @@
         },
         "overrides": []
       },
-      "description": "Beklenen süreç sayısından çalışanlar çıkarılır. Boş kurulumda süreç yoktur.",
-      "title": "Beklenen ve çalışan süreçler",
+      "description": "Çalışmayan ve fazladan süreçlerin toplamı. Yalnız güncel, imzalı boş kurulumda üç rol için sıfır beklenir.",
+      "title": "Eksik veya beklenmeyen süreçler",
       "gridPos": {
         "x": 12,
         "y": 8,
@@ -252,8 +271,8 @@
             "type": "prometheus",
             "uid": "hc-pair"
           },
-          "expr": "sum by (role) (hc_scope_expected) - sum by (role) (hc_scope_running or on(role,slot) (hc_scope_expected * 0))",
-          "legendFormat": "{{role}} eksik",
+          "expr": "(sum by (role) ((hc_scope_expected == 1 unless on(role, slot) hc_scope_running == 1) or (hc_scope_running == 1 unless on(role, slot) hc_scope_expected == 1)) or on(role) (sum by (role) (hc_scope_expected) * 0) or on(role) (0 * hc_supervisor_timestamp_seconds and on() ((hc_inventory_scopes == 0) and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)))) and on(role) ((time() - hc_supervisor_timestamp_seconds < 30) and (time() - hc_supervisor_timestamp_seconds >= -2)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2))",
+          "legendFormat": "{{role}} farkı",
           "instant": true,
           "range": false
         }
@@ -500,7 +519,7 @@
         },
         "overrides": []
       },
-      "description": "Harici yaşam sinyali ayrı izlenir. Bildirim kanalını bağımsız doğrulayın.",
+      "description": "Kritik alarm ve uyarılar. Etkin alarm yoksa yalnız kural yaşam sinyali görülürken sıfır gösterilir. Dış bildirim ayrıca doğrulanır.",
       "title": "Aktif uyarılar",
       "gridPos": {
         "x": 12,
@@ -523,7 +542,7 @@
             "type": "prometheus",
             "uid": "hc-pair"
           },
-          "expr": "count by (alertname) (ALERTS{alertstate=\"firing\", severity=~\"warning|critical\"})",
+          "expr": "count by (alertname) (ALERTS{alertstate=\"firing\", severity=~\"warning|critical\"}) or on() label_replace(0 * count(ALERTS{alertname=\"PairWatchdog\",alertstate=\"firing\"}), \"alertname\", \"Etkin uyarı\", \"\", \"\")",
           "legendFormat": "{{alertname}}",
           "instant": true,
           "range": false

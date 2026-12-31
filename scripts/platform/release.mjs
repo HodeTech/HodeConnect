@@ -11,6 +11,7 @@ import { bundle, deployPair, transaction } from "../deploy.mjs";
 import { checkCI, github, digest, exportImage } from "../manual.mjs";
 import { readTrust } from "./apply.mjs";
 import { approve, distinct } from "./approve.mjs";
+import { render } from "./pair.mjs";
 import {
   authenticated,
   hash,
@@ -34,6 +35,7 @@ export const release = z.strictObject({
   image: hash,
   artifact: hash,
   archive: hash,
+  panel: hash,
   contracts: hash,
   sql: hash,
   plan: hash,
@@ -76,6 +78,11 @@ function rights(d) {
 export function authorizePair(packet, c, now) {
   const { trust } = c;
   const d = authenticated(release, packet, trust.key, trust.owner);
+  validateDecision(d, c, now);
+  return d;
+}
+function validateDecision(d, c, now) {
+  const { trust } = c;
   inWindow(d, now);
   const current = inspect(c.next, trust);
   const n = current.decision;
@@ -92,8 +99,13 @@ export function authorizePair(packet, c, now) {
       d.backup === trust.backup &&
       d.external === trust.witnessPin &&
       d.vpn === trust.vpn &&
-      new Set([d.external, d.vpn, trust.owner, trust.root.solo.recoveryKey])
-        .size === 4 &&
+      new Set([
+        d.external,
+        d.vpn,
+        trust.owner,
+        trust.root.solo.recoveryKey,
+        trust.root.trustRoot,
+      ]).size === 5 &&
       n.previous === d.previousInventory &&
       n.issued <= d.issued &&
       n.until >= d.until,
@@ -116,7 +128,29 @@ export function authorizePair(packet, c, now) {
         rights(n) === rights(p),
     );
   }
-  return d;
+  return current;
+}
+// Display only verified labels. Do not echo the network configuration or registry.
+export function releaseSummary(d, c, network, now) {
+  const current = validateDecision(d, c, now);
+  render(network, d.pair, "a", d.network, {
+    packet: c.next,
+    trust: c.trust,
+    digest: d.inventory,
+  });
+  const machine = ({ id, name }) => ({ id, name });
+  return {
+    environment: d.environment,
+    project: network.project,
+    location: network.location,
+    a: machine(network.a),
+    b: machine(network.b),
+    generation: current.decision.generation,
+    productCount: current.entries.length,
+    scopes: current.entries.map((e) => e.scope),
+    ingress: false,
+    dispatch: false,
+  };
 }
 export async function inventoryPredecessor(db, d) {
   const {
@@ -156,13 +190,14 @@ const result = z.strictObject({
   ok: z.literal(true),
   report: hash,
 });
-export function confirm(request, packet, key, expected, now) {
+export function confirm(request, packet, key, expected, now, panel) {
   const e = authenticated(result, packet, key, expected);
   requireState(
     e.request === fingerprint(request) &&
+      (panel === undefined || e.report === fingerprint(hash.parse(panel))) &&
       e.observed >= request.at &&
       e.observed <= now &&
-      now - e.observed < 15000,
+      now - request.at < 15000,
   );
   return e.observed;
 }
@@ -170,16 +205,28 @@ export async function watch(tick, now, wait) {
   // Count only intervals between actual observations. An initial delayed
   // response cannot contribute to the required observation period.
   let start,
+    first,
+    previous,
     last = now();
   for (;;) {
     const before = now();
     requireState(before >= last && before - last <= 15000);
-    await tick();
+    const observed = z.tuple([serial, serial]).parse(await tick());
+    if (previous)
+      requireState(
+        observed.every((t, i) => t > previous[i] && t - previous[i] <= 15000),
+      );
+    first ??= observed;
+    previous = observed;
     const after = now();
     requireState(after >= before && after - last <= 15000);
     start ??= after;
     last = after;
-    if (before - start >= 900000) return;
+    if (
+      before - start >= 900000 &&
+      observed.every((t, i) => t - first[i] >= 900000)
+    )
+      return;
     await wait(5000);
   }
 }
@@ -200,6 +247,7 @@ async function install() {
     c = config(dir),
     packet = c.read("approval.json");
   const d = authorizePair(packet, c, Date.now());
+  releaseSummary(d, c, c.read("network.json"), Date.now());
   requireState(d.archive === digest(dir) && d.until - Date.now() > 900000);
   const connectionString = privateDatabase(dir),
     uri = new URL(connectionString);
@@ -250,9 +298,19 @@ async function install() {
             (phase !== "observe" || vpn?.decision?.request === fingerprint(req))
           ) {
             const when = await primary();
-            confirm(req, proof, c.trust.witnessKey, d.external, when);
-            if (phase === "observe") confirm(req, vpn, c.vpnKey, d.vpn, when);
+            const outside = confirm(
+              req,
+              proof,
+              c.trust.witnessKey,
+              d.external,
+              when,
+            );
             if (phase !== "freeze") inWindow(d, when);
+            if (phase === "observe")
+              return [
+                outside,
+                confirm(req, vpn, c.vpnKey, d.vpn, when, d.panel),
+              ];
             return;
           }
           await delay(250);
@@ -274,6 +332,7 @@ async function sign(dir, keys, out) {
   distinct([dir, keys, out]);
   const c = config(dir),
     d = release.parse(c.read("decision.json"));
+  const summary = releaseSummary(d, c, c.read("network.json"), Date.now());
   requireState(d.until - Date.now() > 900000);
   const ci = () => checkCI(github, d, c.trust.root.solo, d.pullRequest);
   await ci();
@@ -287,8 +346,11 @@ async function sign(dir, keys, out) {
         clean: true,
       },
       out,
+      d.panel,
     ) === d.archive,
   );
+  console.log("Kapalı platform yayını · Ürün girişi ve gönderim kapalı kalır.");
+  console.log(JSON.stringify(summary, null, 2));
   await approve(d, c.trust, "YAYINLA", keys, out, async (p) => {
     authorizePair(p, c, Date.now());
     await ci();

@@ -70,3 +70,5 @@ Her adımda görev kimliğiyle kod, test ve belgeyi birlikte kaydet. İlk incele
 M4g-05…07 · [İlk altyapı incelemesi](hosts.md) tamamlandı. Gerçek makine kabulü bekleniyor.
 
 M4g-08…10 · [İlk inceleme](operations.md) sınırlı hesapları ve [bağımsız yayın ölçümünü](qualification.md) kapsar.
+
+M4g-08…10 · [İkinci tur](implementation.md) ve [yayın doğrulaması](qualification.md).

@@ -1079,6 +1079,7 @@ async function checkPair(db, second, identity) {
       image,
       artifact: h("artifact" + image),
       archive: h("archive" + image),
+      panel: h("panel" + image),
       contracts: contracts(),
       sql: bundle,
       plan: h(plan),
@@ -1168,7 +1169,17 @@ async function checkPair(db, second, identity) {
     /held/,
   );
   await call(back, observe);
-  const lost = prepare(5, h("lost"), back.c.next, back.d.image);
+  const revoked = prepare(5, h("revoked"), back.c.next, back.d.image);
+  await assert.rejects(
+    call(revoked, async (phase) => {
+      await observe(phase);
+      if (phase === "observe")
+        await db.query("update staff.person set enabled=false");
+    }),
+    /Missing eligible installation owner/,
+  );
+  await repair();
+  const lost = prepare(6, h("lost"), revoked.c.next, back.d.image);
   await assert.rejects(
     call(lost, async (phase) => {
       if (phase === "verify")
@@ -1181,7 +1192,7 @@ async function checkPair(db, second, identity) {
     (
       await db.query("select status from hc_release.log order by sequence")
     ).rows.map((r) => r.status),
-    ["reconciled", "observed", "observed", "observed", "held"],
+    ["reconciled", "observed", "observed", "observed", "reconciled", "held"],
   );
   console.log(
     "Verified dedicated pair release, lock loss, interruption, replay and signed rollback",

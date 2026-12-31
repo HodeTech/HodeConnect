@@ -5,8 +5,8 @@ import { fixture } from "./fixture.mjs";
 import { inspect } from "./inventory.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 import { leaseRoute } from "../../dist/src/messages/render.js";
-import { validate, renewal } from "./renew.mjs";
-test("T125 renew only the reviewed, observed, already active route", () => {
+import { validate, renewal, extend } from "./renew.mjs";
+test("T125 renew only the reviewed, observed, already active route", async () => {
   const f = fixture(),
     o = fixture(),
     s = fixture(),
@@ -14,6 +14,7 @@ test("T125 renew only the reviewed, observed, already active route", () => {
   const trust = {
     ...f.trust,
     witnessPin: w.trust.owner,
+    witnessKey: w.trust.key,
     observer: o.trust.key,
     signer: s.trust.key,
   };
@@ -74,6 +75,60 @@ test("T125 renew only the reviewed, observed, already active route", () => {
   };
   const verified = validate(input(), trust, live);
   assert.equal(renewal(verified, row, t), r.until);
+  assert.throws(() => validate(input(), { ...trust, vpn: d.signer }, live));
+  const disabled = structuredClone(live);
+  disabled.decision.products[0].registry[0].enabled = false;
+  assert.throws(() => validate(input(), trust, disabled));
+  const head = w.signed({
+    type: "hc.head.1",
+    release: trust.release,
+    generation: live.decision.generation,
+    digest: live.digest,
+    observed: t,
+  });
+  const statement = [];
+  let primary = t,
+    heartbeat = t;
+  const db = {
+    async query(sql, args) {
+      statement.push(sql);
+      if (sql.startsWith("select * from")) {
+        assert.equal(args[4], fingerprint(verified));
+        return {
+          rows: [
+            {
+              ...row,
+              sequence: live.decision.generation,
+              inventory: live.digest,
+              witness: "w",
+              at_time: new Date(t),
+              intake: new Date(heartbeat),
+            },
+          ],
+        };
+      }
+      if (sql.startsWith("select clock_timestamp"))
+        return { rows: [{ at: new Date(primary) }] };
+    },
+  };
+  for (const confirming of [true, false]) {
+    assert.equal(
+      (await extend(db, verified, live, trust, head, confirming)).until,
+      r.until,
+    );
+    assert.match(
+      statement.at(-3),
+      confirming ? /confirm_lease/ : /renew_lease/,
+    );
+    assert.equal(statement.at(-1), "commit");
+  }
+  heartbeat = t - 1;
+  await assert.rejects(extend(db, verified, live, trust, head));
+  assert.equal(statement.at(-1), "rollback");
+  heartbeat = t;
+  primary = t - 1;
+  await assert.rejects(extend(db, verified, live, trust, head, true));
+  assert.equal(statement.at(-1), "rollback");
   assert.throws(() => validate(input(), trust, empty));
   assert.throws(() =>
     validate(input(), { ...trust, signer: o.trust.key }, live),
@@ -90,6 +145,7 @@ test("T125 renew only the reviewed, observed, already active route", () => {
     assert.throws(() => renewal(verified, { ...row, ...change }, t));
   for (const change of [
     { intake: t - 30000 },
+    { intake: d.issued - 1 },
     { dnsTTL: 119 },
     { workerUntil: t + 160000 },
     { intakeUntil: t + 150000 },
@@ -174,7 +230,6 @@ test("T125 STS timer is tied to a running role, its live epoch and exact registr
   }
 });
 test("T125 invalid readback rolls back before a concurrent caller can use the same client", async () => {
-  const { extend } = await import("./renew.mjs");
   const calls = [];
   const db = {
     async query(sql) {
@@ -199,4 +254,22 @@ test("T125 invalid readback rolls back before a concurrent caller can use the sa
   ]);
   assert.equal(calls.at(-1), "rollback");
   assert.equal(calls.length, 3);
+});
+
+test("T125 the two independently provisioned logins both require active product roles", () => {
+  for (const [name, user, mode] of [
+    ["hc-renew-confirm", "c", "confirm"],
+    ["hc-renew", "r", "renew"],
+  ]) {
+    const unit = readFileSync("infra/host/" + name + "@.service", "utf8");
+    assert.ok(unit.includes("User=" + user + "-%i"));
+    assert.ok(unit.includes("renew.mjs %i " + mode));
+    assert.ok(
+      unit.includes(
+        "Requisite=hc-api@%i.service hc-intake@%i.service hc-worker@%i.service",
+      ),
+    );
+    if (mode === "renew")
+      assert.match(unit, /Requires=hc-renew-confirm@%i.service/);
+  }
 });

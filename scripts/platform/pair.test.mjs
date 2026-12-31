@@ -92,6 +92,19 @@ test("T123 topology and per-service rules are independently pinned", () => {
   assert.match(rules, /meta skuid 10 ip daddr 192.0.2.3 udp dport 53/);
   assert.match(rules, /ip daddr 127.0.0.2 tcp dport 443 meta skuid != .*drop/);
   assert.match(files["dnsmasq.conf"], /except-interface=lo/);
+  assert.match(
+    files["dnsmasq.conf"],
+    /metrics\.hodeconnect\.internal,10\.238\.10\.1/,
+  );
+  assert.match(files["haproxy.cfg"], /use_backend metrics if staff_metrics/);
+  assert.match(
+    files["haproxy.cfg"],
+    /server private_dashboard 10\.238\.30\.2:18449/,
+  );
+  assert.match(
+    rules,
+    /meta skuid \{ 13 \} tcp dport \{ 18443, 18444, 18449 \} accept/,
+  );
   assert.doesNotMatch(files["haproxy.cfg"], /hc_products/);
 });
 test("T123 closed product handoff keeps dedicated management routes", () => {

@@ -78,3 +78,35 @@ test("T127 panel over staff VPN requires exact TLS name, status, headers and con
   await assert.rejects(panelProbe("test", expected, fake(303)));
   await assert.rejects(panelProbe("test", fingerprint("other"), fake(200)));
 });
+
+test("T127 VPN measurement is bound to the approved panel bytes and original challenge time", () => {
+  const key = generateKeyPairSync("ed25519"),
+    at = Date.now();
+  const d = {
+    issued: at - 1000,
+    until: at + 60000,
+    vpn: pin(key.publicKey),
+    external: fingerprint("external"),
+    panel: fingerprint("panel"),
+  };
+  const req = {
+    at,
+    phase: "observe",
+    nonce: randomUUID(),
+    release: fingerprint(d),
+  };
+  const proof = attest(d, req, d.panel, "vpn", key.privateKey, at + 1000);
+  assert.equal(
+    confirm(req, proof, key.publicKey, d.vpn, at + 2000, d.panel),
+    at + 1000,
+  );
+  assert.throws(() =>
+    attest(d, req, d.external, "vpn", key.privateKey, at + 1000),
+  );
+  assert.throws(() =>
+    confirm(req, proof, key.publicKey, d.vpn, at + 2000, d.external),
+  );
+  assert.throws(() =>
+    confirm(req, proof, key.publicKey, d.vpn, at + 15000, d.panel),
+  );
+});

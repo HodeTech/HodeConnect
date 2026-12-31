@@ -709,3 +709,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **M4g-08…10 · 1 Ocak 2027 · Codex.** T125–127 yerel sentetik süre, boşluk, kayıp ölçüm ve yayın kararları doğrulandı. Saat, VPN, gerçek sağlayıcı, nöbet ve kurulum kabulü açık.
 
 **M4g-08…10 · 1 Ocak 2027 · Codex ilk inceleme.** PostgreSQL 16 ile iki yetki devri, iptal ve yayın kilitleri, temiz ve yarım kalmış yayın, ikinci sürüm ve imzalı dönüş sınandı. Grafana sorguları ve alarm söz dizimi doğrulandı. Hedefte SSO, seri sürekliliği ve bağımsız kanal ölçümü bekliyor.
+
+**M4g-08…10 · 1 Ocak 2027 · Codex ikinci inceleme.** T125–127 için yalıtılmış Linux yapılandırma, kesintili dosya değişimi, Grafana başlangıç ve OAuth yönlendirme, alarm sorguları ve PostgreSQL yayın dönüşü sınandı. İki bağımsız kaynaktan gerçek süre ve üretim yetki devri bekler.

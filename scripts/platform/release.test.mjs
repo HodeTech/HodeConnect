@@ -2,7 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { fixture } from "./fixture.mjs";
-import { authorizePair, watch, confirm, contracts } from "./release.mjs";
+import {
+  authorizePair,
+  watch,
+  confirm,
+  contracts,
+  releaseSummary,
+} from "./release.mjs";
 import { verifyMain } from "../manual.mjs";
 import { bundle } from "../deploy.mjs";
 import { fingerprint as h } from "../../dist/src/platform/plan.js";
@@ -37,6 +43,7 @@ test("T127 platform approval pins two inventories, installed controller and empt
     image: trust.root.image,
     artifact: h(2),
     archive: h(3),
+    panel: h("index.html"),
     contracts: contracts(),
     sql: bundle,
     plan: h(trust.root),
@@ -64,10 +71,79 @@ test("T127 platform approval pins two inventories, installed controller and empt
     { sql: h(0) },
     { contracts: h(2) },
     { vpn: d.external },
+    { vpn: trust.root.trustRoot },
     { type: "hc.inventory.1" },
   ])
     assert.throws(() => authorizePair(f.signed({ ...d, ...change }), c, now));
   assert.throws(() => authorizePair(f.signed(d), c, d.until));
+  const key = (n) => Buffer.alloc(32, n).toString("base64");
+  const nodes = {
+    a: { id: 1, name: "node-a", ip: "10.239.1.2" },
+    b: { id: 2, name: "node-b", ip: "10.239.1.3" },
+  };
+  const machine = (side, i) => ({
+    ...nodes[side],
+    publicIf: "eth0",
+    privateIf: "eth1",
+    adminKey: key(i),
+    linkKey: key(i + 2),
+    sshPin: h(i),
+    users: {
+      resolver: 10,
+      ntp: 11,
+      archive: 12,
+      edge: 13,
+      automation: 14,
+      monitor: 18,
+      ...(i === 1
+        ? { panel: 15, sync: 16 }
+        : { vaultArchive: 17, prometheus: 19, alertmanager: 20 }),
+    },
+  });
+  const common = {
+    environment: "production",
+    project: trust.root.project,
+    location: trust.root.region,
+  };
+  const network = {
+    ...common,
+    a: machine("a", 1),
+    b: machine("b", 2),
+    admin: "192.0.2.1",
+    staff: "192.0.2.2",
+    staffKey: key(5),
+    dns: "192.0.2.3",
+    ntp: "192.0.2.4",
+    relay: "192.0.2.5",
+  };
+  const root = {
+    ...trust.root,
+    domain: "panel.hodeconnect.internal",
+    issuer: "https://kimlik.hodeconnect.internal/realms/staff",
+  };
+  const initialPair = f.signed({ ...initial, root: h(root) });
+  const pair = h({ ...common, nodes }),
+    genesis = h(initialPair.decision);
+  const connected = {
+    trust: { ...trust, root, genesis, pair, network: h(network) },
+    next: initialPair,
+    prior: null,
+  };
+  const decision = {
+    ...d,
+    plan: h(root),
+    inventory: genesis,
+    pair,
+    network: h(network),
+  };
+  const summary = releaseSummary(decision, connected, network, now);
+  assert.deepEqual(summary.a, { id: 1, name: "node-a" });
+  assert.deepEqual(summary.b, { id: 2, name: "node-b" });
+  assert.equal(summary.productCount, 0);
+  assert.doesNotMatch(JSON.stringify(summary), /192\.0|Key|Pin|10\.239/);
+  assert.throws(() =>
+    releaseSummary(decision, connected, { ...network, a: network.b }, now),
+  );
   const prior = f.build(1, inspect(c.next, trust));
   const state = inspect(prior, trust);
   const next = {
@@ -123,7 +199,10 @@ test("T127 challenge receipt and uninterrupted observation, no sleeping through 
   let elapsed = 0,
     ticks = 0;
   await watch(
-    () => ticks++,
+    () => {
+      ticks++;
+      return [at + elapsed, at + elapsed];
+    },
     () => elapsed,
     (ms) => {
       elapsed += ms;
@@ -133,7 +212,7 @@ test("T127 challenge receipt and uninterrupted observation, no sleeping through 
   assert.equal(ticks, 181);
   await assert.rejects(
     watch(
-      () => {},
+      () => [at + elapsed, at + elapsed],
       () => elapsed,
       () => {
         elapsed += 16000;
@@ -142,11 +221,34 @@ test("T127 challenge receipt and uninterrupted observation, no sleeping through 
   );
 });
 
+test("T127 both independent sources must span a complete interval with no missed observations", async () => {
+  let ms = 0;
+  await assert.rejects(
+    watch(
+      () => [1000 + ms, ms ? 17000 : 1000],
+      () => ms,
+      (dt) => {
+        ms += dt;
+      },
+    ),
+  );
+  ms = 0;
+  await watch(
+    () => [1000 + ms, 1000 + Math.floor(ms * 0.99)],
+    () => ms,
+    (dt) => {
+      ms += dt;
+    },
+  );
+  assert.equal(ms, 910000);
+});
+
 test("T127 initial receipt latency is excluded from observation time", async () => {
   let time = 0;
   await watch(
     () => {
       if (!time) time += 8000;
+      return [time, time];
     },
     () => time,
     (ms) => {

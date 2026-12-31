@@ -34,3 +34,5 @@ Node 22, yerel PostgreSQL 16 Docker, sentetik TR/EN `pnpm test:portal` ve `node 
 1 Ocak 2027 · [Yetki ve ölçüm](operations.md) ile [yayın](qualification.md) ayrıldı. 370 hizmet ve 35 araç testi, yerel promtool ve Ubuntu yapı denetimi geçti. Saat simülasyonu gerçek gözlem değildir. Gerçek oturum devri, iki dış kanal, hizmet kurulumu ve imza bekliyor. Geri dönüşte etkinleştirmeyi durdur, eski sağlam yapılandırmayı ve ayrı imzalı geri dönüş yolunu kullan.
 
 **İlk tur · `60de89d`.** Üç ayrı otomatik inceleme yeni onayın yanlış süre alanıyla reddedilmesini, eski işlemin üstüne geçişi ve eksik izleme ile yenileme yetkilerini ele aldı. Ubuntu, PostgreSQL ve promtool yerel kontrolleri geçti. Erişim ve alıcı doğrulaması sahaya aittir.
+
+**İkinci tur · `f6eea68`.** Üç yeni incelemede ikili yenileme onayı, kesilen kayıt devri, panel ve iki kaynaktan gözlem, gerçek paket içeriği, ağ sabitlemesi ve son yönetici kontrolü ele alındı. Yalıtılmış Ubuntu, Grafana, promtool ve yerel testler çalıştırıldı. Onaylı hedefin ölçümleri ayrıca beklenir.
