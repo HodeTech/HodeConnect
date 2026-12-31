@@ -38,7 +38,9 @@ export function authenticated(schema, packet, key, expected) {
   return decision;
 }
 export const windowFields = {
-  operation: z.uuid(),
+  // PostgreSQL prints UUIDs in lowercase. Reject alternate spellings before
+  // a signed operation can enter a journal it cannot subsequently resume.
+  operation: z.uuid().lowercase(),
   issued: serial,
   until: serial,
 };
@@ -53,7 +55,7 @@ export function inWindow(d, now) {
 }
 const boundary = z.strictObject({
   scope: fullScope,
-  epoch: serial,
+  epoch: serial.max(2147483647),
   vault: hash,
   memoryMiB: serial,
 });
@@ -70,17 +72,23 @@ export const inventory = z.strictObject({
   assignments: z.array(z.unknown()).max(31),
   network: z.unknown().nullable(),
 });
-export function inspect(packet, trust) {
+function inspectBound(packet, trust, historyDigest) {
   const root = validatePlan(trust.root);
   requireState(
     root.route === "management" &&
       root.solo &&
       !root.products &&
-      root.solo.releaseKey === trust.owner,
+      root.solo.releaseKey === trust.owner &&
+      ![trust.owner, root.solo.recoveryKey, root.trustRoot].includes(
+        trust.witnessPin,
+      ),
   );
   const d = authenticated(inventory, packet, trust.key, trust.owner);
   requireState(
-    d.root === fingerprint(root) && d.release === hash.parse(trust.release),
+    d.issued < d.until &&
+      d.until - d.issued <= 3600000 &&
+      d.root === fingerprint(root) &&
+      d.release === hash.parse(trust.release),
   );
   const n = d.applications.length;
   requireState(
@@ -121,6 +129,13 @@ export function inspect(packet, trust) {
       }),
     };
   });
+  const state = { decision: d, digest: fingerprint(d), entries, wiring };
+  // Historical capacity is not today's admission budget. Resolve the exact
+  // signed prior state even when removing scopes to meet a reduced budget.
+  if (historyDigest !== undefined) {
+    requireState(state.digest === historyDigest);
+    return state;
+  }
   const budget = z
     .strictObject({
       connections: serial,
@@ -134,7 +149,13 @@ export function inspect(packet, trust) {
       d.applications.reduce((a, x) => a + x.memoryMiB, 0) <= budget.memoryMiB,
     "Insufficient measured capacity",
   );
-  return { decision: d, digest: fingerprint(d), entries, wiring };
+  return state;
+}
+export function inspect(packet, trust) {
+  return inspectBound(packet, trust);
+}
+export function history(packet, trust, digest) {
+  return inspectBound(packet, trust, hash.parse(digest));
 }
 // Hash public identifiers with a stable scope owner. A removed peer or token
 // cannot be reintroduced even with a higher epoch or under another scope.

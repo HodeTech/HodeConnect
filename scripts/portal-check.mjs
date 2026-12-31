@@ -877,6 +877,10 @@ async function run() {
     };
     const admin = await visit("admin", 1440);
     await admin.locator(".dashboard .fleet").waitFor();
+    await admin
+      .getByRole("heading", { name: "Yönetebildiğiniz uygulamalar" })
+      .waitFor();
+    assert.equal(await admin.locator(".platform-health").count(), 0);
     assert.equal(
       await admin.locator(".dashboard .application-choice").count(),
       applications.length,

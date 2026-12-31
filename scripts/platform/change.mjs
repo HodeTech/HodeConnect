@@ -67,6 +67,7 @@ async function clock(db) {
 }
 
 async function apply(db, packet, trust, host, continuation) {
+  await clock(db);
   const rows = (
     await db.query(
       "select *,generation::int as number from hc_control.changes order by generation desc limit 2",

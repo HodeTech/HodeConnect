@@ -1,7 +1,7 @@
 // Each root-managed /etc/hc/instances/<id>/<role>/ directory contains a
 // restricted registry, scope.json, secrets/, binding/ (except intake), tls/
-// (API), telemetry/ and a root-written environment file with review paths,
-// witness pins and session location (worker or intake only). Never put
+// (API), telemetry/ and a root-written environment file with witness pins.
+// review.json and session.json (worker/intake only) are private files. Never put
 // credentials in the environment. systemd copies just this unit's permit.
 import { z } from "zod";
 import { hash, requireState, roles, serial } from "./inventory.mjs";
@@ -59,6 +59,8 @@ export function launchSettings(role, id, grant, descriptor, apps, now) {
   const dir = "/etc/hc/instances/" + id + "/" + role + "/";
   return {
     HC_PRIVATE: "yes",
+    HC_PRODUCTION_REVIEW: dir + "review.json",
+    ...(role !== "api" && { HC_PRODUCTION_SESSION: dir + "session.json" }),
     HC_MODE: role,
     HC_EPOCH: String(m.epoch),
     HC_PORT: String(m.port),
@@ -86,6 +88,10 @@ async function launch() {
     read(dir + "registry"),
     Date.now(),
   );
+  for (const name of ["HC_PRODUCTION_REVIEW", "HC_PRODUCTION_SESSION"]) {
+    if (process.env[name] !== undefined)
+      requireState(process.env[name] === values[name]);
+  }
   Object.assign(process.env, values);
   await import("../../dist/src/main.js");
 }

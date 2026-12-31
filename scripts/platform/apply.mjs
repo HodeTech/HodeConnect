@@ -12,6 +12,7 @@ import {
   authenticated,
   hash,
   inspect,
+  history,
   pin,
   requireState,
   serial,
@@ -97,12 +98,11 @@ export async function apply(mode) {
   };
   function previous(digest) {
     if (digest === null) return null;
-    const data = inspect(
+    return history(
       read("history/" + hash.parse(digest) + ".json"),
       trust,
+      digest,
     );
-    requireState(data.digest === digest);
-    return data;
   }
   const uri = privateDatabase(dir),
     u = new URL(uri);
@@ -117,6 +117,10 @@ export async function apply(mode) {
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,
     query_timeout: 7000,
+  });
+  db.on("error", () => {
+    console.error("Inventory database connection lost");
+    process.exitCode = 1;
   });
   await db.connect();
   const now = async () => {

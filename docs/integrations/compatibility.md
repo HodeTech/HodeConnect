@@ -68,3 +68,5 @@ Sanal saatle saklama deneyi yapan tek süreçli geliştirme laboratuvarında [te
 **M4g-01…04.** Ürün REST v2 2.2.0 aynı kalır. [Personel 1.7.0](../../contracts/staff.openapi.json) `overview` sonucunda yönetim yöneticisine isteğe bağlı `platform` döner. Örnek hata durumu `"platform":null`. Eksik değer, `verified:false` veya boş envanter uygulama kurma ya da gönderme yetkisi vermez. Ürünler panel uçlarına bağlanmaz.
 
 M4g-03 kurulumu kesilirse platform yöneticisi aynı kurulum kimliğini uzlaştırır. Ürün yeni bir ileti oluşturmaz. Halen kabul edilmiş isteklerin [özgün anahtarlarını koruyun](operations.md).
+
+Panelde son ölçüm görünürken bağlı portföy veya nesil doğrulanamıyorsa platform sorumlusunun incelemesini bekleyin. Hangi ürüne erişim olduğu güncel yetki denetiminden belirlenir.

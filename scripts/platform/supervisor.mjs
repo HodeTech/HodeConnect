@@ -2,7 +2,7 @@ import { permitFor } from "./supervisor-launch.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createPublicKey } from "node:crypto";
-import { writeFileSync, renameSync, readFileSync } from "node:fs";
+import { writeFileSync, renameSync, readFileSync, rmSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import { z } from "zod";
@@ -70,8 +70,31 @@ export async function reconcile(
         started?.set(unit, revisions.get(unit));
     }
 }
+// Convert the primary deadline into the local clock, conservatively charging
+// the entire DB round trip. A slow local clock cannot lengthen a start permit.
+export function localDeadline(deadline, primary, requested) {
+  return Math.min(deadline, requested + (deadline - primary));
+}
+export function invocation(output) {
+  const values = new Map(
+    output
+      .trim()
+      .split("\n")
+      .map((line) => line.split("=")),
+  );
+  const id = values.get("InvocationID");
+  return values.get("ActiveState") === "active" &&
+    /^[a-f0-9]{32}$/.test(id) &&
+    !/^0+$/.test(id)
+    ? id
+    : undefined;
+}
 const system = async (...args) =>
-  (await exec("/usr/bin/systemctl", args, { timeout: 15000 })).stdout;
+  (
+    await exec("/usr/bin/systemctl", ["--no-ask-password", ...args], {
+      timeout: 15000,
+    })
+  ).stdout;
 const json = (path) => decode(protectedFile(path, 16 * 1024 * 1024, true), 32);
 export async function supervise(role) {
   const index = roles.indexOf(role);
@@ -128,6 +151,17 @@ export async function supervise(role) {
         .map((s) => s.trim().split(/\s+/)[0]);
     let failures = 0;
     const started = new Map();
+    const invocations = new Map();
+    const observe = async (unit) =>
+      invocation(
+        await system(
+          "show",
+          "--property=InvocationID",
+          "--property=ActiveState",
+          unit,
+        ),
+      );
+
     const wake = new Map();
     const publish = (path, report, mode = 0o640) => {
       writeFileSync(path + ".tmp", JSON.stringify(report), { mode });
@@ -135,24 +169,24 @@ export async function supervise(role) {
     };
     while (!closing) {
       const current = inspect(json(dir + "inventory.json"), trust);
+      const requested = Date.now();
       const row = (
         await db.query(
           "select generation::int,digest,phase,clock_timestamp() as at,not pg_is_in_recovery() as primary_ok,exists(select 1 from hc_control.changes where phase<>'committed') pending from hc_control.changes where phase='committed' order by generation desc limit 1",
         )
       ).rows[0];
       requireState(row?.primary_ok && Math.abs(Date.now() - row.at) <= 2000);
-      const until = match(
-        json(dir + "head.json"),
-        trust,
-        current,
-        row,
+      const until = localDeadline(
+        match(json(dir + "head.json"), trust, current, row, +row.at),
         +row.at,
+        requested,
       );
+      requireState(until > Date.now());
       // A slow or stuck unit operation must not extend the last head's lifetime.
       clearTimeout(expiry);
       expiry = setTimeout(
         () => process.exit(1),
-        Math.max(0, until - Math.max(Date.now(), +row.at)),
+        Math.max(0, until - Date.now()),
       );
       // Even the same systemd instance name must retire on an epoch or wiring change.
       // BindsTo tears down all managed children on lost primary, lock or signed witness.
@@ -160,6 +194,7 @@ export async function supervise(role) {
         if (verb === "stop") {
           await system("stop", unit);
           wake.delete(unit);
+          invocations.delete(unit);
           return;
         }
         if (
@@ -170,14 +205,21 @@ export async function supervise(role) {
           return false;
         const entry = current.entries.find((e) => units([e], role)[0] === unit);
         const permit = permitFor(current, entry, role, until);
-        publish("/run/hc-" + role + "/" + entry.id + ".json", permit, 0o600);
+        const path = "/run/hc-" + role + "/" + entry.id + ".json";
+        publish(path, permit, 0o600);
         const wait = Math.min(30000, (wake.get(unit)?.wait ?? 1000) * 2);
         wake.set(unit, { wait, next: Date.now() + wait });
         try {
           await system("start", unit);
+          const identity = await observe(unit);
+          requireState(identity);
+          invocations.set(unit, identity);
         } catch {
           console.error("Instance unavailable", role);
           return false;
+        } finally {
+          // Type=exec has copied the one-use permit into the unit credentials.
+          rmSync(path, { force: true });
         }
       };
       await reconcile(
@@ -196,15 +238,18 @@ export async function supervise(role) {
         const instances = [];
         for (const unit of units(current.entries, role)) {
           if (!actual.includes(unit)) continue;
-          const identity = (
-            await system("show", "--property=InvocationID", "--value", unit)
-          ).trim();
+          const identity = await observe(unit).catch(() => undefined);
+          if (!identity) continue;
+          if (invocations.get(unit) !== identity) {
+            // A replacement invocation never inherits an earlier unit's permit.
+            started.delete(unit);
+            invocations.delete(unit);
+            await system("stop", unit);
+            continue;
+          }
           if (
-            /^[a-f0-9]{32}$/.test(identity) &&
             started.get(unit) ===
-              current.entries.find((x) => units([x], role)[0] === unit)
-                .digest &&
-            (await system("is-active", unit)).trim() === "active"
+            current.entries.find((x) => units([x], role)[0] === unit).digest
           )
             instances.push({ unit, identity });
         }

@@ -384,6 +384,32 @@ export async function dashboard(ui, user, navigate) {
     const rows = data.apps.filter((x) => x.daily);
 
     output.replaceChildren();
+    if (rows.length) {
+      // Count each accessible scope once, even when its historical traffic
+      // appears in both delivery groups.
+      const count = (kind) =>
+        num(rows.filter((row) => row.restriction === kind).length);
+      output.append(
+        box(
+          "card",
+          el(
+            "h2",
+            t("Yönetebildiğiniz uygulamalar", "Applications you manage"),
+          ),
+          el(
+            "p",
+            [
+              t("Özeti alınan", "Reporting") + " · " + num(rows.length),
+              t("Duraklatıldı", "Paused") + " · " + count("paused"),
+              t("Erişim durduruldu", "Access stopped") +
+                " · " +
+                count("stopped"),
+              t("Kapalı", "Disabled") + " · " + count("disabled"),
+            ].join("   /   "),
+          ),
+        ),
+      );
+    }
     if (data.apps.some((a) => a.status === "unavailable"))
       output.append(
         el(
@@ -449,7 +475,8 @@ export async function dashboard(ui, user, navigate) {
     const verified = fresh && p.verified;
     const state = verified
       ? p.api.expected
-        ? t("Servisler çalışıyor", "Services running")
+        ? t("Bağlı uygulama sayısı · ", "Connected applications · ") +
+          num(p.api.expected)
         : t("Bağlı uygulama yok", "No connected applications")
       : t(
           "Güncel durum doğrulanamadı · son gözlem",

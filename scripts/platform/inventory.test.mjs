@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { candidate, inspect, pin, units } from "./inventory.mjs";
+import { candidate, inspect, history, pin, units } from "./inventory.mjs";
 import { fixture } from "./fixture.mjs";
 import { match, reconcile } from "./supervisor.mjs";
 import { status } from "../../dist/src/platform/status.js";
@@ -127,5 +127,44 @@ test("T121 unknown, stale or partial observation cannot imply verified idle", ()
     status({ ...data, worker: { ...role, healthy: false } }, data.image, 0, now)
       .verified,
     false,
+  );
+});
+
+test("T118/T120 reject unresumable identifiers and unusable role authorizations before journal entry", () => {
+  const { trust, genesis, build, signed } = fixture();
+  const initial = inspect(genesis, trust);
+  const d = build(1, initial).decision;
+  assert.throws(() =>
+    inspect(
+      signed({ ...d, operation: "AAAAAAAA-AAAA-4AAA-AAAA-AAAAAAAAAAAA" }),
+      trust,
+    ),
+  );
+  assert.throws(() => inspect(build(1, initial, 2147483648), trust));
+  assert.throws(() => inspect(signed({ ...d, until: d.issued }), trust));
+  for (const witnessPin of [
+    trust.owner,
+    trust.root.solo.recoveryKey,
+    trust.root.trustRoot,
+  ])
+    assert.throws(() => inspect(genesis, { ...trust, witnessPin }));
+});
+test("T120 a reduced budget permits only a signed transition back within capacity", () => {
+  const { trust, genesis, build } = fixture();
+  const initial = inspect(genesis, trust);
+  const two = build(2, initial);
+  const prior = inspect(two, trust);
+  const reduced = { ...trust, available: { ...trust.available, scopes: 1 } };
+  assert.throws(() => inspect(two, reduced), /capacity/);
+  assert.throws(() => history(two, reduced, trust.genesis));
+  const installed = history(two, reduced, prior.digest);
+  assert.throws(
+    () => candidate(build(2, installed), reduced, installed, Date.now()),
+    /capacity/,
+  );
+  assert.equal(
+    candidate(build(1, installed), reduced, installed, Date.now()).delta.stop
+      .length,
+    1,
   );
 });

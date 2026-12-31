@@ -1,7 +1,8 @@
 [Unit]
 Description=HodeConnect %i supervisor
 After=network-online.target postgresql.service
-StartLimitIntervalSec=120
+# Keep polling across initial setup and witness outages without hitting start-limit.
+StartLimitIntervalSec=60
 StartLimitBurst=5
 [Service]
 Type=simple
@@ -12,7 +13,7 @@ RuntimeDirectoryMode=0750
 WorkingDirectory=/opt/hc-control
 ExecStart=/usr/bin/node scripts/platform/supervisor.mjs %i
 Restart=on-failure
-RestartSec=5
+RestartSec=15
 TimeoutStopSec=30
 NoNewPrivileges=yes
 ProtectSystem=strict

@@ -64,3 +64,5 @@ Her adımda görev kimliğiyle kod, test ve belgeyi birlikte kaydet. İlk incele
 **Plan incelemesi.** `5d57c66` uygulama tabanı ile `f0f2ea1` iki sunucu planı karşılaştırıldı. Bu belgeler çalışma zamanı davranışı, API, şema, operatör yetkisi veya canlı ortamı değiştirmez. Vazgeçilirse mevcut imzalı yönetim ve ürün kurulum yolları kendi kapsamlarında kalır.
 
 [Adım 1 uygulama kaydı](implementation.md) · T118–121 otomatik incelemesi saha onayından ayrı tutulur.
+
+İkinci tur · [İmza ve kesinti sınırları](implementation.md)

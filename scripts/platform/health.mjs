@@ -1,19 +1,57 @@
 // Run in a dedicated collector. Input paths are fixed, supervisor output is data.
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { Client } from "pg";
 import { z } from "zod";
 import { decode } from "../../dist/src/shared/json.js";
-import { statusReport } from "../../dist/src/platform/status.js";
+import { collectedReport } from "../../dist/src/platform/status.js";
+import { fingerprint } from "../../dist/src/platform/plan.js";
 import { privateDatabase } from "../../dist/src/access/keys.js";
 import { readTrust } from "./apply.mjs";
 import { inspect, roles, units, requireState } from "./inventory.mjs";
 import { match } from "./supervisor.mjs";
-export function summarize(current, row, boot, heartbeats, last) {
+// Supervisor-owned runtimes have distinct UIDs. Never follow a link into
+// another role's files, block on a pipe, or perform an unbounded root read.
+export function heartbeat(dir) {
+  const parent = lstatSync(dir);
+  requireState(parent.isDirectory() && !(parent.mode & 0o022));
+  const fd = openSync(
+    dir + "/heartbeat.json",
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const stat = fstatSync(fd);
+    requireState(
+      stat.isFile() &&
+        stat.uid === parent.uid &&
+        !(stat.mode & 0o022) &&
+        stat.size > 0 &&
+        stat.size <= 16384,
+    );
+    const bytes = Buffer.alloc(stat.size + 1);
+    requireState(readSync(fd, bytes) === stat.size);
+    return decode(bytes.subarray(0, stat.size));
+  } finally {
+    closeSync(fd);
+  }
+}
+export function summarize(current, row, boot, heartbeats, last, headObserved) {
   const counts = {};
+  const invocationIds = new Set();
   for (const role of roles) {
     const b = heartbeats[role];
     const expected = units(current.entries, role);
     const observed = z.iso.datetime().parse(b.observed);
+    requireState(Date.parse(observed) <= Date.now() + 2000);
     const actual = new Set(b.instances.map((x) => x.unit));
     requireState(
       b.role === role &&
@@ -23,22 +61,35 @@ export function summarize(current, row, boot, heartbeats, last) {
         b.expected === expected.length &&
         b.instances.length === actual.size &&
         b.instances.every(
-          (x) => expected.includes(x.unit) && /^[a-f0-9]{32}$/.test(x.identity),
+          (x) =>
+            expected.includes(x.unit) &&
+            typeof x.identity === "string" &&
+            /^[a-f0-9]{32}$/.test(x.identity),
         ),
     );
+    for (const { identity } of b.instances) {
+      requireState(!invocationIds.has(identity));
+      invocationIds.add(identity);
+    }
     counts[role] = {
-      observed,
+      // Health expires when the earliest required observation expires.
+      observed: new Date(
+        Math.min(Date.parse(observed), headObserved),
+      ).toISOString(),
       expected: expected.length,
       running: actual.size,
       healthy: expected.length === actual.size,
     };
   }
-  return statusReport.parse({
+  const { products, assignments, root } = current.decision;
+  return collectedReport.parse({
+    management: root,
+    portfolio: products.length ? fingerprint({ products, assignments }) : null,
     ...counts,
     phase: row.phase,
     generation: row.generation,
     environment: "production",
-    image: current.decision.image ?? row.image,
+    image: row.image,
     operation: row.operation,
     backup: last.backup,
     alarm: last.alarm,
@@ -65,19 +116,18 @@ async function collect() {
   });
   await db.connect();
   try {
-    const row = (
+    const [row, prior] = (
       await db.query(
-        "select generation::int,digest,phase,operation,clock_timestamp() as at from hc_control.changes where not pg_is_in_recovery() order by generation desc limit 1",
+        "select generation::int,digest,phase,operation,clock_timestamp() as at from hc_control.changes where not pg_is_in_recovery() order by generation desc limit 2",
       )
-    ).rows[0];
+    ).rows;
     requireState(row && Math.abs(Date.now() - row.at) <= 2000);
-    const committed = row.phase === "committed";
-    if (committed) match(read("head.json"), trust, current, row, +row.at);
+    const committed = row.phase === "committed" ? row : prior;
+    const signedHead = read("head.json");
+    match(signedHead, trust, current, committed, +row.at);
     const beats = {};
     for (const role of roles) {
-      const bytes = readFileSync("/run/hc-" + role + "/heartbeat.json");
-      requireState(bytes.length <= 16384);
-      beats[role] = decode(bytes);
+      beats[role] = heartbeat("/run/hc-" + role);
     }
     const data = summarize(
       current,
@@ -89,6 +139,7 @@ async function collect() {
       readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(),
       beats,
       read("last.json"),
+      signedHead.decision.observed,
     );
     const path = "/run/hc-health/platform.json";
     writeFileSync(path + ".tmp", JSON.stringify(data), { mode: 0o640 });

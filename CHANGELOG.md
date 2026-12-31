@@ -3,7 +3,7 @@
 ## Unreleased
 
 - M4g-01…04 · [Independent installation](docs/roadmap/phases/04g-production/implementation.md) adds signed inventory validation, change journal, role supervision and optional management health in staff 1.7.0. No new REST v2 fields or dispatch permissions.
-- M4g-01…04 · First review added scoped launch permits, stale report handling and signed recovery for interrupted installation work.
+- M4g-01…04 · Both reviews covered scoped launch permits, stale report handling and signed recovery for interrupted installation work.
 
 ### 31 December 2026 · Independent production operation planned
 

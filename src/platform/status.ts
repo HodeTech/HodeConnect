@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fingerprint, type Plan } from "./plan.js";
 const time = z.iso.datetime();
 const service = z.strictObject({
   expected: z.int().min(0).max(31),
@@ -30,6 +31,26 @@ export type StatusReport = z.infer<typeof statusReport>;
 export const statusResponse = statusReport
   .extend({ verified: z.boolean() })
   .nullable();
+// Local-only pins. Equal application counts do not identify the installed portfolio.
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+export const collectedReport = statusReport.extend({
+  management: digest,
+  portfolio: digest.nullable(),
+});
+export function collectedStatus(
+  raw: unknown,
+  root: Plan,
+  expected: number,
+  now = Date.now(),
+) {
+  const result = collectedReport.safeParse(raw);
+  if (!result.success) return null;
+  const { management, portfolio, ...report } = result.data;
+  const { products, ...plan } = root;
+  if (management !== fingerprint(plan) || portfolio !== (products ?? null))
+    return null;
+  return status(report, root.image, expected, now);
+}
 export function status(
   raw: unknown,
   image: string,
@@ -47,7 +68,7 @@ export function status(
         s.expected === expected &&
         s.running === expected &&
         Date.parse(s.observed) <= now &&
-        now - Date.parse(s.observed) <= 30000,
+        now - Date.parse(s.observed) < 30000,
     );
   return { ...data, verified };
 }

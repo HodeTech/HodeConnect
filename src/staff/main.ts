@@ -14,7 +14,7 @@ import {
   verifyPrivileges,
   verifyRuntime,
 } from "../access/database.js";
-import { status } from "../platform/status.js";
+import { collectedStatus } from "../platform/status.js";
 import { portfolio } from "../platform/portfolio.js";
 import { bind } from "../platform/plan.js";
 import { verifyStaff } from "./permissions.js";
@@ -315,9 +315,9 @@ async function main() {
       work,
       () => {
         try {
-          return status(
+          return collectedStatus(
             decode(protectedFile("/run/hc-health/platform.json", 65536, true)),
-            plan.image,
+            root,
             work.size,
           );
         } catch {
