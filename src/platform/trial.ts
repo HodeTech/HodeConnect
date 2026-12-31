@@ -14,6 +14,42 @@ export const experiment = z.strictObject({
   until: z.int().positive(),
 });
 export type Experiment = z.infer<typeof experiment>;
+export function trialConfig(
+  raw: string | undefined,
+  isolated: boolean,
+  HC_MODE: string,
+  apps: readonly App[],
+) {
+  if (raw === undefined) return;
+  let trial: Experiment;
+  try {
+    trial = experiment.parse(JSON.parse(raw));
+  } catch {
+    throw new Error("TRIAL_CONFIG");
+  }
+  if (
+    !isolated ||
+    HC_MODE !== "worker" ||
+    apps.length !== 1 ||
+    apps[0]?.route.type !== "ses-production" ||
+    apps[0].route.commercial ||
+    apps[0].messaging?.copies !== false ||
+    !apps[0].enabled ||
+    !apps[0].credentials.some((k) => k.scopes.includes("messages.write")) ||
+    apps[0].credentials.some(
+      (k) =>
+        k.apiVersion !== 2 ||
+        k.scopes.length !== 1 ||
+        k.scopes.includes("templates.manage") ||
+        k.batch ||
+        k.notifications ||
+        !(Date.parse(k.expiresAt ?? "") <= trial.until),
+    ) ||
+    apps[0]?.zoho
+  )
+    throw new Error("TRIAL_CONFIG");
+  return trial;
+}
 // Use the exact rendered envelope. The random per-attempt correlation ID is
 // assigned after approval and is independently recorded in the primary ledger.
 const box = z.strictObject({
@@ -64,7 +100,9 @@ export async function spend(
   )
     throw new Problem(503, "unavailable");
   const { attemptId: _, ...body } = mail;
-  const envelope = trialMail.parse(body);
+  const parsed = trialMail.safeParse(body);
+  if (!parsed.success) throw new Problem(503, "unavailable");
+  const envelope = parsed.data;
   const { rows } = await t.db.query<{ cutoff: Date }>(
     "select hc_control.spend_trial($1,$2,$3,$4,$5,$6) cutoff",
     [

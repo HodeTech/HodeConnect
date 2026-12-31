@@ -1,11 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import {
+  symlinkSync,
+  chmodSync,
+  readFileSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { selected } from "./runtime.mjs";
+import { checkTree, selected } from "./runtime.mjs";
 import { demonstration } from "./trial-fixture.mjs";
 import { permitFor } from "./supervisor-launch.mjs";
 
@@ -25,7 +32,17 @@ test("T127/T129 runtime selects the already installed owner-approved archive aft
     sql: d.sql,
   };
   const verify = (b = build, dir = path, index = panel, p = packet) =>
-    selected(c.trust.key, p, dir, b, index);
+    selected(c.trust.key, p, dir, b, index, c.trust.root);
+  assert.throws(() =>
+    selected(
+      c.trust.key,
+      packet,
+      path,
+      build,
+      panel,
+      demonstration().trust.root,
+    ),
+  );
   const pin = verify();
   assert.equal(
     pin,
@@ -76,6 +93,7 @@ test("T127 all application units use the checked runtime directory and fixed ent
           "\n",
       ),
     );
+    args[1] === "%i" && (args[1] = "hc_" + "a".repeat(20));
     const result = run(args);
     assert.equal(result.status, 0);
     const entry =
@@ -89,5 +107,20 @@ test("T127 all application units use the checked runtime directory and fixed ent
     ]);
     assert.notEqual(run(args, "no").status, 0);
   }
+  assert.notEqual(run(["worker", "invalid"]).status, 0);
   assert.notEqual(run(["unknown"]).status, 0);
+});
+
+test("T127 runtime rejects symlink and writable staged code", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hc-tree-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, "main.js");
+  const check = () => checkTree(dir, process.getuid());
+  writeFileSync(source, "// synthetic", { mode: 0o644 });
+  check();
+  chmodSync(source, 0o664);
+  assert.throws(check, /Platform evidence/);
+  chmodSync(source, 0o644);
+  symlinkSync(source, join(dir, "target"));
+  assert.throws(check, /Platform evidence/);
 });

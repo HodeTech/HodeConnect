@@ -6,7 +6,7 @@ import { normalize, queueUrl } from "../../dist/src/delivery/ses/events.js";
 import { persistFeedback } from "../../dist/src/storage/feedback.js";
 import { settle } from "../../dist/src/storage/dispatch.js";
 import { demonstration } from "./trial-fixture.mjs";
-import { record, close, reconcile } from "./trial.mjs";
+import { record, close, reconcile, proofNames } from "./trial.mjs";
 import { fingerprint as h } from "../../dist/src/platform/plan.js";
 import { digest } from "../../dist/src/access/registry.js";
 import { evidenceRoute } from "../../dist/src/messages/render.js";
@@ -109,6 +109,16 @@ export async function checkTrial(db, pool) {
       new Date(c.now - 4000),
     ]);
     await setup(db, "hm_migrator");
+    await assert.rejects(
+      install({
+        ...c,
+        records: {
+          ...c.records,
+          "evidence/T121.json": c.records["evidence/T123.json"],
+        },
+      }),
+      /Evidence unavailable/,
+    );
     await assert.rejects(install({ ...c, head: c.headFor(c.empty) }));
     await assert.rejects(
       install({ ...c, head: c.headFor(c.installed, c.now - 750) }),
@@ -127,6 +137,7 @@ export async function checkTrial(db, pool) {
     } finally {
       await db.query("rollback");
     }
+    await assert.rejects(install({ ...c, admissionHead: c.head }));
     await install(c);
     await assert.rejects(install(c), { code: "23505" });
     await db.query("reset role");
@@ -178,6 +189,19 @@ export async function checkTrial(db, pool) {
     await db.query("begin");
     await use(tx);
     await db.query("rollback");
+    // A close holds the trial row until commit. Establish contention with a
+    // local lock timeout and roll the fixture back before testing two spends.
+    await setup(db, "hm_migrator");
+    await db.query("begin");
+    try {
+      await close(db, d);
+      await other.query("begin;set local lock_timeout='250ms'");
+      await assert.rejects(use({ ...tx, db: other }), { code: "55P03" });
+    } finally {
+      await other.query("rollback");
+      await db.query("rollback");
+    }
+    await setup(db, "hm_worker");
     const outcomes = await Promise.allSettled([
       use(tx),
       use({ ...tx, db: other }),
@@ -204,17 +228,13 @@ export async function checkTrial(db, pool) {
     await setup(db, "hm_migrator");
     await close(db, d);
     await close(db, d);
+    c.returned = c.signed({ ...c.returned.decision, issued: Date.now() + 1 });
     const r = {
       approval: h(d),
       returned: h(c.returned.decision),
       attempt: attemptId,
       receipt: digest("receipt"),
       micros: d.maximumMicros,
-      recipientConfirmation: h(1),
-      delivery: h(2),
-      revocation: h(3),
-      archive: h(4),
-      zeroTraffic: h(5),
     };
     await db.query("update hm_gate set enabled=false where scope=$1", [scope]);
     await db.query(
@@ -258,10 +278,14 @@ export async function checkTrial(db, pool) {
         );
       });
     await setup(db, "hm_migrator");
+    const proofs = Object.fromEntries(
+      proofNames.map((t) => [t, c.evidence(h(d), t, Date.now())]),
+    );
+    for (const t of proofNames) r[t] = h(proofs[t].decision);
     await change(c.returned);
     const head = c.headFor(c.returned, Date.now());
     const finish = (delta = {}) =>
-      reconcile(db, d, { ...c, head }, Date.now(), { ...r, ...delta });
+      reconcile(db, d, { ...c, head, proofs }, Date.now(), { ...r, ...delta });
     assert.equal(await finish(), h(r));
     // Start with a complete record and remove one piece of proof at a time.
     for (const sql of [
@@ -290,6 +314,10 @@ export async function checkTrial(db, pool) {
         await db.query("rollback");
       }
     }
+    await assert.rejects(
+      finish({ delivery: h("unattested") }),
+      /Evidence unavailable/,
+    );
     await assert.rejects(finish({ micros: r.micros - 1 }));
     await assert.rejects(finish({ receipt: h("receipt") }));
     await assert.rejects(finish({ revocation: r.archive }));

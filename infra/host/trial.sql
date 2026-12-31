@@ -6,10 +6,10 @@ CREATE TABLE hc_control.trials (
  scope text NOT NULL, epoch int NOT NULL CHECK(epoch>0), route text NOT NULL,
  message text NOT NULL, envelope text NOT NULL, maximum bigint NOT NULL CHECK(maximum>0),
  issued timestamptz NOT NULL, expires timestamptz NOT NULL, spent timestamptz, attempt text UNIQUE,
- closed timestamptz, UNIQUE(scope,epoch), UNIQUE(scope,message),
+ result text CHECK(result IS NULL OR hc_control.valid_digest(result)), closed timestamptz, UNIQUE(scope,epoch), UNIQUE(scope,message),
  CHECK(isfinite(issued) AND expires>issued AND expires<=issued+interval '1 hour'),
  CHECK((spent IS NULL)=(attempt IS NULL)),
- CHECK(hc_control.valid_digest(approval) AND hc_control.valid_digest(envelope) AND hc_control.valid_digest(route))
+ CHECK(hc_control.valid_digest(inventory) AND hc_control.valid_digest(approval) AND hc_control.valid_digest(envelope) AND hc_control.valid_digest(route))
 );
 REVOKE ALL ON hc_control.trials FROM PUBLIC;
 CREATE FUNCTION hc_control.trial_target(op uuid, inv text, generation int)
@@ -29,7 +29,9 @@ CREATE FUNCTION hc_control.spend_trial(op uuid, inv text, era int, job text, pat
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE x hc_control.trials; gate_end timestamptz; checked_at timestamptz; now_at timestamptz;
 BEGIN
+ IF pg_is_in_recovery() OR current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Primary required'; END IF;
  IF NOT pg_try_advisory_xact_lock_shared(42107,1) THEN RAISE EXCEPTION 'Inventory changing'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(current_setting('hodeconnect.scope',true),0));
  SELECT * INTO STRICT x FROM hc_control.trials t WHERE t.operation=op AND t.inventory=inv
  AND t.epoch=era AND t.scope=current_setting('hodeconnect.scope',true)
  AND t.route=path_pin AND t.envelope=payload_pin AND t.closed IS NULL AND t.spent IS NULL FOR UPDATE;

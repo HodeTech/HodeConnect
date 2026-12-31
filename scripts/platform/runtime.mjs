@@ -1,14 +1,17 @@
 // Independent readback of the already staged, root-owned release. The
 // installation window limits selection. Restarts can use the selected release.
 import { createPublicKey, createHash } from "node:crypto";
-import { lstatSync } from "node:fs";
+import { fingerprint, validatePlan } from "../../dist/src/platform/plan.js";
+import { lstatSync, readdirSync } from "node:fs";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { decode } from "../../dist/src/shared/json.js";
-import { authenticated, pin, requireState } from "./inventory.mjs";
+import { authenticated, requireState } from "./inventory.mjs";
 import { release } from "./release-schema.mjs";
 
-export function selected(key, packet, directory, build, panel) {
-  const d = authenticated(release, packet, key, pin(key));
+export function selected(key, packet, directory, build, panel, plan) {
+  const root = validatePlan(plan);
+  const d = authenticated(release, packet, key, root.solo.releaseKey);
+  requireState(d.plan === fingerprint(root) && d.image === root.image);
   requireState(
     directory === "/opt/hc-runtime/" + d.archive &&
       build.clean === true &&
@@ -27,6 +30,14 @@ function controlled(path, directory = false) {
       (directory ? f.isDirectory() : f.isFile()),
   );
 }
+export function checkTree(path, uid = 0) {
+  const f = lstatSync(path);
+  requireState(
+    f.uid === uid && !(f.mode & 0o022) && (f.isDirectory() || f.isFile()),
+  );
+  if (f.isDirectory())
+    for (const name of readdirSync(path)) checkTree(path + "/" + name, uid);
+}
 function main() {
   const scope = "/etc/hc/runtime",
     dir = process.cwd();
@@ -40,6 +51,7 @@ function main() {
   ])
     controlled(path, true);
   for (const file of [
+    scope + "/root.json",
     scope + "/owner.pub",
     scope + "/active.json",
     dir + "/build.json",
@@ -48,6 +60,8 @@ function main() {
   ])
     controlled(file);
   const read = (file) => protectedFile(file, 4194304, true);
+  checkTree(dir + "/dist/src");
+  checkTree(dir + "/staff");
   const key = createPublicKey(read(scope + "/owner.pub"));
   console.log(
     selected(
@@ -56,6 +70,7 @@ function main() {
       dir,
       decode(read(dir + "/build.json")),
       read(dir + "/staff/index.html"),
+      decode(read(scope + "/root.json")),
     ),
   );
 }

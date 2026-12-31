@@ -44,6 +44,7 @@ test("T125 two process readback, DNS TTL, intake and authority cut off the lease
     witness: h(5),
   };
   proofWindow(d, t);
+  assert.throws(() => proofWindow({ ...d, until: d.issued + 3600001 }, t));
   assert.throws(() => proofWindow(d, t + 900000));
   const p = measure(d, b, sample, t);
   assert.equal(propose(d, p, row, t).until, t + 50000);

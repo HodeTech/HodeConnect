@@ -217,8 +217,8 @@ Kimlik yenilemesinde [geçiş sırasını](../runbooks/private.md) izleyin. Dene
 
 Kurulum testinde her makine kimliğini kendi işiyle doğrulayın. Örneğin yazıcı için `HC_EXPECTED_RIGHT=messages.write pnpm mail:check` çalıştırın. İstemci bağlantı ayarlarını yukarıdaki gibi verin. mTLS denetimi tek hak bekler. Beklenen hak verilmişse birebir eşleşme aranır. Okuyucu için `messages.read`, olay tüketicisi için `events.read` kullanın. `--probe` bağlantı sınamasıdır. Aktif kimliğin yetkisini karşılaştırmak için aktivasyondan sonra aynı komutu bu seçenek olmadan tekrar çalıştırın. İki işlem de e-posta göndermez.
 
-For dedicated production hosts use the [two-host access procedure](../roadmap/phases/04g-production/hosts.md). A confirmed management path does not open an application network. Verify a product's peer, DNS and mTLS separately after its signed installation.
+Özel üretim makinelerinde [iki sunuculu erişim prosedürünü](../roadmap/phases/04g-production/hosts.md) izleyin. Yönetim bağlantısının doğrulanması ürün ağını açmaz. İmzalı kurulumdan sonra ürünün WireGuard eşini, özel DNS çözümlemesini ve karşılıklı TLS bağlantısını ayrı ayrı sınayın.
 
-[Platform renewal](../roadmap/phases/04g-production/operations.md) does not change the client protocol or grant a new identity. During a hold keep the original submission key and reconcile outstanding requests before resuming.
+[Platform yetki yenilemesi](../roadmap/phases/04g-production/operations.md) istemci protokolünü değiştirmez ve yeni kimlik vermez. Gönderim durdurulursa ilk işlem anahtarını koruyun. Devam etmeden önce [sonucu belirsiz istekleri uzlaştırın](operations.md#kayıp-makbuzun-doğrulanması).
 
-The metrics hostname is reserved for authorized staff on the private VPN. Product clients use only their assigned REST v2 endpoint and credentials.
+Ölçüm sunucusuna yalnız yetkili personel özel VPN üzerinden erişir. Ürün istemcileri yalnız kendilerine ayrılan REST v2 adresini ve kimlik bilgilerini kullanır.

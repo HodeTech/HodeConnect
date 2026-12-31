@@ -36,6 +36,12 @@ test("T125 renew only the reviewed, observed, already active route", async () =>
     revision: "3",
   };
   const binding = fingerprint("installed");
+  const observation = {
+    scope: d.scope,
+    head: [2, binding, "0"],
+    stopped: null,
+    revision: null,
+  };
   const p = {
     type: "hc.providers.1",
     grant: fingerprint(d),
@@ -47,7 +53,7 @@ test("T125 renew only the reviewed, observed, already active route", async () =>
     workerUntil: t + 400000,
     intakeUntil: t + 400000,
     certificateUntil: t + 400000,
-    witness: fingerprint("w"),
+    witness: fingerprint(observation),
     healthy: true,
     apiRead: binding,
     workerRead: binding,
@@ -75,6 +81,13 @@ test("T125 renew only the reviewed, observed, already active route", async () =>
   };
   const verified = validate(input(), trust, live);
   assert.equal(renewal(verified, row, t), r.until);
+  assert.throws(() =>
+    renewal(
+      { ...verified, permission: { ...r, until: r.previous + 1 } },
+      row,
+      t,
+    ),
+  );
   assert.throws(() => validate(input(), { ...trust, vpn: d.signer }, live));
   const disabled = structuredClone(live);
   disabled.decision.products[0].registry[0].enabled = false;
@@ -100,7 +113,7 @@ test("T125 renew only the reviewed, observed, already active route", async () =>
               ...row,
               sequence: live.decision.generation,
               inventory: live.digest,
-              witness: "w",
+              witness: observation,
               at_time: new Date(t),
               intake: new Date(heartbeat),
             },
@@ -180,6 +193,8 @@ test("T125 renew only the reviewed, observed, already active route", async () =>
     renewal(verified, { ...row, valid_until: new Date(old + 60000) }, t),
   );
 });
+import { releaseArtifacts } from "../../dist/src/delivery/canary.js";
+import { sesProfile } from "../../dist/src/delivery/ses/profile.js";
 import { verifyBroker } from "./rotate.mjs";
 import { registry } from "../../dist/src/access/registry.js";
 import { readFileSync } from "node:fs";
@@ -191,7 +206,24 @@ test("T125 STS timer is tied to a running role, its live epoch and exact registr
   const review = {
     registry: fingerprint(app),
     epoch: 1,
-    approved: { continuous: true, legacyAccessRetired: true },
+    profile: sesProfile(app),
+    m2c: releaseArtifacts(app),
+    m3: releaseArtifacts(app),
+    nonProduction: {
+      accounts: [],
+      credentials: [fingerprint("c")],
+      workloads: [fingerprint("w")],
+    },
+    approved: {
+      isolation: true,
+      staging: true,
+      restore: true,
+      pager: true,
+      optIn: true,
+      previousSenderStopped: true,
+      continuous: true,
+      legacyAccessRetired: true,
+    },
     sessions: { worker: fingerprint("worker"), intake: fingerprint("intake") },
   };
   const read = (name) => readFileSync("infra/host/hc-" + name, "utf8");
@@ -199,6 +231,17 @@ test("T125 STS timer is tied to a running role, its live epoch and exact registr
     const d = { account: app.route.account, purpose: role };
     const id = current.entries[0].id;
     verifyBroker(id, role, d, apps, 1, review);
+    assert.throws(
+      () =>
+        verifyBroker(id, role, d, [{ ...apps[0], enabled: false }], 1, review),
+      /Inactive application/,
+    );
+    assert.throws(() =>
+      verifyBroker(id, role, d, apps, 1, {
+        ...review,
+        m3: fingerprint("stale"),
+      }),
+    );
     assert.throws(() =>
       verifyBroker(current.entries[1].id, role, d, apps, 1, review),
     );

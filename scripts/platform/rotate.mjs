@@ -1,6 +1,9 @@
 // Run in the same isolated mount as one credential broker. No delivery client.
 import { execFileSync } from "node:child_process";
-import { writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { rmSync } from "node:fs";
+import { pins, liveSession } from "../../dist/src/delivery/ses/production.js";
+import { sesProfile } from "../../dist/src/delivery/ses/profile.js";
+import { publishFile } from "./output.mjs";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { decode } from "../../dist/src/shared/json.js";
 import { fingerprint } from "../../dist/src/platform/plan.js";
@@ -29,6 +32,8 @@ export function schedule(start, end, now, runTime) {
 // The broker directory itself is inaccessible inside the service namespace.
 export function verifyBroker(id, role, decision, apps, epoch, review) {
   const [app] = registry(apps);
+  requireState(app.enabled, "Inactive application");
+  pins(app, review, epoch, sesProfile(app));
   requireState(
     apps.length === 1 &&
       app.route.type === "ses-production" &&
@@ -55,8 +60,7 @@ function run(role) {
   const read = (name) => decode(protectedFile(dir + "/" + name));
   const live = dir.replace("/hc-broker/", "/hc-live/");
   requireState(/^\/run\/hc-live\/hc_[a-f0-9]{20}\/(worker|intake)$/.test(live));
-  const current = (name) => decode(protectedFile(live + "/" + name));
-  const review = current("review.json");
+  const { review, session: slot } = liveSession(live + "/");
   verifyBroker(
     id,
     role,
@@ -65,7 +69,6 @@ function run(role) {
     decode(protectedFile(root + "scope.json")).epoch,
     review,
   );
-  const slot = current("session.json");
   const prior = approvedSession(slot, review.sessions[role]);
   const start = Date.now();
   const end = +prior.expiration;
@@ -78,44 +81,44 @@ function run(role) {
     }),
   );
   requireState(r.purpose === role);
-  const next = read("sessions/" + hash.parse(r.pin));
-  const actual = approvedSession(next, r.pin);
-  requireState(
-    r.pin !== review.sessions[role === "worker" ? "intake" : "worker"] &&
-      +prior.expiration > Date.now() &&
-      sessionPin(next) === r.pin &&
-      +actual.expiration > end &&
-      +actual.expiration > Date.now() + 120000 &&
-      +actual.expiration <= Date.now() + 3600000,
-  );
-  review.sessions[role] = r.pin;
-  for (const [name, body] of [
-    ["session.json", next],
-    ["review.json", review],
-  ]) {
-    const path = live + "/" + name;
-    writeFileSync(path + ".next", JSON.stringify(body), {
-      mode: 0o400,
-      flag: "wx",
-    });
-    renameSync(path + ".next", path);
+  const generated = "sessions/" + hash.parse(r.pin);
+  try {
+    const next = read(generated);
+    const actual = approvedSession(next, r.pin);
+    requireState(
+      r.pin !== review.sessions[role === "worker" ? "intake" : "worker"] &&
+        +prior.expiration > Date.now() &&
+        sessionPin(next) === r.pin &&
+        +actual.expiration > end &&
+        +actual.expiration > Date.now() + 120000 &&
+        +actual.expiration <= Date.now() + 3600000,
+    );
+    review.sessions[role] = r.pin;
+    publishFile(
+      live + "/session-review.json",
+      JSON.stringify({ review, session: next }),
+      0o400,
+    );
+    const stored = liveSession(live + "/");
+    requireState(
+      sessionPin(stored.session) === r.pin &&
+        stored.review.sessions[role] === r.pin,
+    );
+    console.log(
+      JSON.stringify({
+        role,
+        observed: Date.now(),
+        elapsed: Date.now() - start,
+        expires: +actual.expiration,
+      }),
+    );
+  } finally {
+    rmSync(dir + "/" + generated, { force: true });
   }
-  requireState(
-    sessionPin(current("session.json")) ===
-      current("review.json").sessions[role],
-  );
-  unlinkSync(dir + "/sessions/" + r.pin);
-  console.log(
-    JSON.stringify({
-      role,
-      observed: Date.now(),
-      elapsed: Date.now() - start,
-      expires: +actual.expiration,
-    }),
-  );
 }
 if (import.meta.main)
   try {
+    requireState(process.argv.length === 3);
     run(process.argv[2]);
   } catch {
     console.error("Role session held. Reconcile local pins before retry.");

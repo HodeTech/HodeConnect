@@ -2,7 +2,8 @@
 Description=HodeConnect staff HTTPS behind the staff VPN gateway
 After=postgresql.service hc-sync.service
 Requires=postgresql.service
-StartLimitIntervalSec=90
+PartOf=postgresql.service
+StartLimitIntervalSec=60
 StartLimitBurst=5
 [Service]
 Type=exec

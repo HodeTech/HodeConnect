@@ -1741,8 +1741,8 @@ export async function applications(ui, user, controls, navigate, appView) {
       hint(
         user.management
           ? t(
-              "Kurulum isteği erişim açmaz veya e-posta göndermez.",
-              "Setup requests do not grant access or send email.",
+              "Bu liste taslakları ve talepleri gösterir. Bağlı uygulamaları doğrulamak için Genel görünüm’de Platform sağlığına bakın. Kurulum isteği gönderimi başlatmaz.",
+              "This list contains drafts and requests. Check Platform health on the dashboard to verify connected applications. Setup requests do not start delivery.",
             )
           : t(
               "Seçili uygulamanın ayarları ve bu uygulamadan başlattığınız kurulumlar. Kurulum tamamlandığında yukarıdaki listeden yeni uygulamaya geçin.",

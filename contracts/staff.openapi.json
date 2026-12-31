@@ -4655,6 +4655,7 @@
         "required": [
           "scope",
           "create",
+          "drafts",
           "preview",
           "inventory",
           "items",
@@ -4667,6 +4668,10 @@
           },
           "create": {
             "type": "boolean"
+          },
+          "drafts": {
+            "type": "integer",
+            "minimum": 0
           },
           "preview": {
             "anyOf": [
@@ -5575,6 +5580,11 @@
                   },
                   "verified": {
                     "type": "boolean"
+                  },
+                  "checkedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                   }
                 },
                 "required": [
@@ -5589,7 +5599,8 @@
                   "provider",
                   "operation",
                   "phase",
-                  "verified"
+                  "verified",
+                  "checkedAt"
                 ],
                 "additionalProperties": false
               },
@@ -5598,7 +5609,55 @@
               }
             ]
           }
-        }
+        },
+        "examples": [
+          {
+            "start": "2027-01-01T00:00:00.000Z",
+            "end": "2027-01-01T00:00:05.000Z",
+            "apps": []
+          },
+          {
+            "start": "2027-01-01T00:00:00.000Z",
+            "end": "2027-01-01T00:00:05.000Z",
+            "apps": [],
+            "platform": null
+          },
+          {
+            "start": "2027-01-01T00:00:00.000Z",
+            "end": "2027-01-01T00:00:05.000Z",
+            "apps": [],
+            "platform": {
+              "operation": "8900cae7-3c08-4858-90aa-e09900bbdd5b",
+              "generation": 1,
+              "image": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "environment": "production",
+              "phase": "committed",
+              "api": {
+                "expected": 0,
+                "running": 0,
+                "observed": "2027-01-01T00:00:00.000Z",
+                "healthy": true
+              },
+              "worker": {
+                "expected": 0,
+                "running": 0,
+                "observed": "2027-01-01T00:00:00.000Z",
+                "healthy": true
+              },
+              "intake": {
+                "expected": 0,
+                "running": 0,
+                "observed": "2027-01-01T00:00:00.000Z",
+                "healthy": true
+              },
+              "verified": true,
+              "checkedAt": "2027-01-01T00:00:05.000Z",
+              "alarm": null,
+              "backup": null,
+              "provider": null
+            }
+          }
+        ]
       },
       "TraceResponse": {
         "type": "object",
@@ -7451,7 +7510,7 @@
     },
     "/staff/v1/command": {
       "post": {
-        "description": "Management administrators may receive platform health on overview. A null or unverified report cannot authorize actions. Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
+        "description": "Only administrators in the management scope receive platform health on overview. Null means unavailable or rejected. checkedAt is server UTC. Expire after 30 seconds from the oldest role observation, including request time. A null or unverified report cannot authorize actions. Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         "security": [
           {
             "session": []

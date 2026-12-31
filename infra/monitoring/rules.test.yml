@@ -27,7 +27,7 @@ tests:
           - exp_labels: { severity: critical, role: worker }
             exp_annotations:
               {
-                summary: "Verify all three supervisors including at zero scopes.",
+                summary: "Verify all three supervisors including at zero scopes.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
       - eval_time: 50s
         alertname: PlatformInventoryMissing
@@ -35,7 +35,7 @@ tests:
           - exp_labels: { severity: critical }
             exp_annotations:
               {
-                summary: "Inventory absent or stale. Hold changes and verify the independent head.",
+                summary: "Inventory absent or stale. Hold changes and verify the independent head.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
   - name: blind
     alert_rule_test:
@@ -45,7 +45,7 @@ tests:
           - exp_labels: { severity: critical }
             exp_annotations:
               {
-                summary: "Inventory absent or stale. Hold changes and verify the independent head.",
+                summary: "Inventory absent or stale. Hold changes and verify the independent head.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
   - name: isolated worker loss and recovery
     interval: 10s
@@ -83,7 +83,7 @@ tests:
           - exp_labels: { severity: critical, role: worker, slot: b }
             exp_annotations:
               {
-                summary: "Hold the affected scope and compare signed inventory with systemd.",
+                summary: "Hold the affected scope and compare signed inventory with systemd.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
       - eval_time: 20s
         alertname: PlatformScopeMissing
@@ -97,7 +97,7 @@ tests:
           - exp_labels: { severity: heartbeat }
             exp_annotations:
               {
-                summary: "An independent receiver must detect absence of this signal within two minutes.",
+                summary: "An independent receiver must detect absence of this signal within two minutes.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
       - eval_time: 10s
         alertname: PairScrapeMissing
@@ -105,12 +105,12 @@ tests:
           - exp_labels: { severity: critical, side: a, job: hc-pair }
             exp_annotations:
               {
-                summary: "Check the peer over the management path. Confirm independent paging.",
+                summary: "Check the peer over the management path. Confirm independent paging.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
           - exp_labels: { severity: critical, side: b, job: hc-pair }
             exp_annotations:
               {
-                summary: "Check the peer over the management path. Confirm independent paging.",
+                summary: "Check the peer over the management path. Confirm independent paging.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
   - name: two scrapes but one missing resource series
     interval: 10s
@@ -131,7 +131,7 @@ tests:
         exp_alerts:
           - exp_labels: { severity: critical, side: a, job: hc-pair }
             exp_annotations:
-              { summary: "Verify host telemetry and disk access." }
+              { summary: "Verify host telemetry and disk access.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m" }
   - name: no provider expected until installed
     interval: 10s
     input_series:
@@ -150,10 +150,10 @@ tests:
       - eval_time: 10s
         alertname: PlatformDependencyStale
         exp_alerts:
-          - exp_labels: { severity: critical }
+          - exp_labels: { severity: critical, task: provider }
             exp_annotations:
               {
-                summary: "Check independent paging, archived WAL and provider observations.",
+                summary: "Check independent paging, archived WAL and provider observations.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
       - eval_time: 20s
         alertname: PlatformDependencyStale
@@ -170,8 +170,61 @@ tests:
           - exp_labels: { severity: critical }
             exp_annotations:
               {
-                summary: "Inventory is not committed. Reconcile the pending operation before continuing.",
+                summary: "Inventory is not committed. Reconcile the pending operation before continuing.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
               }
       - eval_time: 70s
         alertname: PlatformChangePending
+        exp_alerts: []
+  - name: thresholds delayed warning and immediate critical with recovery
+    interval: 10s
+    input_series:
+      - series: 'hc_host_disk_ratio{side="a"}'
+        values: "0.69 0.70+0x30 0.85 0.69"
+      - series: 'hc_host_free_ratio{side="b"}'
+        values: "0.20 0.19+0x30 0.20 0.20"
+    alert_rule_test:
+      - eval_time: 300s
+        alertname: PairResourcePressure
+        exp_alerts: []
+      - eval_time: 310s
+        alertname: PairResourcePressure
+        exp_alerts:
+          - exp_labels: { severity: warning, side: a, resource: disk }
+            exp_annotations: { summary: "Check available memory and disk before admitting new scopes.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "5m" }
+          - exp_labels: { severity: warning, side: b, resource: memory }
+            exp_annotations: { summary: "Check available memory and disk before admitting new scopes.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "5m" }
+      - eval_time: 310s
+        alertname: PairDiskCritical
+        exp_alerts: []
+      - eval_time: 320s
+        alertname: PairDiskCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, side: a }
+            exp_annotations: { summary: "Protect the last recoverable backup and inspect disk growth.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m" }
+      - eval_time: 330s
+        alertname: PairDiskCritical
+        exp_alerts: []
+      - eval_time: 330s
+        alertname: PairResourcePressure
+        exp_alerts: []
+  - name: same alert identity during stale and absent
+    interval: 10s
+    input_series:
+      - series: 'hc_inventory_timestamp_seconds{job="hc-pair",side="a",instance="host-a"}'
+        values: "0+0x3 stale 50"
+      - series: 'hc_inventory_scopes{job="hc-pair",side="a",instance="host-a"}'
+        values: "0+0x5"
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: PlatformInventoryMissing
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "Inventory absent or stale. Hold changes and verify the independent head.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m" }
+      - eval_time: 40s
+        alertname: PlatformInventoryMissing
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "Inventory absent or stale. Hold changes and verify the independent head.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m" }
+      - eval_time: 50s
+        alertname: PlatformInventoryMissing
         exp_alerts: []

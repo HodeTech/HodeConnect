@@ -1,8 +1,8 @@
+import { publishFile } from "./output.mjs";
 // The independent host installer and the witness are outside the candidate image.
 // Running this again after a missing receipt continues the journal under its lock.
 import { Client } from "pg";
 import { createPublicKey } from "node:crypto";
-import { renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { privateDatabase } from "../../dist/src/access/keys.js";
@@ -11,7 +11,6 @@ import { fingerprint } from "../../dist/src/platform/plan.js";
 import {
   authenticated,
   hash,
-  inspect,
   history,
   pin,
   requireState,
@@ -102,10 +101,11 @@ export function readTrust(dir) {
   return { trust, read };
 }
 export async function apply(mode) {
+  requireState(arguments.length === 1 && ["apply", "continue"].includes(mode));
   const dir = "/etc/hc/inventory";
   const { trust, read } = readTrust(dir);
   const packet = read("candidate.json");
-  const candidate = inspect(packet, trust);
+  const candidate = fingerprint(packet.decision);
   const current = () => {
     const digest = hash.nullable().parse(read("current.json"));
     if (!digest) return null;
@@ -165,14 +165,12 @@ export async function apply(mode) {
         wiring: next.wiring,
         inventory: next.digest,
       };
-      writeFileSync(file + ".next", JSON.stringify(output), { mode: 0o600 });
-      renameSync(file + ".next", file);
+      publishFile(file, JSON.stringify(output), 0o600);
       const receipt = read("receipts/" + expected.phase + ".json");
       return checkProof(receipt, expected, trust, await now());
     },
   };
   try {
-    requireState(mode === "apply" || mode === "continue");
     const row = await change(
       db,
       packet,
@@ -180,7 +178,7 @@ export async function apply(mode) {
       host,
       mode === "continue" ? read("continuation.json") : undefined,
     );
-    requireState(row.digest === candidate.digest);
+    requireState(row.digest === candidate);
     return {
       operation: row.operation,
       phase: row.phase,
@@ -191,7 +189,7 @@ export async function apply(mode) {
   }
 }
 if (import.meta.main)
-  await apply(process.argv[2]).then(
+  await apply(...process.argv.slice(2)).then(
     (r) => console.log(JSON.stringify(r)),
     () => {
       console.error(

@@ -720,4 +720,8 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 
 **1 Ocak 2027 · M4g-01…12 · T117–129 · Yerel kapanış.** Codex, `development` üzerinde `20b0cb1` uygulama adayı. [Sekiz otomatik inceleme turu ve komut sonuçları](phases/04g-production/implementation.md) dört adıma göre kaydedildi. 370 hizmet, 62 araç testi ve iki makine için yerel doğrulama geçti. 12 görev `local` durumunda. Hedef sistem, canlı alıcı, insan onayı ve sağlayıcı sonucu için kabul verilmedi. Her yeni saha kararında sürüme özel kanıt gerekir.
 
-**1 Ocak 2027 · M4g-02, M4g-04…10 · T119, T121–127 · Codex.** [PR 11 yerel doğrulaması](phases/04g-production/implementation.md#pr-11) ile 370 servis testi, 63 araç testi, ardından eklenen T119 kapanış testi, 13 OpenTofu senaryosu ve Linux üzerinde yalıtılmış arşiv aktarımı geçti. Korumalı kimlik dosyaları, geçersiz özetlerin reddi ve eksik ya da fazla gözlem kanıtı sınandı. Saha kabulü ve gerçek yayın açık.
+**1 Ocak 2027 · M4g-02, M4g-04…10, M4g-12 · T119, T121–127, T129 · Codex.** [PR 11 yerel doğrulaması](phases/04g-production/implementation.md#pr-11) ile 370 servis testi, 63 araç testi, ardından eklenen T119 kapanış testi, 13 OpenTofu senaryosu ve Linux üzerinde yalıtılmış arşiv aktarımı geçti. Korumalı kimlik dosyaları, geçersiz özetlerin reddi ve eksik ya da fazla gözlem kanıtı sınandı. Saha kabulü ve gerçek yayın açık.
+
+### PR 11 · İki inceleme raporu
+
+1 Ocak 2027 · M4g-01…12, M4d-14 · T117–129 · Codex. [Kararlar ve sınamalar](phases/04g-production/review.md) yerel ortam içindir. Personel 1.7.0, ürün REST v2 2.2.0 ve ayrı işletim şeması birlikte incelendi. [Saha kabulünde](phases/04g-production/qualification.md) gerçek çift, bağımsız alarm ve kurtarma, imzalı yayın ve tek deneme açık kalır. Yerel kontrol durumu bu satırların saha kararını değiştirmez.

@@ -1,4 +1,4 @@
-import { experiment } from "./platform/trial.js";
+import { trialConfig } from "./platform/trial.js";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -185,27 +185,13 @@ function delivery({
       apps[0]?.route.type !== "ses-sandbox")
   )
     throw new Error("Console dispatch requires a private mailbox worker");
-  const rawTrial = process.env.HC_TRIAL;
-  if (
-    rawTrial !== undefined &&
-    (!isolated ||
-      HC_MODE !== "worker" ||
-      apps.length !== 1 ||
-      apps[0]?.route.type !== "ses-production" ||
-      apps[0].route.commercial ||
-      apps[0].messaging?.copies !== false ||
-      apps[0].credentials.some((k) => k.apiVersion !== 2) ||
-      apps[0]?.zoho)
-  )
-    throw new Error("Unexpected trial configuration");
+  const trial = trialConfig(process.env.HC_TRIAL, isolated, HC_MODE, apps);
   const deployment =
     isolated && HC_MODE !== "all"
       ? ({
           role: HC_MODE,
           epoch,
-          ...(rawTrial !== undefined && {
-            trial: experiment.parse(JSON.parse(rawTrial)),
-          }),
+          ...(trial && { trial }),
         } as const)
       : undefined;
   const vault = secrets

@@ -41,6 +41,7 @@ export function fixture() {
     owner,
     key,
     release,
+    witnessPin: pin(generateKeyPairSync("ed25519").publicKey),
     available: { connections: 28, memoryMiB: 1000, scopes: 2 },
   };
   const signed = (decision) => ({

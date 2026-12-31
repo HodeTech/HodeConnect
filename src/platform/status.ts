@@ -29,7 +29,7 @@ export const statusReport = z.strictObject({
 });
 export type StatusReport = z.infer<typeof statusReport>;
 export const statusResponse = statusReport
-  .extend({ verified: z.boolean() })
+  .extend({ verified: z.boolean(), checkedAt: time })
   .nullable();
 // Local-only pins. Equal application counts do not identify the installed portfolio.
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -37,14 +37,26 @@ export const collectedReport = statusReport.extend({
   management: digest,
   portfolio: digest.nullable(),
 });
+const inventoryMarker = statusReport.pick({
+  generation: true,
+  operation: true,
+});
 export function collectedStatus(
   raw: unknown,
+  marker: unknown,
   root: Plan,
   expected: number,
   now = Date.now(),
 ) {
   const result = collectedReport.safeParse(raw);
-  if (!result.success) return null;
+  const active = inventoryMarker.safeParse(marker);
+  if (
+    !result.success ||
+    !active.success ||
+    result.data.generation !== active.data.generation ||
+    result.data.operation !== active.data.operation
+  )
+    return null;
   const { management, portfolio, ...report } = result.data;
   const { products, ...plan } = root;
   if (management !== fingerprint(plan) || portfolio !== (products ?? null))
@@ -60,6 +72,17 @@ export function status(
   const parsed = statusReport.safeParse(raw);
   if (!parsed.success || parsed.data.image !== image) return null;
   const data = parsed.data;
+  if (
+    [
+      data.api.observed,
+      data.worker.observed,
+      data.intake.observed,
+      data.backup,
+      data.alarm,
+      data.provider,
+    ].some((at) => at && Date.parse(at) > now)
+  )
+    return null;
   const verified =
     data.phase === "committed" &&
     [data.api, data.worker, data.intake].every(
@@ -67,8 +90,7 @@ export function status(
         s.healthy &&
         s.expected === expected &&
         s.running === expected &&
-        Date.parse(s.observed) <= now &&
         now - Date.parse(s.observed) < 30000,
     );
-  return { ...data, verified };
+  return { ...data, verified, checkedAt: new Date(now).toISOString() };
 }

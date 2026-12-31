@@ -1,6 +1,6 @@
 # HodeConnect dokümantasyonu
 
-**[M4g · Bağımsız üretim işletimi](roadmap/phases/04g-production/README.md) planlandı.** İki özel CX23 üzerinde önce uygulama bağlı olmadan HodeConnect’i, ardından ilk sağlayıcıyı doğrulayacağız. Ürünler ayrı ayrı bağlanacak. [Kabul ölçütleri](roadmap/acceptance.md#m4g)
+**[M4g · Bağımsız üretim işletimi](roadmap/phases/04g-production/README.md) yerelde doğrulandı.** Saha kabulü, kapasite ve kurtarma ölçümleri açık. İki özel CX23 üzerinde önce uygulama bağlı olmadan HodeConnect’i, ardından ilk sağlayıcıyı doğrulayacağız. Ürünler ayrı ayrı bağlanacak. [Kabul ölçütleri](roadmap/acceptance.md#m4g)
 
 **31 Aralık 2026 · [İlk üretim kurulumu](roadmap/phases/04d-application-access/two-host.md)** iki özel CX23 üzerinde planlandı. [Mimari](decisions/0025-two-cx23.md) ve [saha kabulü](roadmap/acceptance.md#iki-özel-cx23) uygulamadan önce incelenir.
 

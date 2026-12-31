@@ -6,6 +6,7 @@ User=hc-alertmanager
 StateDirectory=hc-alertmanager
 StateDirectoryMode=0700
 ExecStartPre=/usr/bin/grep -qx b /etc/hc/side
+ExecStartPre=/usr/bin/test -s /etc/hc/alertmanager/web.yml
 ExecStart=/opt/hc-tools/alertmanager --config.file=/etc/hc/alertmanager/alertmanager.yml --web.config.file=/etc/hc/alertmanager/web.yml --web.listen-address=127.0.0.1:9093 --cluster.listen-address= --storage.path=/var/lib/hc-alertmanager --data.retention=48h
 Restart=on-failure
 RestartSec=10

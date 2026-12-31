@@ -16,6 +16,7 @@ import {
 import {
   spend,
   trialMail,
+  trialConfig,
   trialTarget,
 } from "../../dist/src/platform/trial.js";
 import { releaseUnsent, settle } from "../../dist/src/storage/dispatch.js";
@@ -59,6 +60,41 @@ async function renderJob(c, attemptId, db) {
 }
 
 if (import.meta.main) {
+  test("T129 only an isolated worker may start with the restricted registry", () => {
+    const c = demonstration(),
+      { app } = approved(c.packet, c, c.now);
+    const { operation, inventory, until } = c.d;
+    const raw = JSON.stringify({ operation, inventory, until });
+    const check = (patch = {}, credentials = app.credentials) =>
+      trialConfig(raw, true, "worker", [{ ...app, credentials, ...patch }]);
+    assert.equal(check().operation, operation);
+    for (const delta of [
+      { enabled: false },
+      { credentials: [] },
+      { messaging: { ...app.messaging, copies: true } },
+    ])
+      assert.throws(() => check(delta), /TRIAL_CONFIG/);
+    for (const delta of [
+      { apiVersion: 1 },
+      { scopes: ["templates.manage"] },
+      { batch: true },
+      { notifications: true },
+      { expiresAt: new Date(until + 1000).toISOString() },
+    ])
+      assert.throws(
+        () => check({}, [{ ...app.credentials[0], ...delta }]),
+        /TRIAL_CONFIG/,
+      );
+    assert.throws(
+      () => trialConfig(raw, false, "worker", [app]),
+      /TRIAL_CONFIG/,
+    );
+    assert.throws(() => trialConfig(raw, true, "api", [app]), /TRIAL_CONFIG/);
+    assert.throws(
+      () => trialConfig("{", true, "worker", [app]),
+      /TRIAL_CONFIG/,
+    );
+  });
   test("T129 the signed v2 mail reaches only the pinned primary SES adapter", async () => {
     const c = demonstration(),
       attemptId = "att_" + "a".repeat(24);
@@ -113,11 +149,13 @@ if (import.meta.main) {
       { pin: { ...job.pin, provider: "zoho" } },
     ]) {
       const item = { ...job, ...pin };
+      const before = released.length;
       store.claim = async () => item;
       await assert.rejects(
         dispatch(store, app, adapter),
         /Trial route mismatch/,
       );
+      assert.equal(released.length, before + 1);
       assert.equal(released.at(-1), item);
     }
     assert.equal(sent.length, 1);
@@ -144,6 +182,39 @@ if (import.meta.main) {
   });
 }
 
+async function acceptOnce(t, app, grant, job) {
+  let calls = 0;
+  const port = new SesTransport(app.route, async () => {
+    calls++;
+    return { MessageId: "receipt" };
+  });
+  const store = {
+    clock: Date.now,
+    deployment: { role: "worker", trial: grant },
+    // Use the reservation already created inside this disposable database.
+    claim: async () => ((await trialTarget(t, grant)) ? job : undefined),
+    async fence(_, attempt, mail) {
+      const start = performance.now();
+      const until = await spend(t, app, grant, attempt, mail);
+      return {
+        start,
+        remaining: Date.parse(mail.expiresAt) - Date.now(),
+        access: until - Date.now(),
+      };
+    },
+    async settle(_, item, result) {
+      assert.deepEqual(result, { outcome: "accepted", receiptId: "receipt" });
+      await settle(t, item.attemptId, result);
+    },
+    async releaseUnsent(_, item) {
+      await releaseUnsent(t, item.attemptId);
+    },
+  };
+  assert.equal(await dispatch(store, app, port), true);
+  assert.equal(await dispatch(store, app, port), false);
+  assert.equal(calls, 1);
+}
+
 // The PostgreSQL harness runs each transition against one disposable reservation.
 // Roll back each scenario so the final two-session spend race starts unspent.
 export async function checkOutcomes(db, scope, attemptId, c) {
@@ -153,6 +224,7 @@ export async function checkOutcomes(db, scope, attemptId, c) {
   const grant = { inventory, operation, until };
   for (const [singleUse, result, expected] of [
     [true, null, "failed"],
+    [true, { outcome: "accepted", receiptId: "receipt" }, "submitted"],
     [true, { outcome: "not_accepted", reason: "throttled" }, "failed"],
     [true, { outcome: "unknown", reason: "timeout" }, "unknown"],
     [false, { outcome: "not_accepted", reason: "throttled" }, "retry_wait"],
@@ -167,15 +239,26 @@ export async function checkOutcomes(db, scope, attemptId, c) {
         committed: [],
         singleUse,
       };
-      if (singleUse && result) await spend(t, app, grant, attemptId, mail);
-      if (result) await settle(t, attemptId, result);
-      else await releaseUnsent(t, attemptId);
+      if (result?.outcome === "accepted") await acceptOnce(t, app, grant, job);
+      else {
+        if (singleUse && result) await spend(t, app, grant, attemptId, mail);
+        if (result) await settle(t, attemptId, result);
+        else await releaseUnsent(t, attemptId);
+      }
       const { rows } = await db.query(
         "select m.state,l.outcome from hm_message m join hm_ledger l on l.scope=m.scope and l.message_id=m.id where m.scope=$1 and l.attempt=$2",
         [scope, attemptId],
       );
       assert.deepEqual(rows, [
-        { state: expected, outcome: expected === "unknown" ? null : "release" },
+        {
+          state: expected,
+          outcome:
+            expected === "unknown"
+              ? null
+              : expected === "submitted"
+                ? "debit"
+                : "release",
+        },
       ]);
       if (singleUse) assert.equal(await trialTarget(t, grant), null);
     } finally {

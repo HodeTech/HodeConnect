@@ -6,7 +6,7 @@ export PATH=/usr/bin:/bin
 [[ $(id -un) == hc-incoming ]]
 [[ ${SSH_ORIGINAL_COMMAND-} =~ ^(wal-([A-F0-9]{24}([.][0-9A-F]{8}[.]backup|[.]partial)?|[A-F0-9]{8}[.]history)|(base|vault)-[0-9]{8}T[0-9]{6}Z)\ ([0-9a-f]{64})$ ]]
 target=${BASH_REMATCH[1]}
-digest=${BASH_REMATCH[5]}
+digest=${SSH_ORIGINAL_COMMAND##* }
 cd /var/lib/hc-incoming
 [[ -O . && $(stat -c%a .) == 700 ]]
 part=$(mktemp .pending-XXXXXX)

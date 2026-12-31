@@ -317,6 +317,7 @@ async function main() {
         try {
           return collectedStatus(
             decode(protectedFile("/run/hc-health/platform.json", 65536, true)),
+            decode(protectedFile(join(dir, "installed.json"), 1024, true)),
             root,
             work.size,
           );

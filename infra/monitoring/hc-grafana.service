@@ -1,6 +1,7 @@
 [Unit]
 Description=HodeConnect restricted operations dashboards
 After=network-online.target hc-prometheus.service
+Wants=hc-prometheus.service
 [Service]
 User=hc-grafana
 StateDirectory=hc-grafana

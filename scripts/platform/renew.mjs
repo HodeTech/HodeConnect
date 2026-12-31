@@ -11,7 +11,7 @@ import { readTrust } from "./apply.mjs";
 import {
   authenticated,
   hash,
-  inspect,
+  history,
   requireState,
   serial,
   windowFields,
@@ -53,7 +53,11 @@ export const endorsement = z.strictObject({
   until: serial,
 });
 export function validateScope(d, trust, current) {
-  requireState(!current.decision.trial);
+  requireState(
+    !current.decision.trial &&
+      d.until > d.issued &&
+      d.until - d.issued <= 3600000,
+  );
   const target = current.entries.find((e) => e.scope === d.scope);
   const product = current.decision.products.find(
     (p) => p.plan.scopes[0] === d.scope,
@@ -121,7 +125,8 @@ export function renewal({ d, proof: p, permission: r }, row, now) {
       +row.provider_observed === p.observed &&
       +row.valid_until === r.previous &&
       r.previous > now &&
-      r.until > r.previous,
+      r.until >= r.previous + 5000 &&
+      r.until > now + 5000,
   );
   const end = Math.min(
     d.until,
@@ -219,6 +224,7 @@ async function extendTransaction(
   }
 }
 async function main(id, action) {
+  requireState(process.argv.length === 4);
   requireState(/^hc_[a-f0-9]{20}$/.test(id));
   const confirming = z.enum(["confirm", "renew"]).parse(action) === "confirm";
   const dir = "/etc/hc/" + action + "/" + id;
@@ -227,8 +233,10 @@ async function main(id, action) {
     trust[k] = createPublicKey(
       protectedFile(dir + "/lease-" + k + ".pub", 65536, true),
     );
-  const current = inspect(read("inventory.json"), trust);
-  const packet = validate(read("request.json"), trust, current);
+  const request = read("request.json");
+  const d = authenticated(grant, request.owner, trust.key, trust.owner);
+  const current = history(read("inventory.json"), trust, d.inventory);
+  const packet = validate(request, trust, current);
   requireState(
     current.entries.some((e) => e.id === id && e.scope === packet.d.scope),
   );
@@ -245,6 +253,10 @@ async function main(id, action) {
     connectionTimeoutMillis: 2000,
     statement_timeout: 3000,
     query_timeout: 4000,
+  });
+  db.on("error", () => {
+    console.error("LEASE_DB_LOST");
+    process.exitCode = 1;
   });
   await db.connect();
   try {

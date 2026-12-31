@@ -1,7 +1,12 @@
+import { generateKeyPairSync } from "node:crypto";
+import { certify } from "./evidence.mjs";
+import { pin } from "./inventory.mjs";
+import { verifyEvidence } from "./qualification.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { demonstration } from "./trial-fixture.mjs";
 import { preview, accepted, approved, trialSummary } from "./qualification.mjs";
+import { checkRecords } from "./qualification.mjs";
 import { candidate, inspect } from "./inventory.mjs";
 import { permitFor } from "./supervisor-launch.mjs";
 import { fingerprint as h } from "../../dist/src/platform/plan.js";
@@ -10,9 +15,19 @@ test("T128 signed empty evidence requires all twelve current records and same de
   const c = demonstration(),
     a = c.acceptance.decision;
   assert.deepEqual(accepted(c.acceptance, c, c.now), a);
+  const read = (name) => c.records[name];
+  assert.deepEqual(checkRecords(a, c, read, c.now), c.release);
+  for (const name of ["release.json", "evidence/T117.json"]) {
+    const bad = { ...read(name), signature: c.acceptance.signature };
+    assert.throws(
+      () => checkRecords(a, c, (n) => (n === name ? bad : read(n)), c.now),
+      /Signature/,
+    );
+  }
   const { T117, ...others } = a.checks;
   for (const delta of [
     { checks: others },
+    { until: a.issued + 3600001 },
     { checks: { ...others, T117: others.T118 } },
     { checks: { ...others, T117: { ...T117, validUntil: c.now } } },
     {
@@ -121,5 +136,56 @@ test("T129 the operator checks a verified SES route and tariff before signing", 
     const d = { ...c.d, envelope: h(mail) };
     assert.throws(() => trialSummary(d, c, c.now, mail));
     assert.throws(() => preview(c.signed(d), c, c.now, mail));
+  }
+});
+
+test("T128–129 observer signs only a current readback of the right decision", () => {
+  const c = demonstration(),
+    k = generateKeyPairSync("ed25519");
+  const trust = {
+    ...c.trust,
+    witnessKey: k.publicKey,
+    witnessPin: pin(k.publicKey),
+  };
+  const release = c.signed({ ...c.release, external: trust.witnessPin });
+  for (const [task, subject] of [
+    ["T128", release],
+    ["delivery", c.packet],
+  ]) {
+    const r = {
+      type: "hc.readback.1",
+      environment: "production",
+      subject: h(subject.decision),
+      task,
+      at: c.now,
+      validUntil: c.now + 1000,
+      passed: true,
+      observations: [h("measured")],
+    };
+    const packet = certify(r, subject, trust, k.privateKey, c.now);
+    assert.equal(
+      verifyEvidence(packet, trust, r.subject, task, h(packet.decision), c.now)
+        .record,
+      h(r),
+    );
+    for (const delta of [
+      { subject: h("other") },
+      { passed: false },
+      { validUntil: c.now },
+      { task: "other" },
+      { observations: [] },
+    ])
+      assert.throws(() =>
+        certify({ ...r, ...delta }, subject, trust, k.privateKey, c.now),
+      );
+    assert.throws(() =>
+      certify(
+        r,
+        subject,
+        trust,
+        generateKeyPairSync("ed25519").privateKey,
+        c.now,
+      ),
+    );
   }
 });

@@ -1,6 +1,6 @@
+import { publishFile } from "./output.mjs";
 // Split roles. Each step receives a separate protected observation directory.
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { renameSync, writeFileSync } from "node:fs";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
@@ -11,7 +11,7 @@ import { approve, distinct } from "./approve.mjs";
 import {
   authenticated,
   hash,
-  inspect,
+  history,
   pin,
   requireState,
   serial,
@@ -29,7 +29,7 @@ import {
 export function proofWindow(d, now) {
   requireState(
     d.issued <= now &&
-      now - d.issued < 3600000 &&
+      d.until - d.issued <= 3600000 &&
       now < d.until &&
       Number.isFinite(new Date(d.until).getTime()),
   );
@@ -90,13 +90,14 @@ export function propose(d, p, row, now) {
   return permission;
 }
 async function main(role, dir, keys, out) {
+  requireState(arguments.length === (role === "owner" ? 4 : 2));
   z.enum(["owner", "observer", "signer"]).parse(role);
   const { trust, read } = readTrust(dir);
-  const state = inspect(read("inventory.json"), trust);
+  const stateFor = (d) => history(read("inventory.json"), trust, d.inventory);
   if (role === "owner") {
     distinct([dir, keys, out]);
     const d = grant.parse(read("decision.json"));
-    validateScope(d, trust, state);
+    validateScope(d, trust, stateFor(d));
     console.log(
       "Yalnız bu kapsamın önceden etkinleştirilmiş gönderim yetkisi uzatılabilir.",
     );
@@ -112,6 +113,7 @@ async function main(role, dir, keys, out) {
   }
   const owner = read("approval.json");
   const d = authenticated(grant, owner, trust.key, trust.owner);
+  const state = stateFor(d);
   const app = validateScope(d, trust, state);
   const key = createPrivateKey(protectedFile(dir + "/agent.key"));
   requireState(pin(createPublicKey(key)) === d[role]);
@@ -176,8 +178,7 @@ async function main(role, dir, keys, out) {
   } else result = issue(p);
   const path =
     dir + (role === "observer" ? "/measurement.json" : "/request.json");
-  writeFileSync(path + ".next", canonicalize(result), { mode: 0o600 });
-  renameSync(path + ".next", path);
+  publishFile(path, canonicalize(result), 0o600);
 }
 if (import.meta.main)
   await main(...process.argv.slice(2)).catch(() => {

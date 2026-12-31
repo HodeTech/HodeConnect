@@ -9,6 +9,11 @@ test("T123 separate offline Keycloak import never overrides an installed realm",
   const dir = mkdtempSync(join(tmpdir(), "hc-realm "));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const script = readFileSync("infra/host/keycloak.sh", "utf8")
+    .replace(
+      "exec 9</etc/hc/keycloak/keycloak.conf",
+      'exec 9<"$CREDENTIALS_DIRECTORY/side"',
+    )
+    .replace("flock -n 9", "true")
     .replace("/etc/hc/side", '"$CREDENTIALS_DIRECTORY/side"')
     .replace(
       "systemctl show hc-keycloak.service --property=ActiveState --value",
@@ -39,6 +44,9 @@ test("T123 separate offline Keycloak import never overrides an installed realm",
     "start",
     "--optimized",
   ]);
+  writeFileSync(join(dir, "database"), "");
+  assert.notEqual(run([]).status, 0);
+  writeFileSync(join(dir, "database"), "synthetic");
   writeFileSync(join(dir, "side"), "a");
   assert.notEqual(run([]).status, 0);
 });
@@ -56,6 +64,22 @@ test("T123 PKI policy setup needs distinct non-raw audit destinations", () => {
     }).status;
   assert.equal(check({ type: "syslog" }), 0);
   assert.equal(check(file), 1);
+  for (const name of ["other", "./issuer", "/issuer", "../outside"]) {
+    assert.equal(
+      check({
+        type: "file",
+        options: { file_path: "/var/log/hc-bao/" + name },
+      }),
+      1,
+    );
+  }
+  assert.equal(
+    check({ type: "socket", options: { address: "127.0.0.1:12000" } }),
+    0,
+  );
+  assert.equal(check({ type: "socket", options: { address: "" } }), 1);
+  assert.equal(check({ type: "syslog", running: "false" }), 1);
+  assert.equal(check({ type: "syslog", running: false }), 1);
   assert.equal(check({ type: "syslog", options: { log_raw: "true" } }), 1);
   assert.equal(check(undefined), 1);
 });

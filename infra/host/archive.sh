@@ -23,7 +23,7 @@ case "$kind" in
   name=$(date -u +%Y%m%dT%H%M%SZ)
   pg_basebackup --no-password --host=/var/run/postgresql --port=5432 --pgdata="$work/base" --wal-method=stream --checkpoint=spread --manifest-checksums=SHA256
   pg_verifybackup "$work/base"
-  tar -C "$work/base" -cf - . | age -R "$cfg/recipients" -o "$work/sealed" ;;
+  tar -C "$work/base" -czf - . | age -R "$cfg/recipients" -o "$work/sealed" ;;
  vault)
   [[ $account == hc-bao-archive && $# == 1 ]]
   name=$(date -u +%Y%m%dT%H%M%SZ)

@@ -1,13 +1,27 @@
 // Render a pair without opening a network socket or collecting any private key.
 import { vpn, productSubnet } from "./vpn.mjs";
 import { z } from "zod";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  renameSync,
+  realpathSync,
+  lstatSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { decode } from "../../dist/src/shared/json.js";
 import { readTrust } from "./apply.mjs";
-import { hash, requireState, inspect } from "./inventory.mjs";
+import {
+  candidate,
+  history,
+  hash,
+  requireState,
+  inspect,
+} from "./inventory.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 const key = z
   .string()
@@ -249,6 +263,9 @@ export function render(raw, approved, side, networkPin, product) {
     " type filter hook output priority -10; policy drop;",
     ...(a
       ? [
+          'oifname "lo" ip daddr 127.0.0.1 tcp dport 8443 meta skuid != ' +
+            u.edge +
+            " drop",
           'oifname "lo" ip daddr 127.0.0.2 tcp dport 443 meta skuid != ' +
             set([u.panel, u.sync]) +
             " drop",
@@ -333,6 +350,33 @@ export function render(raw, approved, side, networkPin, product) {
   }
   return files;
 }
+// Use a new destination in a private parent. Only the unique directory
+// created by this invocation is eligible for cleanup.
+export function publishPair(out, files) {
+  const dir = dirname(resolve(out)),
+    stat = lstatSync(dir);
+  requireState(
+    realpathSync(dir) === dir &&
+      stat.uid === process.getuid() &&
+      !(stat.mode & 0o077),
+  );
+  const tmp = mkdtempSync(dir + "/.hc-pair-");
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      requireState(/^[a-z][a-z0-9.-]+$/.test(name));
+      writeFileSync(tmp + "/" + name, text, {
+        mode: 0o600,
+        flag: "wx",
+        flush: true,
+      });
+    }
+    requireState(!lstatSync(out, { throwIfNoEntry: false }));
+    renameSync(tmp, out);
+  } catch (error) {
+    rmSync(tmp, { recursive: true, force: true });
+    throw error;
+  }
+}
 if (import.meta.main) {
   const [source, approved, side, out, networkPin, digest] =
     process.argv.slice(2);
@@ -341,7 +385,28 @@ if (import.meta.main) {
     let product;
     if (digest !== undefined) {
       const { read, trust } = readTrust("/etc/hc/inventory");
-      product = { packet: read("candidate.json"), trust, digest };
+      requireState(
+        trust.network === networkPin &&
+          trust.pair === approved &&
+          read("candidate-digest.json") === digest,
+      );
+      const current = hash.parse(read("current.json"));
+      const prior = history(
+        read("history/" + current + ".json"),
+        trust,
+        current,
+      );
+      const packet = read("candidate.json");
+      const now = Date.now();
+      const { next } = candidate(
+        packet,
+        trust,
+        prior,
+        now,
+        now >= packet.decision.until ? read("continuation.json") : undefined,
+      );
+      requireState(next.digest === digest);
+      product = { packet, trust, digest };
     }
     const files = render(
       decode(protectedFile(source)),
@@ -350,9 +415,7 @@ if (import.meta.main) {
       networkPin,
       product,
     );
-    mkdirSync(out, { mode: 0o700 });
-    for (const [name, text] of Object.entries(files))
-      writeFileSync(out + "/" + name, text, { mode: 0o600, flag: "wx" });
+    publishPair(out, files);
     console.log(fingerprint(files));
   } catch {
     console.error("Pair rendering refused");

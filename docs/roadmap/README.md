@@ -114,7 +114,7 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 
 **M4g’den sonra · Ürünleri ayrı ayrı bağlayın.** Her ürün için kendi [CI sabitlemesini](../integrations/compatibility.md), ağ ve kimliklerini, haklarını, göndericisini ve sağlayıcı kanıtını aynı dağıtım adayıyla doğrulayın. [PR #10 kopyaları](phases/04f-fleet/step6.md#pr-10-uyumluluğu) yerel ölçümdür. [M4f](phases/04f-fleet/README.md) kapsamında ayrı kapalı kurulum kararı alın. [M4 geçiş koşullarını](phases/04-rollout/README.md) tamamlamadan gerçek ürün gönderimi açmayın.
 
-**Bakım takibi · M2-09, M4e-17.** [PR #10 sonrası ana dalda](acceptance.md#pr-10-merge) 63 bakım kaydı kaldı. Altı karmaşıklık kaydını incelerken [yetki denetimine](../../src/access/binding.ts) ve [gönderim sırasına](../../src/storage/dispatch.ts) öncelik verin. Uygulanmış SQL geçişlerinin özetlerini koruyun.
+**Bakım takibi · M2-09, M4e-17.** [PR 11 incelemesinde](phases/04g-production/review.md) `ac2270d` için SonarCloud 37 kapalı, sıfır açık kayıt gösterdi. Yeni yerel sürüm için uzaktaki analiz henüz yok. [PR #10 sonrası ana dalda](acceptance.md#pr-10-merge) 63 bakım kaydı kaldı. Altı karmaşıklık kaydını incelerken [yetki denetimine](../../src/access/binding.ts) ve [gönderim sırasına](../../src/storage/dispatch.ts) öncelik verin. Uygulanmış SQL geçişlerinin özetlerini koruyun.
 
 **Diğer fazların açık kanıtları.** Ürün gerektiren adımlar M4g’den sonra yürür. M4e yerel testleri saha onayı sağlamaz.
 

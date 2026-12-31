@@ -49,6 +49,8 @@ export async function dashboard(ui, user, navigate) {
     t("Uygulama filtresi", "Application filter"),
   );
   const output = box("stack");
+  const announcement = el("p", "", "dashboard-announcement");
+  announcement.setAttribute("role", "status");
   root.append(
     box(
       "overview-head",
@@ -59,6 +61,7 @@ export async function dashboard(ui, user, navigate) {
         button(t("Yenile", "Refresh"), () => load()),
       ),
     ),
+    announcement,
     output,
   );
   const review = t(
@@ -247,6 +250,9 @@ export async function dashboard(ui, user, navigate) {
   }
   function entries(apps) {
     const list = applicationList();
+    if (user.management)
+      for (const row of list.querySelectorAll(".application-choice"))
+        if (row.dataset.scope === user.scope) row.remove();
     list.classList.add("fleet");
     const items = [...list.querySelectorAll(".application-choice")];
     const count = el("small");
@@ -340,21 +346,24 @@ export async function dashboard(ui, user, navigate) {
         ),
       );
   }
-  let lastReport;
+  let requestStarted;
   let expiry;
   async function load() {
+    const focused = document.activeElement === period;
     period.disabled = true;
     try {
       await refresh();
     } finally {
       period.value = String(ui.sessionView.days ?? 7);
       period.disabled = false;
+      if (focused && document.activeElement === document.body) period.focus();
     }
   }
   async function refresh() {
     const days = Number(period.value);
     let data;
     try {
+      requestStarted = performance.now();
       data = await command("overview", { days });
     } catch (error) {
       if (error.status && error.status < 500) throw error;
@@ -371,7 +380,8 @@ export async function dashboard(ui, user, navigate) {
         ),
         applicationList(),
       );
-      if (user.management) output.prepend(platform(lastReport, false));
+      output.firstChild.setAttribute("role", "alert");
+      if (user.management) output.prepend(platform(undefined, false));
       return;
     }
     ui.sessionView.days = days;
@@ -384,7 +394,7 @@ export async function dashboard(ui, user, navigate) {
     const rows = data.apps.filter((x) => x.daily);
 
     output.replaceChildren();
-    if (rows.length) {
+    {
       // Count each accessible scope once, even when its historical traffic
       // appears in both delivery groups.
       const count = (kind) =>
@@ -399,6 +409,7 @@ export async function dashboard(ui, user, navigate) {
           el(
             "p",
             [
+              t("Kısıtlanmamış", "Unrestricted") + " · " + count("none"),
               t("Özeti alınan", "Reporting") + " · " + num(rows.length),
               t("Duraklatıldı", "Paused") + " · " + count("paused"),
               t("Erişim durduruldu", "Access stopped") +
@@ -445,8 +456,7 @@ export async function dashboard(ui, user, navigate) {
         );
       });
       clearTimeout(expiry);
-      if (data.platform) lastReport = data.platform;
-      output.prepend(platform(lastReport, !!data.platform, create));
+      output.prepend(platform(data.platform, !!data.platform, create));
     }
     if (!user.management || user.grants.some((g) => g.scope !== user.scope))
       output.append(entries(data.apps));
@@ -462,9 +472,9 @@ export async function dashboard(ui, user, navigate) {
       t("Bağlı uygulama sayısı · ", "Connected applications · ") + num(expected)
     );
   }
-  function instanceState(fresh, s) {
+  function instanceState(fresh, s, verified) {
     if (!fresh) return t("Eski ölçüm", "Stale");
-    if (!s.healthy || s.expected !== s.running)
+    if (!verified || !s.healthy || s.expected !== s.running)
       return t("Kontrol gerekli", "Check required");
     return s.expected ? t("Çalışan", "Running") : t("Boşta", "Idle");
   }
@@ -513,13 +523,19 @@ export async function dashboard(ui, user, navigate) {
     const heading = el("h2", t("Platform sağlığı", "Platform health"));
     const card = box("card platform-health", heading);
     if (!p) {
+      announcement.textContent = "";
       card.append(
         el(
           "p",
-          t(
-            "Envanter doğrulanamadı. Servis gözlemini kontrol edin.",
-            "Inventory unavailable. Check service monitoring.",
-          ),
+          p === undefined
+            ? t(
+                "Platform özeti alınamadı. Yeniden deneyin.",
+                "Platform summary unavailable. Retry.",
+              )
+            : t(
+                "Envanter doğrulanamadı. Servis gözlemini kontrol edin.",
+                "Inventory unavailable. Check service monitoring.",
+              ),
           "attention",
         ),
       );
@@ -528,21 +544,28 @@ export async function dashboard(ui, user, navigate) {
     const oldest = Math.min(
       ...[p.api, p.worker, p.intake].map((s) => Date.parse(s.observed)),
     );
-    const remaining = oldest + 30000 - Date.now();
-    const fresh = current && remaining > 0 && remaining <= 32000;
+    const checked = Date.parse(p.checkedAt);
+    const remaining =
+      oldest + 30000 - checked - (performance.now() - requestStarted);
+    const fresh = current && remaining > 0 && remaining <= 30000;
     const verified = fresh && p.verified;
-    const state = platformState(verified, p.api.expected);
+    const state =
+      fresh && !verified
+        ? t("Doğrulama bekleniyor", "Verification pending")
+        : platformState(verified, p.api.expected);
+    announcement.textContent = state;
     const meta = el(
       "p",
       t("Üretim", "Production") +
         " · " +
+        t("İmaj ", "Image ") +
         p.image.slice(0, 12) +
         " · " +
         t("Nesil ", "Generation ") +
         p.generation,
     );
     const callout = el("strong", state, verified ? "" : "attention");
-    callout.setAttribute("role", "status");
+    card.tabIndex = -1;
     card.append(meta, callout);
     card.append(platformNote(p.phase, fresh, verified));
     const grid = box("platform-grid");
@@ -557,18 +580,28 @@ export async function dashboard(ui, user, navigate) {
           el("b", label),
           el(
             "span",
-            s.running + " / " + s.expected + " · " + instanceState(fresh, s),
+            s.running +
+              " / " +
+              s.expected +
+              " · " +
+              instanceState(fresh, s, verified),
           ),
-          el("small", s.observed.slice(0, 19).replace("T", " ") + " UTC"),
+          el(
+            "small",
+            s.observed.slice(0, 19).replace("T", " ") +
+              " UTC · " +
+              num(Math.floor((checked - Date.parse(s.observed)) / 1000)) +
+              t(" sn önce (kontrolde)", "s ago at check"),
+          ),
         ),
       );
     }
     card.append(grid);
     const checks = box("platform-grid");
-    for (const [label, value] of [
-      [t("Son yedek", "Last backup"), p.backup],
-      [t("Son alarm kontrolü", "Last alert check"), p.alarm],
-      [t("Son sağlayıcı kontrolü", "Last provider check"), p.provider],
+    for (const [label, value, ttl] of [
+      [t("Son yedek", "Last backup"), p.backup, 300000],
+      [t("Son alarm kontrolü", "Last alert check"), p.alarm, 120000],
+      [t("Son sağlayıcı kontrolü", "Last provider check"), p.provider, 300000],
     ]) {
       checks.append(
         box(
@@ -576,7 +609,12 @@ export async function dashboard(ui, user, navigate) {
           el("b", label),
           el(
             "small",
-            value ? utc(value) : t("Kanıt bekleniyor", "Awaiting evidence"),
+            value
+              ? utc(value) +
+                  (!fresh || checked - Date.parse(value) >= ttl
+                    ? t(" · Eski ölçüm", " · Stale")
+                    : "")
+              : t("Kanıt bekleniyor", "Awaiting evidence"),
           ),
         ),
       );
@@ -595,7 +633,7 @@ export async function dashboard(ui, user, navigate) {
         const restoreFocus = card.contains(document.activeElement);
         const stale = platform(p, false);
         card.replaceWith(stale);
-        if (restoreFocus) period.focus();
+        if (restoreFocus) stale.focus({ preventScroll: true });
       }, remaining);
     if (verified && !p.api.expected && create && !user.readonly)
       card.append(
@@ -621,12 +659,9 @@ export async function dashboard(ui, user, navigate) {
         ),
       ),
     );
-    const count = status.items.filter((x) => x.phase === "draft").length;
+    const count = status.drafts;
     drafts.append(
-      el(
-        "small",
-        t("Bu sayfadaki taslak sayısı · ", "Drafts on this page · ") + count,
-      ),
+      el("small", t("Güncel taslak sayısı · ", "Current drafts · ") + count),
     );
     if (!status.create || user.readonly)
       drafts.append(

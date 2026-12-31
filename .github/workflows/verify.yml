@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   synthetic:
@@ -45,10 +45,15 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Check contracts, documentation and PostgreSQL behavior
         run: pnpm verify
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4
-        with:
-          tofu_version: '1.13.13'
-          tofu_wrapper: false
+      - name: Verify pinned OpenTofu and isolated pair checks
+        run: |
+          tools=$(mktemp -d)
+          curl -fsSL --retry 3 https://github.com/opentofu/opentofu/releases/download/v1.13.13/tofu_1.13.13_linux_amd64.zip -o "$tools/tofu.zip"
+          echo "fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068  $tools/tofu.zip" | sha256sum -c -
+          unzip -q "$tools/tofu.zip" tofu -d "$tools"
+          echo "$tools" >> "$GITHUB_PATH"
+          docker build --builder default -t hc-pair-test:local - < checks/pair.Dockerfile
+          bash checks/pair-linux.sh
       - name: Validate the private environment without cloud credentials
         run: |
           tofu -chdir=infra/hetzner fmt -check

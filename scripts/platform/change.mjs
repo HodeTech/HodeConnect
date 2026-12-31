@@ -3,6 +3,7 @@ import {
   identities,
   inWindow,
   inspect,
+  history,
   requireState,
 } from "./inventory.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
@@ -43,14 +44,9 @@ async function retirement(db, previous, next, delta) {
   return [...old.keys()].filter((d) => !desired.has(d));
 }
 async function close(db, delta, removed) {
-  for (const x of delta.stop)
-    await db.query(
-      "insert into hc_control.retired values($1,$2) on conflict do nothing",
-      [x.id, x.epoch],
-    );
   await db.query(
-    "insert into hc_control.removed select unnest($1::text[]) on conflict do nothing",
-    [removed],
+    "with retired as (insert into hc_control.retired select * from unnest($1::text[], $2::integer[]) on conflict do nothing) insert into hc_control.removed select unnest($3::text[]) on conflict do nothing",
+    [delta.stop.map((x) => x.id), delta.stop.map((x) => x.epoch), removed],
   );
 }
 async function clock(db) {
@@ -103,7 +99,10 @@ async function apply(db, packet, trust, host, continuation) {
     )
   ).rows;
   let [row] = rows;
-  const input = inspect(packet, trust),
+  const input =
+      row?.phase === "committed" && row.operation === packet.decision.operation
+        ? history(packet, trust, row.digest)
+        : inspect(packet, trust),
     d = input.decision;
   const prior = await host.current(),
     remote = await host.witness();

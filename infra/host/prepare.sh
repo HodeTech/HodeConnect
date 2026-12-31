@@ -13,21 +13,46 @@ grep -qx 'VERSION_ID="24.04"' /etc/os-release
 [[ ! -e /etc/hc/side || $(cat /etc/hc/side) == "$1" ]]
 # Service accounts must traverse the root-managed configuration directory.
 # Never broaden permissions on an existing installation to make this pass.
-[[ ! -L /etc/hc && $(stat -c '%u:%g:%a' /etc/hc) =~ ^0:0:7[15][15]$ ]]
-sha256sum --strict --quiet -c "/etc/hc/approved-$1.sha256"
+[[ ! -L /etc/hc && $(stat -c '%u:%g:%a' /etc/hc) =~ ^0:0:(711|755)$ ]]
+manifest="/etc/hc/approved-$1.sha256"
+[[ $(pwd -P) == /opt/hc-control && -f $manifest && ! -L $manifest && $(stat -c%u "$manifest") == 0 && -z $(find "$manifest" -maxdepth 0 -perm /022 -print -quit) ]]
+while read -r digest file; do
+ [[ $digest =~ ^[0-9a-f]{64}$ && -f $file && -r $file ]]
+ [[ $file == /* ]] || file="$PWD/$file"
+ [[ $(realpath -e -- "$file") == "$file" ]]
+ while [[ $file != / ]]; do
+   [[ $(stat -c%u "$file") == 0 && -z $(find "$file" -maxdepth 0 -perm /022 -print -quit) ]]
+   file=$(dirname -- "$file")
+ done
+done <"$manifest"
+sha256sum --strict --quiet -c "$manifest"
+for file in infra/host/*.{sh,sql,conf,service,timer,rules,hcl,cfg} infra/host/hc-backup@vault.service.d/identity.conf infra/host/hc-backup@vault.timer.d/schedule.conf scripts/platform/*.mjs; do
+  grep -Fqx "$(sha256sum "$file")" "$manifest"
+done
 timedatectl show -p NTPSynchronized --value | grep -qx yes
 /usr/lib/postgresql/16/bin/postgres --version |grep -q ' 16[.]'
 /usr/bin/node -e 'if (+process.versions.node.split(".")[0]!==22)process.exit(1)'
-for tool in nft wg wg-quick age haproxy pg_verifybackup pg_basebackup ssh sshd; do command -v "$tool" >/dev/null; done
+for tool in nft wg wg-quick age haproxy pg_verifybackup pg_basebackup ssh sshd jq flock gzip; do command -v "$tool" >/dev/null; done
 if [[ $1 == a ]]; then
  [[ $(dpkg-query -W -f='${Status}' polkitd) == 'install ok installed' ]]
+fi
+if [[ $1 == b ]]; then
+ for tool in /opt/hc-tools/{bao,keycloak/bin/kc.sh,grafana/bin/grafana,alertmanager,prometheus}; do
+   [[ -x $tool && -r $tool ]]
+   grep -Fqx "$(sha256sum "$tool")" "$manifest"
+ done
+ command -v java >/dev/null
 fi
 account(){
  local name=$1
  if ! getent passwd "$name" >/dev/null; then
    useradd -r -U -M -d /nonexistent -s /usr/sbin/nologin "$name"
  fi
- [[ $(id -u "$name") -ne 0 && $(id -gn "$name") == "$name" ]]
+ [[ $(id -u "$name") -gt 0 && $(id -u "$name") -lt 1000 && $(id -gn "$name") == "$name" ]]
+ [[ $(getent passwd "$name" | cut -d: -f6-7) == /nonexistent:/usr/sbin/nologin ]]
+ for group in $(id -Gn "$name"); do
+   [[ $group == "$name" || ( $group == hc-health && $1 =~ ^hc-(panel|monitor)$ ) ]]
+ done
  install -d -m 0750 -o root -g "$name" "/etc/hc/${name#hc-}"
 }
 install -d -m 0700 /etc/hc-wireguard
@@ -41,14 +66,39 @@ fi
 [[ $(getent passwd hc-incoming | cut -d: -f6-7) == /var/empty/hc-incoming:/bin/sh ]]
 install -d -m 0700 -o hc-incoming -g hc-incoming /var/lib/hc-incoming
 install -d -m 0755 /etc/ssh/sshd_config.d
-printf 'DenyUsers hc-incoming\n' >/etc/ssh/sshd_config.d/10-hc-deny-incoming.conf
+# Only activate after a second non-root VPN session is verified.
+usermod -L hc-incoming
+install -m 0600 infra/host/admin-sshd.conf /etc/hc/admin-sshd.conf
 local_ip=10.238.30.1
 peer_ip=10.238.30.2
 if [[ $1 == b ]]; then local_ip=10.238.30.2; peer_ip=10.238.30.1; fi
 sed -e "s/@LOCAL@/$local_ip/g" -e "s/@PEER@/$peer_ip/g" infra/host/sshd.conf >/etc/hc/peer-backup/sshd.conf
 runuser -u hc-incoming -- test -x /opt/hc-control/infra/host/receive.sh
 runuser -u postgres -- test -x /opt/hc-control/infra/host/archive.sh
-install -m 0644 infra/host/postgres.conf /etc/hc/postgres.conf
+runuser -u postgres -- test -r /opt/hc-control/infra/host/archive.sh
+runuser -u hc-incoming -- test -r /opt/hc-control/infra/host/receive.sh
+conf=/etc/postgresql/16/main
+[[ -d $conf/conf.d && ! -L $conf/conf.d ]]
+install -m 0644 infra/host/postgres.conf "$conf/conf.d/90-hc.conf"
+for setting in archive_mode archive_command; do
+  value=$(runuser -u postgres -- /usr/lib/postgresql/16/bin/postgres -D /var/lib/postgresql/16/main -c "config_file=$conf/postgresql.conf" -C "$setting")
+  case $setting in
+    archive_mode) [[ $value == on ]] ;;
+    archive_command) [[ $value == '/opt/hc-control/infra/host/archive.sh wal "%p" "%f"' ]] ;;
+  esac
+done
+local_name(){
+ local existing
+ existing=$(getent -s files ahostsv4 "$2" | awk '{print $1}' | sort -u) || true
+ if [[ -z $existing ]]; then printf '%s %s\n' "$1" "$2" >>/etc/hosts; fi
+ [[ $(getent ahostsv4 "$2" | awk '{print $1}' | sort -u) == "$1" ]]
+}
+if [[ $1 == a ]]; then
+ local_name 127.0.0.1 db.panel.hodeconnect.internal
+ local_name 127.0.0.2 kimlik.hodeconnect.internal
+else
+ for name in db.kimlik kimlik vault; do local_name 127.0.0.1 "$name.hodeconnect.internal"; done
+fi
 account hc-monitor
 units=(hc-monitor.service hc-heartbeat.service hc-heartbeat.timer hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
@@ -60,6 +110,7 @@ if [[ $1 == a ]]; then
  getent group hc-health >/dev/null || groupadd -r hc-health
  for name in hc-release hc-trial hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
  install -d -m 0750 -o root -g hc-inventory /etc/hc/inventory/{history,receipts}
+ install -d -m 0700 -o hc-archive -g hc-archive /etc/hc/archive/archive
  usermod -aG hc-health hc-monitor
  usermod -aG hc-health hc-panel
  for role in api worker intake; do
@@ -73,6 +124,7 @@ else
  account hc-bao
  account hc-bao-archive
  install -d -m 0750 -o root -g hc-bao-archive /etc/hc/peer-backup/hc-bao-archive
+ install -D -m 0644 infra/host/hc-backup@vault.timer.d/schedule.conf /etc/systemd/system/hc-backup@vault.timer.d/schedule.conf
  install -D -m 0644 infra/host/hc-backup@vault.service.d/identity.conf /etc/systemd/system/hc-backup@vault.service.d/identity.conf
  account hc-grafana
  [[ -x /opt/hc-tools/grafana/bin/grafana ]]
@@ -95,7 +147,7 @@ else
  account hc-observer
  install -d -m 0750 -o root -g hc-observer /etc/hc/observer/install
  account hc-keycloak
- units+=(hc-observer.service hc-observer.timer hc-step.service)
+ units+=(hc-observer.service hc-observer.timer hc-step.service hc-evidence.service)
  install -d -m 0700 -o hc-keycloak -g hc-keycloak /opt/hc-tools/keycloak/data
  install -m 0640 -o root -g hc-keycloak infra/host/keycloak.conf /etc/hc/keycloak/keycloak.conf
  install -m 0640 -o root -g hc-bao infra/host/bao.hcl /etc/hc/bao/bao.hcl
@@ -106,6 +158,10 @@ for unit in "${units[@]}"; do
 done
 for unit in "${units[@]}"; do systemd-analyze verify "/etc/systemd/system/$unit"; done
 systemctl daemon-reload
+systemd-analyze verify hc-backup@base.service hc-backup@base.timer
+if [[ $1 == b ]]; then
+ systemd-analyze verify hc-backup@vault.service hc-backup@vault.timer
+fi
 printf '%s\n' "$1" >/etc/hc/side
 chmod 0644 /etc/hc/side
 printf 'Prepared host %s. Services remain disabled until independently verified.\n' "$1"

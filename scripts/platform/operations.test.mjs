@@ -65,6 +65,22 @@ test("T126 independent head, zero and two expected scopes, opaque metrics", () =
       (body.match(/hc_scope_expected/g) ?? []).length,
       current.entries.length * 3,
     );
-    if (current !== zero) assert.match(body, /hc_scope_running.* 0/);
+    const lines = body.trim().split("\n");
+    assert.equal(lines.length, 9 + 6 * current.entries.length);
+    assert.ok(lines.includes("hc_inventory_scopes " + current.entries.length));
+    for (const role of roles) {
+      assert.ok(
+        lines.includes(
+          'hc_supervisor_timestamp_seconds{role="' + role + '"} ' + t / 1000,
+        ),
+      );
+      current.entries.forEach(({ id }, i) => {
+        const suffix = '{role="' + role + '",slot="' + id + '"} ';
+        assert.ok(lines.includes("hc_scope_expected" + suffix + "1"));
+        assert.ok(
+          lines.includes("hc_scope_running" + suffix + Number(i !== 0)),
+        );
+      });
+    }
   }
 });

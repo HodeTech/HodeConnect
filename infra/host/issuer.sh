@@ -11,13 +11,11 @@ export PATH=/opt/hc-tools:/usr/bin:/bin
 bao audit list -detailed -format=json | jq -e '
   type == "object" and
   all(.[]; ((.options.log_raw // "false") | tostring) == "false") and
-  ([.[] |
-    if .type == "file" then
-      .options.file_path | select(type == "string" and startswith("/var/log/hc-bao/") and (contains("..") | not))
-    elif .type == "syslog" then "syslog"
-    elif .type == "socket" then .options.address | select(type == "string" and length > 0)
-    else empty end
-  ] | unique | length >= 2)' >/dev/null
+  all(.[]; .running == null or .running == true) and
+  any(.[]; .type == "file" and
+      (.options.file_path | strings | test("^/var/log/hc-bao/[A-Za-z0-9_-][A-Za-z0-9_.-]*$"))) and
+  any(.[]; .type == "syslog" or
+     (.type == "socket" and (.options.address | strings | length > 0)))' >/dev/null
 for role in panel kimlik metrics archive vault db-panel db-identity; do
  case $role in
  panel|kimlik|metrics|archive|vault) name="$role.hodeconnect.internal" ;;

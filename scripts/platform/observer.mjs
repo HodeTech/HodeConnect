@@ -1,6 +1,7 @@
+import { publishFile } from "./output.mjs";
 // On B, an independent, committed head. Never take desired state from a supervisor.
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
@@ -42,7 +43,7 @@ export function signedHead(current, record, key, trust, now) {
   });
   return signed(decision, key);
 }
-function signed(decision, key) {
+export function signed(decision, key) {
   return {
     decision,
     signature: sign(null, Buffer.from(canonicalize(decision)), key).toString(
@@ -65,7 +66,10 @@ export function signedStep(committed, key, trust, input, now) {
   const { request, measurement, packet, previous, continuation } = input;
   const phase = z.enum(Object.keys(checks)).parse(request.expected.phase);
   const entered = serial.parse(request.expected.entered);
-  const prior = history(previous, trust, packet.decision.previous);
+  const prior =
+    previous === null
+      ? null
+      : history(previous, trust, packet.decision.previous);
   const { next, delta, authorization } = candidate(
     packet,
     trust,
@@ -74,7 +78,7 @@ export function signedStep(committed, key, trust, input, now) {
     continuation,
   );
   requireState(
-    committed === prior.digest ||
+    committed === (prior?.digest ?? null) ||
       (phase === "witness" && committed === next.digest),
   );
   const expected = {
@@ -134,10 +138,13 @@ export function stepOutputs(committed, key, trust, input, now) {
   };
 }
 function publish(path, result) {
-  writeFileSync(path + ".new", canonicalize(result), { mode: 0o640 });
-  renameSync(path + ".new", path);
+  publishFile(path, canonicalize(result), 0o640);
 }
 function main() {
+  requireState(
+    process.argv.length === 2 ||
+      (process.argv.length === 3 && process.argv[2] === "step"),
+  );
   const step = process.argv[2] === "step";
   if (step) {
     rmSync("/run/hc-step/receipt.json", { force: true });
@@ -149,17 +156,23 @@ function main() {
     protectedFile(process.env.CREDENTIALS_DIRECTORY + "/observer"),
   );
   const record = read("committed.json");
-  const result = signedHead(
-    history(read("inventory.json"), trust, record.digest),
-    record,
-    key,
-    trust,
-    Date.now(),
-  );
+  requireState(pin(createPublicKey(key)) === trust.witnessPin);
+  if (record === null)
+    requireState(read("inventory.json") === null && hash.parse(trust.genesis));
+  const result =
+    record === null
+      ? null
+      : signedHead(
+          history(read("inventory.json"), trust, record.digest),
+          record,
+          key,
+          trust,
+          Date.now(),
+        );
   if (step) {
     const readStep = (name) => read("install/" + name + ".json");
     const outputs = stepOutputs(
-      record.digest,
+      record?.digest ?? null,
       key,
       trust,
       {
@@ -175,10 +188,16 @@ function main() {
     publish("/run/hc-step/receipt.json", outputs.receipt);
     return;
   }
-  publish("/run/hc-observer/head.json", result);
+  if (result) publish("/run/hc-observer/head.json", result);
+  else rmSync("/run/hc-observer/head.json", { force: true });
   publish(
     "/run/hc-observer/witness.json",
-    installWitness(record.digest, result.decision.observed, trust, key),
+    installWitness(
+      record?.digest ?? null,
+      result?.decision.observed ?? Date.now(),
+      trust,
+      key,
+    ),
   );
 }
 if (import.meta.main)

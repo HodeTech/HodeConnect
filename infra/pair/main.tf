@@ -90,8 +90,7 @@ data "hcloud_server" "existing" {
         self.backups && self.delete_protection && self.rebuild_protection && can(cidrnetmask("${self.ipv4_address}/32")) &&
         contains([tostring(local.c.image_id), data.hcloud_image.os.name], self.image) &&
         coalesce(self.iso, "none") == "none" && coalesce(self.rescue, "none") == "none" &&
-        self.status == "running" && alltrue([for k, v in local.tags : try(self.labels[k] == v, false)]) &&
-        (local.c.same_host_risk || try(self.placement_group_id > 0, false))
+        self.status == "running" && alltrue([for k, v in local.tags : try(self.labels[k] == v, false)])
       )
       error_message = "Existing machine differs. Do not replace it. Check identity, project, backups, protection and placement."
     }
@@ -115,7 +114,7 @@ resource "hcloud_network" "private" {
             toset([for x in data.hcloud_servers.project.servers : x.name]) == toset([for x in local.c.servers : x.name]) &&
             alltrue([for x in data.hcloud_servers.project.servers : x.location == local.c.location && x.server_type == "cx23" && x.backups && x.delete_protection && x.rebuild_protection && alltrue([for k, v in local.tags : try(x.labels[k] == v, false)])])
         ))) &&
-        (!local.retain || local.c.same_host_risk || length(distinct([for x in data.hcloud_server.existing : x.placement_group_id])) == 1)
+        (!local.retain || local.c.same_host_risk || (alltrue([for x in data.hcloud_servers.project.servers : try(x.placement_group_id > 0, false)]) && length(distinct([for x in data.hcloud_servers.project.servers : x.placement_group_id])) == 1))
       )
       error_message = "Unexpected project inventory, placement, duplicate key or expired approval."
     }

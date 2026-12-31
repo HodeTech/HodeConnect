@@ -4,7 +4,7 @@
 
 **Hedef.** İki yeni ve yalnız HodeConnect’e ayrılmış CX23 üzerinde sıfır bağlı uygulamayla üretime çıkabilmek. Yönetici panele girer, veri ve servis sağlığını görür, kesintiden dönebilir. Bir ürünü daha sonra aynı sürüme ekler, ayrı sınar ve yetkilendirir. İlk kurulum eski makinelerden bağımsızdır. Saha işlemi, gerçek alıcıya gönderim ve satın alma bu planla onaylanmaz.
 
-[PR #11 inceleme kaydı](implementation.md#pr-11) · Kurulumda [yeni Keycloak dosya konumunu](hosts.md) kullanın. Süreç kapanışında T119 kontrolünü tekrarlayın.
+[PR #11 inceleme kaydı](implementation.md#pr-11) · [Bulgu ve kararlar](review.md) · Kurulumda [yeni Keycloak dosya konumunu](hosts.md) kullanın. Süreç kapanışında T119 kontrolünü tekrarlayın.
 
 ## Hangi durumda ne hazır?
 
@@ -32,7 +32,7 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 | M4g-07 | local | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
 | M4g-08 | local | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
 | M4g-09 | local | Operasyon. Üretim izleme, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
-| M4g-10 | local | Yayın sahibi. İmzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın](qualification.md) |
+| M4g-10 | local | Yayın sahibi. İmzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın denetimleri ve inceleme](review.md) |
 | M4g-11 | local | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
 | M4g-12 | local | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
 

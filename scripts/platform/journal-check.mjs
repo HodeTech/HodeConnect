@@ -55,6 +55,18 @@ export async function checkJournal(pool) {
     const started = run(genesis);
     await assert.rejects(run(genesis), /Exclusive/);
     await started;
+    await assert.rejects(
+      db.query(
+        "update hc_control.changes set phase='prepare' where generation=1",
+      ),
+      { code: "23514" },
+    );
+    await assert.rejects(
+      db.query(
+        "insert into hc_control.changes(generation,operation,digest,phase) values(2,gen_random_uuid(),repeat('e',64),'committed')",
+      ),
+      { code: "23514" },
+    );
     for (const [index, phase] of [
       "prepare",
       "close",

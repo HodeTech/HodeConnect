@@ -13,6 +13,25 @@ CREATE TABLE hc_control.changes(
  digest text UNIQUE NOT NULL CHECK(hc_control.valid_digest(digest)),
  phase text NOT NULL CHECK(phase IN ('prepare','close','install','verify','witness','committed')),
  updated timestamptz NOT NULL DEFAULT clock_timestamp());
+-- Only the release owner may seed an already committed inventory. The
+-- inventory controller must walk every stage, even after an interrupted run.
+CREATE FUNCTION hc_control.guard_change() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+   IF NEW.phase='prepare' OR (NEW.phase='committed' AND (current_user='hm_migrator' OR current_setting('is_superuser')='on')) THEN
+     RETURN NEW;
+   END IF;
+ ELSIF NEW.phase=(CASE OLD.phase WHEN 'prepare' THEN 'close' WHEN 'close' THEN 'install'
+           WHEN 'install' THEN 'verify' WHEN 'verify' THEN 'witness'
+           WHEN 'witness' THEN 'committed' END) THEN
+   RETURN NEW;
+ END IF;
+ RAISE EXCEPTION 'Invalid inventory phase' USING ERRCODE='23514';
+END $$;
+REVOKE ALL ON FUNCTION hc_control.guard_change() FROM PUBLIC;
+CREATE TRIGGER guard_change BEFORE INSERT OR UPDATE ON hc_control.changes
+FOR EACH ROW EXECUTE FUNCTION hc_control.guard_change();
 CREATE TABLE hc_control.retired(
  instance text NOT NULL,
  epoch bigint NOT NULL,
@@ -41,8 +60,8 @@ CREATE TABLE hc_control.renewals(
 -- verify the signed packet and primary readback before committing.
 CREATE TABLE hc_control.confirmations(
  login name PRIMARY KEY REFERENCES hc_control.renewals(login) ON DELETE CASCADE,
- approval text NOT NULL,
- binding text NOT NULL,
+ approval text NOT NULL CHECK(hc_control.valid_digest(approval)),
+ binding text NOT NULL CHECK(hc_control.valid_digest(binding)),
  proof text NOT NULL CHECK(hc_control.valid_digest(proof)),
  previous_until timestamptz NOT NULL,
  next_until timestamptz NOT NULL,
@@ -80,7 +99,9 @@ BEGIN
  SELECT g.valid_until,g.enabled INTO STRICT active_until,enabled FROM public.hm_gate g
    WHERE g.scope=a.scope AND g.route=a.route AND g.epoch=a.epoch AND g.enabled;
  at_time:=clock_timestamp();
- IF i.phase<>'committed' OR i.digest<>a.inventory OR b.digest<>binding_pin
+ IF new_end<=at_time+interval '5 seconds' OR new_end<active_until+interval '5 seconds' OR EXISTS (SELECT FROM hc_control.retired t
+      WHERE t.instance=substr(session_user::text,3) AND t.epoch>=a.epoch)
+   OR i.phase<>'committed' OR i.digest<>a.inventory OR b.digest<>binding_pin
    OR b.mode<>'active' OR b.route<>'ses-production' OR b.epoch<>a.epoch
    OR b.continuity IS DISTINCT FROM a.continuity OR coalesce(rev,0)<>a.revision
    OR coalesce(stopped,0)<>b.after_stop OR coalesce((SELECT c.action='pause'

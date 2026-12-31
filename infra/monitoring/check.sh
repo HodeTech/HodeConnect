@@ -1,16 +1,22 @@
 #!/bin/bash
 # Validate production syntax and every dashboard expression without any credentials.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../.."
+DOCKER_HOST=$(node --input-type=module -e 'import {localDocker} from "./scripts/trusted-tool.mjs"; process.stdout.write(localDocker().env.DOCKER_HOST)')
+docker_bin=$(node --input-type=module -e 'import {trustedTool} from "./scripts/trusted-tool.mjs"; process.stdout.write(trustedTool("docker"))')
+unset DOCKER_CONTEXT BUILDX_BUILDER BUILDKIT_HOST
+run_local_docker() { (exec -a docker "$docker_bin" "$@"); }
+export DOCKER_HOST
+cd infra/monitoring
 prom=prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd
 alerts=prom/alertmanager@sha256:690c7b525f4367aa91f73e2f91c632206d32e97c6384bdbf2fb7a861b420340d
 tool(){
-  docker run --rm --network none -v "$PWD:/monitor:ro" -w /monitor --entrypoint /bin/promtool "$prom" "$@"
+  run_local_docker run --rm --network none -v "$PWD:/monitor:ro" -w /monitor --entrypoint /bin/promtool "$prom" "$@"
 }
 tool check config --syntax-only prometheus.yml
 tool test rules rules.test.yml
-docker run --rm --network none -v "$PWD:/monitor:ro" --entrypoint /bin/amtool "$alerts" check-config /monitor/alertmanager.yml
-node --input-type=module <<'JS' | docker run -i --rm --network none --entrypoint /bin/promtool "$prom" check rules /dev/stdin
+run_local_docker run --rm --network none -v "$PWD:/monitor:ro" --entrypoint /bin/amtool "$alerts" check-config /monitor/alertmanager.yml
+node --input-type=module <<'JS' | run_local_docker run -i --rm --network none --entrypoint /bin/promtool "$prom" check rules /dev/stdin
 import {readFileSync} from 'node:fs';
 const {panels}=JSON.parse(readFileSync("dashboard.json","utf8"));
 const rules=panels.flatMap(p=>p.targets).map(({expr},i)=>({record:"hc_dashboard_"+i,expr}));
@@ -19,7 +25,7 @@ console.log(JSON.stringify({groups:[{name:"dashboard",rules}]}));
 JS
 # Evaluate the actual stat panel queries. An empty installation, a missing target
 # and a silent rule pipeline must produce distinguishable results.
-node --input-type=module <<'JS' | docker run -i --rm --network none --entrypoint /bin/promtool "$prom" test rules /dev/stdin
+node --input-type=module <<'JS' | run_local_docker run -i --rm --network none --entrypoint /bin/promtool "$prom" test rules /dev/stdin
 import { readFileSync } from "node:fs";
 const {panels} = JSON.parse(readFileSync("dashboard.json","utf8"));
 const roles=["api","worker","intake"];
@@ -29,12 +35,13 @@ console.log(JSON.stringify({evaluation_interval:"10s",tests:[{
   name:"dashboard ready, drift and stale",
   interval:"10s",
   input_series:[
+    {series:'hc_last_success_seconds{task="alarm"}',values:"0 7 7 7 7 7"},
     {series:"hc_inventory_timestamp_seconds",values:"0 10 20 20 20 20"},
     {series:"hc_inventory_committed",values:"1+0x5"},
     {series:"hc_inventory_scopes",values:"0 1 1 1 1 1"},
     {series:'ALERTS{alertname="PairWatchdog",alertstate="firing"}',values:"1 stale"},
     ...roles.flatMap(role=>[
-      {series:'hc_supervisor_timestamp_seconds{role="'+role+'"}',values:"0+10x5"},
+      {series:'hc_supervisor_timestamp_seconds{role="'+role+'"}',values:role==="worker"?"0 10 20 stale 40 50":"0+10x5"},
       {series:'hc_scope_expected{role="'+role+'",slot="1"}',values:"_ 1 1 1 1 1"},
       {series:'hc_scope_running{role="'+role+'",slot="1"}',values:role==="worker"?"_ _ 1 1 1 1":"_ 1 1 1 1 1"}
     ])
@@ -43,7 +50,10 @@ console.log(JSON.stringify({evaluation_interval:"10s",tests:[{
     check(1,"0s",["a","b"].map(side=>sample('{side="'+side+'"}',-1))),
     check(4,"0s",roles.map(role=>sample('{role="'+role+'"}',0))),
     check(4,"10s",roles.map(role=>sample('{role="'+role+'"}',Number(role==="worker")))),
+    check(4,"30s",roles.filter(role=>role!=="worker").map(role=>sample('{role="'+role+'"}',0))),
     check(4,"50s",[]),
+    check(7,"0s",[]),
+    check(7,"20s",[sample('{task="alarm"}',13)]),
     check(8,"0s",[sample('{alertname="Etkin uyarı"}',0)]),
     check(8,"10s",[])
   ]

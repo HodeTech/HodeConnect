@@ -17,8 +17,11 @@ test("T119 shutdown cancels both current and future supervisor delays", async ()
   const shutdown = new AbortController();
   const poll = () => waitForPoll(shutdown.signal, Date.now() + 30000, 3);
   const sleeping = poll();
+  const nextTick = new Promise((resolve) =>
+    setImmediate(() => resolve("delayed")),
+  );
   shutdown.abort();
-  assert.equal(await sleeping, false);
+  assert.equal(await Promise.race([sleeping, nextTick]), false);
   assert.equal(await poll(), false);
   assert.equal(
     await waitForPoll(new AbortController().signal, Date.now() + 1000, 0),
@@ -63,6 +66,10 @@ test("T119 role-specific permit binds registry, assignment and lifetime", () => 
       [0, "all"],
       [1, current.entries[1].id],
       [3, { ...mounted, epoch: epoch + 1 }],
+      [3, { ...mounted, digest: "0".repeat(64) }],
+      [3, { ...mounted, port: port + 1 }],
+      [3, { ...mounted, metrics: metrics + 1 }],
+      [3, { ...mounted, trialPin: digest }],
       [4, current.decision.products[1].registry],
     ]) {
       const bad = args.slice();
@@ -136,7 +143,13 @@ test("T120 staggered commit and head delivery preserve only unchanged invocation
   );
   assert.equal(post.until, old.until);
   assert.throws(() => handoff(head(one), trust, two, row(one), old.last, now));
-  assert.throws(() => handoff(head(one), trust, two, stage, undefined, now));
+  assert.equal(
+    handoff(head(one), trust, two, stage, undefined, now).switching,
+    true,
+  );
+  assert.throws(() =>
+    handoff(head(one), trust, two, committed, undefined, committed.at),
+  );
   assert.throws(() => handoff(head(two), trust, two, stage, pre.last, now));
   assert.throws(() =>
     handoff(

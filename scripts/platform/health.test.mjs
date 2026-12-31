@@ -46,16 +46,52 @@ test("T121 cross-boot, missing or mixed generation signals cannot create an empt
       now - 20000,
     );
   assert.equal(report().worker.healthy, true);
-  const result = collectedStatus(report(), f.trust.root, 0, now);
+  const marker = { generation: 1, operation: row.operation };
+  for (const invalid of [
+    null,
+    { ...marker, generation: 2 },
+    { ...marker, operation: crypto.randomUUID() },
+  ])
+    assert.equal(
+      collectedStatus(report(), invalid, f.trust.root, 0, now),
+      null,
+    );
+  const result = collectedStatus(report(), marker, f.trust.root, 0, now);
   assert.equal(result.verified, true);
+  assert.equal(Date.parse(result.checkedAt), now);
+  assert.equal(
+    collectedStatus(
+      { ...report(), provider: new Date(now + 1).toISOString() },
+      marker,
+      f.trust.root,
+      0,
+      now,
+    ),
+    null,
+  );
+  const pending = summarize(
+    current,
+    { ...row, phase: "prepare", generation: 2 },
+    "boot",
+    beats,
+    { alarm: null, backup: null, provider: null },
+    now,
+  );
+  assert.equal(pending.generation, 2);
+  assert.equal(
+    collectedStatus(pending, { ...marker, generation: 2 }, f.trust.root, 0, now)
+      .verified,
+    false,
+  );
   assert.ok(!("management" in result) && !("portfolio" in result));
   assert.equal(
-    collectedStatus(report(), f.trust.root, 0, now + 10000).verified,
+    collectedStatus(report(), marker, f.trust.root, 0, now + 10000).verified,
     false,
   );
   assert.equal(
     collectedStatus(
       report(),
+      marker,
       { ...f.trust.root, domain: "elsewhere.example.org" },
       0,
       now,
@@ -66,6 +102,7 @@ test("T121 cross-boot, missing or mixed generation signals cannot create an empt
   assert.equal(
     collectedStatus(
       { ...report(), portfolio: fingerprint("real") },
+      marker,
       other,
       1,
       now,

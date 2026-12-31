@@ -22,6 +22,7 @@ export function permitFor(current, entry, role, until) {
   const product = current.decision.products.find(
     (p) => p.plan.scopes[0] === entry.scope,
   );
+  requireState(product, "Missing permit scope");
   return {
     ...(role === "worker" &&
       current.decision.trial && {
@@ -96,6 +97,7 @@ export function launchSettings(role, id, grant, descriptor, apps, now) {
   };
 }
 async function launch() {
+  requireState(process.argv.length === 4);
   const role = z.enum(roles).parse(process.argv[2]),
     id = idSchema.parse(process.argv[3]);
   const dir = "/etc/hc/instances/" + id + "/" + role + "/";
@@ -112,15 +114,16 @@ async function launch() {
   if (process.env.HC_LIVE_DIR !== undefined) {
     const live = "/run/hc-live/" + id + "/" + role + "/";
     requireState(role !== "api" && process.env.HC_LIVE_DIR === live);
-    values.HC_PRODUCTION_REVIEW = live + "review.json";
-    values.HC_PRODUCTION_SESSION = live + "session.json";
+    values.HC_PRODUCTION_REVIEW = live + "session-review.json";
+    values.HC_PRODUCTION_SESSION = values.HC_PRODUCTION_REVIEW;
   }
   for (const name of ["HC_PRODUCTION_REVIEW", "HC_PRODUCTION_SESSION"]) {
     if (process.env[name] !== undefined)
       requireState(process.env[name] === values[name]);
   }
   requireState(
-    process.env.HC_TRIAL === undefined &&
+    /^\/opt\/hc-runtime\/[a-f0-9]{64}$/.test(process.cwd()) &&
+      process.env.HC_TRIAL === undefined &&
       grant.runtime === process.env.HC_RUNTIME,
   );
   Object.assign(process.env, values);

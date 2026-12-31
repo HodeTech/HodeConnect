@@ -1,5 +1,6 @@
 // Invoked only by the disposable loopback harness. No API or worker process.
 import assert from "node:assert/strict";
+import { localDocker } from "./trusted-tool.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -719,8 +720,13 @@ export async function restoreDrill({ container, admin, env, signal }) {
     readerURL.port,
   );
   assert(/^[a-f0-9]{64}$/.test(container), "Expected lab container");
+  const { file, env: dockerEnv } = localDocker();
   const run = promisify(execFile);
-  const port = await run("docker", ["port", container, "5432/tcp"], { signal });
+  const port = await run(file, ["port", container, "5432/tcp"], {
+    signal,
+    env: dockerEnv,
+    argv0: "docker",
+  });
   assert(
     port.stdout.trim() === "127.0.0.1:" + readerURL.port,
     "Unexpected lab container",
@@ -735,11 +741,13 @@ export async function restoreDrill({ container, admin, env, signal }) {
   const restoredAdmin = new Pool({ connectionString: targetURL.href });
   const pg = async (program, args, input) => {
     const result = run(
-      "docker",
+      file,
       ["exec", "-i", container, program, "-U", "postgres", ...args],
       {
         signal,
         encoding: "buffer",
+        env: dockerEnv,
+        argv0: "docker",
         timeout: 900000,
         maxBuffer: 16 * 1024 * 1024,
       },

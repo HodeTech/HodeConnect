@@ -1,4 +1,6 @@
 ui = false
+default_lease_ttl = "1h"
+max_lease_ttl = "168h"
 disable_mlock = true
 api_addr = "https://vault.hodeconnect.internal:8200"
 cluster_addr = "https://127.0.0.1:8201"

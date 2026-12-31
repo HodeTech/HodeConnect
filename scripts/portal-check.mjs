@@ -881,6 +881,13 @@ async function run() {
       .getByRole("heading", { name: "Yönetebildiğiniz uygulamalar" })
       .waitFor();
     assert.equal(await admin.locator(".platform-health").count(), 0);
+    const productOverview = admin.waitForResponse(
+      (r) =>
+        r.url().endsWith("/staff/v1/command") &&
+        r.request().postDataJSON().command.action === "overview",
+    );
+    await click(admin, "Yenile");
+    assert.equal("platform" in (await (await productOverview).json()), false);
     assert.equal(
       await admin.locator(".dashboard .application-choice").count(),
       applications.length,
@@ -2244,9 +2251,41 @@ async function run() {
       await click(owner, "Yenile");
       await owner.getByText(/Bağımsız doğrulama bekleniyor/).waitFor();
       assert.equal(await first(create).count(), 0);
+      assert.equal(await owner.getByText(/· Boşta/).count(), 0);
+      for (const [phase, text] of [
+        ["prepare", "Ön kontroller sürüyor"],
+        ["close", "Etkilenen bağlantılar kapatılıyor"],
+        ["install", "Kapalı kurulum sürüyor"],
+        ["verify", "Gönderimsiz bağlantı kontrollerinin"],
+      ]) {
+        observation.observed = new Date().toISOString();
+        health.phase = phase;
+        await click(owner, "Yenile");
+        await owner.getByText(text, { exact: false }).waitFor();
+        assert.equal(await first(create).count(), 0);
+      }
       health.phase = "committed";
+      observation.observed = new Date().toISOString();
+      await click(owner, "Yenile");
+      await first(create).waitFor();
+      await owner.route(
+        "**/staff/v1/command",
+        (route) => route.fulfill({ status: 503, json: {} }),
+        { times: 1 },
+      );
+      await click(owner, "Yenile");
+      await owner.getByText(/Platform özeti alınamadı/).waitFor();
+      assert.equal(await first(create).count(), 0);
+      const acceptedHealth = health;
+      health = null;
+      await click(owner, "Yenile");
+      await owner.getByText(/Envanter doğrulanamadı/).waitFor();
+      assert.equal(await first(create).count(), 0);
+      health = acceptedHealth;
+      observation.observed = new Date().toISOString();
       await owner.locator("#language").click();
       await owner
+        .locator(".platform-health")
         .getByText("No connected applications", { exact: true })
         .waitFor();
       assert.equal(await first("Prepare first application").count(), 1);

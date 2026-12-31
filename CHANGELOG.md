@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+### 1 January 2027 · PR 11 deployment review
+
+- M4g-01…12, M4d-14 · [Two review reports](docs/roadmap/phases/04g-production/review.md) cover the pair firewall rollback, private access, PostgreSQL archiving, isolated backups, supervision, atomic session renewal, release provenance and independent acceptance evidence. Install both control SQL files in the [documented order](docs/roadmap/phases/04g-production/qualification.md) on fresh hosts.
+- Staff 1.7.0 now reports server time and full draft counts. Install the matching collector, inventory marker, server and dashboard. Product REST v2 remains at 2.2.0. No infrastructure, provider or delivery approval.
+- [SonarCloud](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&pullRequest=11) recorded 37 fixed issues for `ac2270d`. The main branch had 63 open maintenance items at review time. A new analysis is required for subsequent revisions.
+
 ### 1 January 2027 · M4g PR review
 
-- M4g-02, M4g-04…10 · [Review follow-up](docs/roadmap/phases/04g-production/implementation.md#pr-11) fixes Keycloak import paths, isolates the privileged local test, and checks exact release observations. SIGTERM cancels the supervisor’s pending delay and prevents new starts. Use the [updated realm staging procedure](docs/roadmap/phases/04g-production/hosts.md) on a fresh pair. No REST or staff contract changes.
+- M4g-02, M4g-04…10 · [Review follow-up](docs/roadmap/phases/04g-production/implementation.md#pr-11) fixes Keycloak import paths, isolates the privileged local test, and checks exact release observations. SIGTERM cancels the supervisor’s pending delay and prevents new starts. Use the [updated realm staging procedure](docs/roadmap/phases/04g-production/hosts.md) on a fresh pair. Those initial follow-up commits alone did not change either contract.
 
 ### 1 January 2027 · M4g local implementation
 

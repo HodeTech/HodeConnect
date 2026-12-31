@@ -9,5 +9,5 @@ RUN apt-get update -qq && \
       openssh-server \
       systemd \
       wireguard-tools >/dev/null && \
-    rm -f /etc/ssh/ssh_host_*
+    rm -f /etc/ssh/ssh_host_* && rm -rf /var/lib/apt/lists/*
 USER nobody

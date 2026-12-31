@@ -1,12 +1,13 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { fixture } from "./fixture.mjs";
 import {
   authorizePair,
+  verifyBuild,
   watch,
   confirm,
-  contracts,
   releaseSummary,
 } from "./release.mjs";
 import { verifyMain } from "../manual.mjs";
@@ -26,6 +27,19 @@ test("T127 platform approval pins two inventories, installed controller and empt
     vpn: h("vpn"),
     witnessPin: x.trust.owner,
   };
+  const meta = {
+    revision: h(1).slice(0, 40),
+    image: h(2),
+    artifact: h(3),
+    sql: bundle,
+  };
+  const built = { ...meta, clean: true, image: "sha256:" + meta.image };
+  verifyBuild(meta, built);
+  for (const key of Object.keys(built))
+    assert.throws(
+      () => verifyBuild(meta, { ...built, [key]: null }),
+      /Rebuilt/,
+    );
   const initial = { ...f.genesis.decision, until: now + 1800000 };
   trust.genesis = h(initial);
   const c = { trust, next: f.signed(initial), prior: null };
@@ -44,7 +58,14 @@ test("T127 platform approval pins two inventories, installed controller and empt
     artifact: h(2),
     archive: h(3),
     panel: h("index.html"),
-    contracts: contracts(),
+    contracts: h(
+      [
+        "openapi.yaml",
+        "v2.openapi.json",
+        "staff.openapi.json",
+        "templates.openapi.yaml",
+      ].map((name) => readFileSync("contracts/" + name, "utf8")),
+    ),
     sql: bundle,
     plan: h(trust.root),
     installation: trust.release,
@@ -161,12 +182,16 @@ test("T127 platform approval pins two inventories, installed controller and empt
     sequence: 2,
     inventory: h(next),
   };
-  authorizePair(f.signed(later), { trust, prior, next: f.signed(next) }, now);
+  authorizePair(
+    f.signed(later),
+    { trust, previousTrust: trust, prior, next: f.signed(next) },
+    now,
+  );
   next.applications[0].memoryMiB++;
   assert.throws(() =>
     authorizePair(
       f.signed({ ...later, inventory: h(next) }),
-      { trust, prior, next: f.signed(next) },
+      { trust, previousTrust: trust, prior, next: f.signed(next) },
       now,
     ),
   );
@@ -195,6 +220,23 @@ test("T127 challenge receipt and uninterrupted observation, no sleeping through 
   );
   assert.throws(() =>
     confirm(req, proof, f.trust.key, f.trust.owner, at + 15000),
+  );
+  let reversed = 1000;
+  await assert.rejects(
+    watch(
+      () => [at, at],
+      () => --reversed,
+      async () => {},
+    ),
+    /Platform evidence/,
+  );
+  await assert.rejects(
+    watch(
+      () => [at, at],
+      () => at,
+      async () => {},
+    ),
+    /Platform evidence/,
   );
   let elapsed = 0,
     ticks = 0;

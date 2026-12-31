@@ -19,7 +19,9 @@ export function trustedTool(name) {
     if (![0, process.getuid()].includes(stat.uid) || stat.mode & 0o022)
       throw new Error("Check ownership and permissions of " + name);
   }
-  return target;
+  // macOS Docker can be a multi-call executable. Async execFile ignores
+  // argv0 and needs the validated docker entry point to select the applet.
+  return name === "docker" && process.platform === "darwin" ? file : target;
 }
 
 // Resolve once, then pin the endpoint on every invocation, including cleanup.
@@ -38,10 +40,16 @@ export function localDocker() {
       ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
       { argv0: "docker", env, encoding: "utf8", timeout: 5000 },
     ).trim();
+  if (!host.startsWith("unix:///"))
+    throw new Error("A local Docker socket is required");
+  const socket = realpathSync(host.slice(7));
+  const info = lstatSync(socket);
   if (
-    !host.startsWith("unix:///") ||
-    !lstatSync(realpathSync(host.slice(7))).isSocket()
+    !info.isSocket() ||
+    ![0, process.getuid()].includes(info.uid) ||
+    info.mode & 0o002 ||
+    socket.startsWith(realpathSync(".") + sep)
   )
     throw new Error("A local Docker socket is required");
-  return { file, env: { ...env, DOCKER_HOST: host } };
+  return { file, env: { ...env, DOCKER_HOST: "unix://" + socket } };
 }

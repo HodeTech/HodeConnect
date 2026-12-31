@@ -56,6 +56,24 @@ export function demonstration() {
     controller: trust.controller,
     external: trust.witnessPin,
   };
+  const evidence = (subject, task, at) =>
+    b.signed({
+      type: "hc.evidence.1",
+      environment: "production",
+      subject,
+      task,
+      at,
+      validUntil: now + 700000,
+      passed: true,
+      record: h(task),
+    });
+  const records = Object.fromEntries(
+    tasks.map((t) => [
+      "evidence/" + t + ".json",
+      evidence(h(release), t, now - 3000),
+    ]),
+  );
+  records["release.json"] = f.signed(release);
   const acceptance = f.signed({
     type: "hc.platform.accept.1",
     environment: "production",
@@ -84,7 +102,11 @@ export function demonstration() {
     checks: Object.fromEntries(
       tasks.map((t) => [
         t,
-        { record: h(t), at: now - 3000, validUntil: now + 700000 },
+        {
+          record: h(records["evidence/" + t + ".json"].decision),
+          at: now - 3000,
+          validUntil: now + 700000,
+        },
       ]),
     ),
   });
@@ -154,6 +176,9 @@ export function demonstration() {
     d,
     signed: f.signed,
     head: headFor(installed),
+    admissionHead: headFor(installed, now - 200),
+    evidence,
+    records,
     headFor,
     returned,
     build: f.build,

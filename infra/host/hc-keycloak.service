@@ -2,7 +2,17 @@
 Description=HodeConnect staff identity
 After=network-online.target postgresql.service
 Requires=postgresql.service
+PartOf=postgresql.service
 [Service]
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+TasksMax=256
+MemorySwapMax=0
 User=hc-keycloak
 Group=hc-keycloak
 UMask=0077

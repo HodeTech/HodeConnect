@@ -59,7 +59,7 @@
         },
         "overrides": []
       },
-      "description": "Bir hedef yoksa tarama tanımını, erişilemiyorsa tüneli ve tarama kimliğini denetleyin.",
+      "description": "Bir hedef yoksa tarama tanımını, erişilemiyorsa tüneli ve tarama kimliğini denetleyin. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Makine erişimi",
       "gridPos": {
         "x": 0,
@@ -115,7 +115,7 @@
         },
         "overrides": []
       },
-      "description": "Envanter eskiyse değer gizlenir. Sıfır, onaylı boş kurulumdur.",
+      "description": "Envanter eskiyse değer gizlenir. Sıfır, onaylı boş kurulumdur. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Doğrulanmış uygulama sayısı",
       "gridPos": {
         "x": 12,
@@ -185,7 +185,7 @@
         },
         "overrides": []
       },
-      "description": "Sıfır uygulamada da API, worker ve intake sinyali gerekir.",
+      "description": "Sıfır uygulamada da API, worker ve intake sinyali gerekir. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Gözetmen sinyalinin yaşı",
       "gridPos": {
         "x": 0,
@@ -248,7 +248,7 @@
         },
         "overrides": []
       },
-      "description": "Çalışmayan ve fazladan süreçlerin toplamı. Yalnız güncel, imzalı boş kurulumda üç rol için sıfır beklenir.",
+      "description": "Çalışmayan ve fazladan süreçlerin toplamı. Yalnız güncel, imzalı boş kurulumda üç rol için sıfır beklenir. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Eksik veya beklenmeyen süreçler",
       "gridPos": {
         "x": 12,
@@ -318,7 +318,7 @@
         },
         "overrides": []
       },
-      "description": "Büyümeyi ve geri yükleme için gereken alanı inceleyin.",
+      "description": "Büyümeyi ve geri yükleme için gereken alanı inceleyin. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Disk kullanımı",
       "gridPos": {
         "x": 0,
@@ -391,7 +391,7 @@
         },
         "overrides": []
       },
-      "description": "Linux MemAvailable kullanılır.",
+      "description": "Linux MemAvailable kullanılır. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Kullanılamayan bellek",
       "gridPos": {
         "x": 12,
@@ -456,7 +456,7 @@
         },
         "overrides": []
       },
-      "description": "Son başarılı alarm, geri okunabilir yedek ve sağlayıcı gözlemi. Eksik kanıtı sıfır saymayın.",
+      "description": "Son başarılı alarm, geri okunabilir yedek ve sağlayıcı gözlemi. Eksik kanıtı sıfır saymayın. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Bağımsız kanıt yaşı",
       "gridPos": {
         "x": 0,
@@ -519,7 +519,7 @@
         },
         "overrides": []
       },
-      "description": "Kritik alarm ve uyarılar. Etkin alarm yoksa yalnız kural yaşam sinyali görülürken sıfır gösterilir. Dış bildirim ayrıca doğrulanır.",
+      "description": "Kritik alarm ve uyarılar. Etkin alarm yoksa yalnız kural yaşam sinyali görülürken sıfır gösterilir. Dış bildirim ayrıca doğrulanır. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
       "title": "Aktif uyarılar",
       "gridPos": {
         "x": 12,

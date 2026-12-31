@@ -9,6 +9,7 @@ import {
   closeSync,
   writeFileSync,
   renameSync,
+  rmSync,
   realpathSync,
   lstatSync,
   constants,
@@ -21,8 +22,8 @@ import { verifyBinding, continuity } from "../../dist/src/access/binding.js";
 import { decode } from "../../dist/src/shared/json.js";
 
 import { leaseRoute } from "../../dist/src/messages/render.js";
-import { authenticated, inspect, hash, requireState } from "./inventory.mjs";
-import { grant } from "./renew.mjs";
+import { authenticated, history, hash, requireState } from "./inventory.mjs";
+import { grant, validateScope } from "./renew.mjs";
 import { readTrust } from "./apply.mjs";
 
 export function distribute(before, next, host) {
@@ -61,12 +62,10 @@ function install(id) {
   requireState(process.getuid() === 0 && /^hc_[a-f0-9]{20}$/.test(id));
   const dir = "/etc/hc/handoff/" + id;
   const { trust, read } = readTrust(dir);
-  const current = inspect(read("inventory.json"), trust);
   const d = authenticated(grant, read("approval.json"), trust.key, trust.owner);
+  const current = history(read("inventory.json"), trust, d.inventory);
   const entry = current.entries.find((e) => e.id === id);
-  const app = current.decision.products.find(
-    (p) => p.plan.scopes[0] === entry?.scope,
-  )?.registry[0];
+  const app = validateScope(d, trust, current);
   requireState(
     entry &&
       entry.scope === d.scope &&
@@ -142,25 +141,37 @@ function install(id) {
       const folder = target(role),
         path = folder + "/binding.json";
       const tmp = path + "." + randomUUID();
-      writeFileSync(tmp, canonicalize(raw), {
-        mode: 0o600,
-        flag: "wx",
-        flush: true,
-      });
-      const prior = lstatSync(path);
-      requireState(
-        prior.isFile() && prior.nlink === 1 && prior.uid === uid[role],
-      );
-      const fd = openSync(tmp, constants.O_RDONLY | constants.O_NOFOLLOW);
       try {
-        fchmodSync(fd, 0o400);
-        fchownSync(fd, prior.uid, prior.gid);
-        fsyncSync(fd);
+        writeFileSync(tmp, canonicalize(raw), {
+          mode: 0o600,
+          flag: "wx",
+          flush: true,
+        });
+        const prior = lstatSync(path);
+        requireState(
+          prior.isFile() && prior.nlink === 1 && prior.uid === uid[role],
+        );
+        const fd = openSync(tmp, constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          fchmodSync(fd, 0o400);
+          fchownSync(fd, prior.uid, prior.gid);
+          fsyncSync(fd);
+        } finally {
+          closeSync(fd);
+        }
+        requireState(
+          Date.now() <
+            Math.min(
+              d.until,
+              Date.parse(next.leaf.expires),
+              Date.parse(original.leaf.expires),
+            ),
+        );
+        renameSync(tmp, path);
+        syncFolder(folder);
       } finally {
-        closeSync(fd);
+        rmSync(tmp, { force: true });
       }
-      renameSync(tmp, path);
-      syncFolder(folder);
     },
   });
   console.log(
@@ -170,6 +181,7 @@ function install(id) {
 }
 if (import.meta.main)
   try {
+    requireState(process.argv.length === 3);
     install(process.argv[2]);
   } catch {
     console.error(

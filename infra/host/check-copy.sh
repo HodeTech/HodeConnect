@@ -1,7 +1,8 @@
 #!/bin/bash
 # Run exclusively on a disposable networkless test host.
 set -euo pipefail
-[[ -f /.dockerenv && ! -e /var/lib/hc-incoming ]]
+umask 077
+[[ $(ls /sys/class/net) == lo && -f /.dockerenv && ! -e /var/lib/hc-incoming ]]
 install -d -m 0755 -o root -g root /var/empty/hc-incoming
 useradd -r -M -U -d /var/empty/hc-incoming -s /bin/sh hc-incoming
 install -d -m 0700 -o hc-incoming -g hc-incoming /var/lib/hc-incoming
@@ -14,7 +15,13 @@ reject() {
    exit 1
  fi
 }
-cd "$(mktemp -d)"
+work=$(mktemp -d)
+cleanup(){
+ if [[ -n ${server-} ]]; then kill "$server" 2>/dev/null || true; fi
+ rm -rf -- "$work"
+}
+trap cleanup EXIT
+cd "$work"
 age-keygen -o key 2>/dev/null
 age-keygen -o other 2>/dev/null
 age-keygen -y key >recipient
@@ -39,6 +46,7 @@ file="/var/lib/hc-incoming/$name.$digest.age"
 /src/restore-file.sh "$file" "$digest" key verified
 cmp source verified
 reject /src/restore-file.sh sealed "$digest" key verified
+cmp source verified
 reject /src/restore-file.sh sealed "$digest" other wrong
 reject /src/restore-file.sh sealed "$(printf '%064d' 0)" key wrong
 ln -s verified link
@@ -60,7 +68,7 @@ printf '[127.0.0.1]:18446 %s\n' "$(cat "$cfg/host_ed25519.pub")" >known_hosts
 /usr/sbin/sshd -t -f "$cfg/sshd.conf"
 /usr/sbin/sshd -D -e -o LogLevel=ERROR -f "$cfg/sshd.conf" &
 server=$!
-trap 'kill "$server" 2>/dev/null || true' EXIT
+
 client=(ssh -F /dev/null -p 18446 -i client -o UserKnownHostsFile=known_hosts
   -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
   -o ConnectionAttempts=3 -T hc-incoming@127.0.0.1)

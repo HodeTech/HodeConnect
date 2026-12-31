@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
+import { publishFile } from "./output.mjs";
 // Installed independently of the candidate. CLI never unpacks or executes it.
 import { randomUUID, createPublicKey } from "node:crypto";
-import { renameSync, writeFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 import { z } from "zod";
@@ -19,16 +21,19 @@ import {
   inWindow,
   inspect,
   pin,
-  inventory,
+  history,
   requireState,
 } from "./inventory.mjs";
 import { release } from "./release-schema.mjs";
 export { release };
 export function contracts() {
   return fingerprint(
-    ["v2.openapi.json", "staff.openapi.json", "templates.openapi.yaml"].map(
-      (f) => readFileSync("contracts/" + f, "utf8"),
-    ),
+    [
+      "openapi.yaml",
+      "v2.openapi.json",
+      "staff.openapi.json",
+      "templates.openapi.yaml",
+    ].map((f) => readFileSync("contracts/" + f, "utf8")),
   );
 }
 function rights(d) {
@@ -93,7 +98,16 @@ function validateDecision(d, c, now) {
         n.generation === 1,
     );
   } else {
-    const p = authenticated(inventory, c.prior, trust.key, trust.owner);
+    const priorTrust = c.previousTrust;
+    requireState(
+      priorTrust?.owner === trust.owner &&
+        priorTrust.root.solo.releaseKey === trust.owner,
+    );
+    const p = history(
+      c.prior,
+      { ...priorTrust, key: trust.key },
+      d.previousInventory,
+    ).decision;
     requireState(
       d.previousInventory === fingerprint(p) &&
         n.generation === p.generation + 1 &&
@@ -211,6 +225,8 @@ function config(dir) {
     read,
     vpnKey,
     prior: read("prior.json"),
+    previousTrust:
+      read("prior.json") === null ? null : read("prior-trust.json"),
     next: read("inventory.json"),
   };
 }
@@ -263,8 +279,7 @@ async function install() {
         if (phase !== "freeze") inWindow(d, at);
         const req = { at, phase, release: fingerprint(d), nonce: randomUUID() };
         const file = "/run/hc-release/request.json";
-        writeFileSync(file + ".next", JSON.stringify(req), { mode: 0o640 });
-        renameSync(file + ".next", file);
+        publishFile(file, JSON.stringify(req), 0o640);
         const stop = performance.now() + (phase === "observe" ? 9000 : 60000);
         for (;;) {
           requireState(performance.now() < stop);
@@ -304,7 +319,35 @@ async function install() {
     await db.end();
   }
 }
+// Rebuild from the exact clean, reviewed checkout on the signing machine.
+// The local builder is trusted, image labels and build.json alone are not.
+export function verifyBuild(d, built) {
+  requireState(
+    built.clean === true &&
+      built.revision === d.revision &&
+      built.image === "sha256:" + d.image &&
+      built.artifact === d.artifact &&
+      built.sql === d.sql,
+    "Rebuilt image does not match",
+  );
+}
+function rebuild(d) {
+  const output = execFileSync(process.execPath, ["scripts/image.mjs"], {
+    timeout: 600000,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+    env: {
+      HOME: process.env.HOME,
+      PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
+      DOCKER_DEFAULT_PLATFORM: "linux/amd64",
+      HC_RELEASE_PNPM: process.env.HC_RELEASE_PNPM,
+      npm_execpath: process.env.npm_execpath,
+    },
+  });
+  verifyBuild(d, JSON.parse(output.trim().split("\n").at(-1)));
+}
 async function sign(dir, keys, out) {
+  requireState(arguments.length === 3);
   distinct([dir, keys, out]);
   const c = config(dir),
     d = release.parse(c.read("decision.json"));
@@ -312,6 +355,8 @@ async function sign(dir, keys, out) {
   requireState(d.until - Date.now() > 900000);
   const ci = () => checkCI(github, d, c.trust.root.solo, d.pullRequest);
   await ci();
+  rebuild(d);
+  inWindow(d, Date.now());
   requireState(
     exportImage(
       {

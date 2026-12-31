@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+const sample = () => randomBytes(36).toString("base64url");
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -15,8 +17,9 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { productionRealm, stageRealm } from "./identity.mjs";
 test("T123 fresh realm separates read and interactive clients with no human principals", () => {
-  const a = "a".repeat(44),
-    b = "b".repeat(44);
+  const a = sample(),
+    b = sample();
+  assert.throws(() => productionRealm("a".repeat(44), b));
   assert.throws(() => productionRealm(a, a));
   const realm = productionRealm(a, b);
   assert.equal(realm.users.length, 1);
@@ -41,7 +44,7 @@ test("T123 fresh realm separates read and interactive clients with no human prin
 });
 
 test("T126 dashboard identity is isolated and restricted to read-only membership", () => {
-  const [a, b, c] = ["a", "b", "c"].map((v) => v.repeat(48));
+  const [a, b, c] = [sample(), sample(), sample()];
   assert.throws(() => productionRealm(a, b, a));
   const realm = productionRealm(a, b, c);
   assert.deepEqual(realm.groups, [{ name: "hc-monitor" }]);
@@ -59,7 +62,7 @@ test("T123 realm export uses a private directory and one exclusive file", (t) =>
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const output = join(dir, "staff-realm.json");
   for (const name of ["panel", "directory", "metrics"])
-    writeFileSync(join(dir, name), name[0].repeat(48), { mode: 0o600 });
+    writeFileSync(join(dir, name), sample(), { mode: 0o600 });
   const bad = spawnSync(process.execPath, [
     "scripts/platform/identity.mjs",
     join(dir, "panel"),

@@ -87,11 +87,28 @@ run "retain" {
 
   command   = plan
   providers = { hcloud = hcloud.retain }
-  variables { pair = { project = "123", environment = "staging", location = "hel1", mode = "retain", image_id = 44, same_host_risk = true, owner = "sample", network = "10.239.0.0/16", admin = "192.0.2.1/32", staff = "192.0.2.2/32", servers = { a = { name = "node-a", key_id = 111, id = 91 }, b = { name = "node-b", key_id = 222, id = 92 } }, monthly_cents = 1400, approved_cents = 1500, expires = "2099-01-01T00:00:00Z" } }
+  variables { pair = { project = "123", environment = "staging", location = "hel1", mode = "retain", image_id = 44, owner = "sample", network = "10.239.0.0/16", admin = "192.0.2.1/32", staff = "192.0.2.2/32", servers = { a = { name = "node-a", key_id = 111, id = 91 }, b = { name = "node-b", key_id = 222, id = 92 } }, monthly_cents = 1400, approved_cents = 1500, expires = "2099-01-01T00:00:00Z" } }
   assert {
     condition     = length(hcloud_server.fresh) == 0 && length(hcloud_firewall_attachment.existing) == 2 && length(hcloud_server_network.private) == 2
     error_message = "Retained servers must never be provisioned twice."
   }
+}
+run "reject_split_placement" {
+  override_data {
+    target = data.hcloud_servers.project
+    values = { servers = [{ id = 91, backup_window = "", datacenter = "hel1-dc2", ipv6_address = "", ipv6_network = "", network = [], placement_group_id = 52, name = "node-a", ipv4_address = "192.0.2.88", image = "44", primary_disk_size = 40, location = "hel1", server_type = "cx23", delete_protection = true, rebuild_protection = true, backups = true, status = "running", labels = { service = "hodeconnect", project = "123", environment = "staging", owner = "sample" }, iso = "", rescue = "", firewall_ids = [] },
+    { id = 92, backup_window = "", datacenter = "hel1-dc2", ipv6_address = "", ipv6_network = "", network = [], placement_group_id = 53, name = "node-b", ipv4_address = "192.0.2.89", image = "44", primary_disk_size = 40, location = "hel1", server_type = "cx23", delete_protection = true, rebuild_protection = true, backups = true, status = "running", labels = { service = "hodeconnect", project = "123", environment = "staging", owner = "sample" }, iso = "", rescue = "", firewall_ids = [] }] }
+  }
+  override_data {
+    target = data.hcloud_server.existing["b"]
+    values = { name = "node-b", ipv4_address = "192.0.2.89", image = "44", primary_disk_size = 40, location = "hel1", server_type = "cx23", delete_protection = true, rebuild_protection = true, backups = true, status = "running", labels = { service = "hodeconnect", project = "123", environment = "staging", owner = "sample" }, iso = "", rescue = "", firewall_ids = [] }
+  }
+
+
+  command   = plan
+  providers = { hcloud = hcloud.retain }
+  variables { pair = { project = "123", environment = "staging", location = "hel1", mode = "retain", image_id = 44, owner = "sample", network = "10.239.0.0/16", admin = "192.0.2.1/32", staff = "192.0.2.2/32", servers = { a = { name = "node-a", key_id = 111, id = 91 }, b = { name = "node-b", key_id = 222, id = 92 } }, monthly_cents = 1400, approved_cents = 1500, expires = "2099-01-01T00:00:00Z" } }
+  expect_failures = [hcloud_network.private]
 }
 run "snapshot" {
   command = plan

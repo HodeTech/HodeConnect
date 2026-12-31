@@ -144,8 +144,11 @@ function stop(signal) {
   closeExplorer();
   if (child?.exitCode === null && child.signalCode === null && !child.killed) {
     child.kill("SIGTERM");
-    if (consoleDemo)
-      forceExit = setTimeout(() => child.kill("SIGKILL"), 5000).unref();
+    const stoppingChild = child;
+    forceExit = setTimeout(() => {
+      if (stoppingChild.exitCode === null && stoppingChild.signalCode === null)
+        stoppingChild.kill("SIGKILL");
+    }, 5000).unref();
   }
 }
 process.on("SIGINT", stop);

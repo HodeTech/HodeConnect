@@ -14,4 +14,7 @@ age -d -i "$3" -o "$dir/plain" -- "$dir/sealed"
 [[ -s $dir/plain ]]
 sync -f "$dir/plain"
 ln -T -- "$dir/plain" "$4"
-sync -f "$dir"
+if ! sync -f "$(dirname -- "$4")"; then
+  if [[ $4 -ef $dir/plain ]]; then rm -f -- "$4"; fi
+  exit 1
+fi

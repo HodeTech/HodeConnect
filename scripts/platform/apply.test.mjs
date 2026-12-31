@@ -71,56 +71,64 @@ test("T120 B signs only readbacks bound to a signed transition and the exact hos
     witnessPin: pin(key.publicKey),
   };
   const prior = inspect(f.genesis, trust);
-  const packet = f.build(1, prior);
-  const now = Date.now();
-  const { next, delta } = candidate(packet, trust, prior, now);
-  for (const phase of Object.keys(checks)) {
-    const expected = {
-      operation: next.decision.operation,
-      phase,
-      entered: now,
-      digest: next.digest,
-      delta,
-    };
-    const request = {
-      expected,
-      wiring: next.wiring,
-      inventory: next.digest,
-      checks: checks[phase],
-    };
-    const measurement = {
-      request: fingerprint(request),
-      observed: now,
-      checks: Object.fromEntries(checks[phase].map((k) => [k, fingerprint(k)])),
-    };
-    const step = (patch = {}, digest = prior.digest) =>
-      stepOutputs(
-        digest,
-        key.privateKey,
-        trust,
-        { packet, previous: f.genesis, request, measurement, ...patch },
-        now,
+  for (const previous of [null, f.genesis]) {
+    const packet = previous ? f.build(1, prior) : f.genesis;
+    const now = Date.now();
+    const { next, delta } = candidate(packet, trust, previous && prior, now);
+    for (const phase of Object.keys(checks)) {
+      const expected = {
+        operation: next.decision.operation,
+        phase,
+        entered: now,
+        digest: next.digest,
+        delta,
+      };
+      const request = {
+        expected,
+        wiring: next.wiring,
+        inventory: next.digest,
+        checks: checks[phase],
+      };
+      const measurement = {
+        request: fingerprint(request),
+        observed: now,
+        checks: Object.fromEntries(
+          checks[phase].map((k) => [k, fingerprint(k)]),
+        ),
+      };
+      const step = (patch = {}, digest = previous && prior.digest) =>
+        stepOutputs(
+          digest,
+          key.privateKey,
+          trust,
+          { packet, previous, request, measurement, ...patch },
+          now,
+        );
+      const { receipt: proof, witness } = step();
+      assert.equal(
+        checkProof(proof, expected, trust, now),
+        fingerprint(expected),
       );
-    const { receipt: proof, witness } = step();
-    assert.equal(
-      checkProof(proof, expected, trust, now),
-      fingerprint(expected),
-    );
-    assert.equal(proof.decision.measurement, fingerprint(measurement));
-    assert.throws(() => step({ measurement: { ...measurement, checks: {} } }));
-    assert.throws(() =>
-      step({ measurement: { ...measurement, observed: now - 1 } }),
-    );
-    assert.throws(() => step({ request: { ...request, wiring: null } }));
-    assert.throws(() => step({}, fingerprint("other")));
-    if (phase === "witness") {
-      assert.equal(readWitness(witness, trust, now), next.digest);
-      assert.throws(() => readWitness(witness, trust, now + 30000));
-      assert.throws(() => readWitness(proof, trust, now));
-      assert.deepEqual(step({}, next.digest), { receipt: proof, witness });
-    } else {
-      assert.equal(witness, undefined);
-      assert.throws(() => step({}, next.digest));
+      assert.equal(proof.decision.measurement, fingerprint(measurement));
+      assert.throws(() =>
+        step({ measurement: { ...measurement, checks: {} } }),
+      );
+      assert.throws(() =>
+        step({ measurement: { ...measurement, observed: now - 1 } }),
+      );
+      assert.throws(() =>
+        step({ request: { ...request, wiring: { unexpected: true } } }),
+      );
+      assert.throws(() => step({}, fingerprint("other")));
+      if (phase === "witness") {
+        assert.equal(readWitness(witness, trust, now), next.digest);
+        assert.throws(() => readWitness(witness, trust, now + 30000));
+        assert.throws(() => readWitness(proof, trust, now));
+        assert.deepEqual(step({}, next.digest), { receipt: proof, witness });
+      } else {
+        assert.equal(witness, undefined);
+        assert.throws(() => step({}, next.digest));
+      }
     }
   }
 });

@@ -1,6 +1,7 @@
 [Unit]
 Description=Store a verified encrypted %i copy on peer
-After=network-online.target
+Wants=network-online.target wg-quick@hc-link.service postgresql.service
+After=network-online.target wg-quick@hc-link.service postgresql.service
 [Service]
 Type=oneshot
 User=postgres

@@ -2,7 +2,17 @@
 Description=Receive encrypted HodeConnect copies through the private link
 After=network-online.target wg-quick@hc-link.service
 Requires=wg-quick@hc-link.service
+PartOf=wg-quick@hc-link.service
 [Service]
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_CHROOT CAP_DAC_OVERRIDE CAP_AUDIT_WRITE CAP_CHOWN CAP_FOWNER CAP_KILL
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+MemoryMax=128M
+TasksMax=32
 Type=simple
 RuntimeDirectory=sshd
 RuntimeDirectoryPreserve=yes

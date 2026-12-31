@@ -59,25 +59,45 @@ test("T127 incompatible independent measurements never sign the next challenge",
 test("T127 panel over staff VPN requires exact TLS name, status, headers and content", async () => {
   const body = Buffer.from("approved panel");
   const expected = createHash("sha256").update(body).digest("hex");
-  const fake = (statusCode) => (o, fn) => {
-    assert.equal(o.servername, "panel.hodeconnect.internal");
-    assert.equal(o.localAddress, "10.238.10.2");
-    const req = new EventEmitter();
-    req.end = () =>
-      fn(
-        Object.assign(Readable.from([body]), {
-          statusCode,
-          complete: true,
-          headers: {
-            "cache-control": "no-store",
-            "strict-transport-security": "max-age=31536000",
-          },
-        }),
-      );
-    return req;
-  };
+  const fake =
+    (statusCode, content = body, headers = {}) =>
+    (o, fn) => {
+      assert.equal(o.ca, "test");
+      assert.equal(o.rejectUnauthorized, true);
+      assert.equal(o.minVersion, "TLSv1.3");
+      assert.equal(o.headers.host, o.servername);
+      assert.equal(o.agent, false);
+      assert.equal(o.servername, "panel.hodeconnect.internal");
+      assert.equal(o.localAddress, "10.238.10.2");
+      const req = new EventEmitter();
+      req.end = () =>
+        fn(
+          Object.assign(Readable.from([content]), {
+            statusCode,
+            complete: true,
+            headers: {
+              "cache-control": "no-store",
+              "strict-transport-security": "max-age=31536000",
+              ...headers,
+            },
+          }),
+        );
+      return req;
+    };
   assert.equal(await panelProbe("test", expected, fake(200)), expected);
-  await assert.rejects(panelProbe("test", expected, fake(303)));
+  await assert.rejects(
+    panelProbe("test", expected, fake(303)),
+    /Unexpected panel/,
+  );
+  for (const header of ["cache-control", "strict-transport-security"])
+    await assert.rejects(
+      panelProbe("test", expected, fake(200, body, { [header]: undefined })),
+      /Unexpected panel/,
+    );
+  await assert.rejects(
+    panelProbe("test", expected, fake(200, Buffer.alloc(1048577))),
+    /oversize/,
+  );
   await assert.rejects(panelProbe("test", fingerprint("other"), fake(200)));
 });
 

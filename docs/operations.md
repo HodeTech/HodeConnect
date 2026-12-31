@@ -1,8 +1,8 @@
 # Operations and console
 
-**[Independent operation](roadmap/phases/04g-production/README.md) · planned.** Prove a signed empty inventory, all three service supervisors, external paging and restore before the first provider trial. Attach products separately after [field acceptance](roadmap/phases/04g-production/qualification.md).
+**[Independent operation](roadmap/phases/04g-production/README.md) · locally verified.** Staff 1.7.0 adds a management-only overview. [Record operational changes](../CONTRIBUTING.md#operations-record). Capacity and recovery objectives remain unmeasured. Prove a signed empty inventory, all three service supervisors, external paging and restore before the first provider trial. Attach products separately after [field acceptance](roadmap/phases/04g-production/qualification.md).
 
-**[Two dedicated CX23 servers](decisions/0025-two-cx23.md) · planned.** Follow the [first installation plan](roadmap/phases/04d-application-access/two-host.md) before publishing. Verify the application database, identity database, vault and off-host recovery separately. No shared server is part of this deployment.
+**[Two dedicated CX23 servers](decisions/0025-two-cx23.md) · field acceptance pending.** Follow the [first installation plan](roadmap/phases/04d-application-access/two-host.md) before publishing. Verify the application database, identity database, vault and off-host recovery separately. No shared server is part of this deployment.
 
 **[PR #10 merged](roadmap/acceptance.md#pr-10-merge) · [M7 deployment procedure](engineering/delivery.md#m7--rest-v2-220-and-staff-160).** Service schema 015, staff schema 004, REST v2 2.2.0 and staff API 1.6.0. Confirm the installed ledger, match the source and package digests to the exact approved revision and follow the [commercial runbook](runbooks/commercial.md). [PR #9](roadmap/acceptance.md#pr-9-merge) is the earlier M6 baseline. [Merged revision checks](roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) use synthetic delivery. Keep access and sending closed until separately approved.
 

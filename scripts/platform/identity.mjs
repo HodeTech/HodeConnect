@@ -1,10 +1,13 @@
 // Offline import for a fresh realm only. No users, passwords, tokens or imported realm exports.
-import { lstatSync, realpathSync, writeFileSync } from "node:fs";
+import { statfsSync, lstatSync, realpathSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { requireState } from "./inventory.mjs";
 export function productionRealm(panel, directory, metrics) {
-  const secret = z.string().regex(/^[A-Za-z0-9_-]{43,128}$/);
+  const secret = z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43,128}$/)
+    .refine((v) => new Set(v).size >= 16);
   requireState(secret.parse(panel) !== secret.parse(directory));
   if (metrics !== undefined)
     requireState(new Set([panel, directory, secret.parse(metrics)]).size === 3);
@@ -156,6 +159,10 @@ export function stageRealm(dir) {
 if (import.meta.main) {
   try {
     requireState(process.argv.length === 2);
+    requireState(
+      process.platform === "linux" &&
+        statfsSync("/run/hc/realm").type === 0x01021994,
+    );
     stageRealm("/run/hc/realm");
   } catch {
     console.error("Fresh realm generation refused");

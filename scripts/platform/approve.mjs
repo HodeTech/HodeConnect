@@ -44,6 +44,7 @@ export async function approve(
   check,
   validateWindow = inWindow,
 ) {
+  distinct([signing, out]);
   requireState(process.stdin.isTTY && process.stdout.isTTY);
   validateWindow(decision, Date.now());
   console.log(JSON.stringify(decision, null, 2));
@@ -63,6 +64,7 @@ export async function approve(
   } finally {
     io.close();
   }
+  distinct([signing, out]);
   const bytes = execFileSync(trustedTool("age"), ["--decrypt"], {
     input: protectedFile(join(signing, "owner.age")),
     env: { PATH: "/usr/bin:/bin" },
@@ -70,8 +72,19 @@ export async function approve(
     timeout: 120000,
     maxBuffer: 8192,
   });
+  await saveApproval(bytes, decision, trust, out, check, validateWindow);
+}
+export async function saveApproval(
+  bytes,
+  decision,
+  trust,
+  out,
+  check,
+  validateWindow = inWindow,
+) {
   try {
     const key = createPrivateKey(bytes);
+    bytes.fill(0);
     requireState(pin(createPublicKey(key)) === trust.owner);
     const signature = sign(
       null,
@@ -81,9 +94,12 @@ export async function approve(
     const packet = { decision, signature };
     validateWindow(decision, Date.now());
     await check(packet);
+    distinct([out]);
+    validateWindow(decision, Date.now());
     writeFileSync(join(out, "approval.json"), canonicalize(packet), {
       mode: 0o600,
       flag: "wx",
+      flush: true,
     });
   } finally {
     bytes.fill(0);
@@ -95,6 +111,7 @@ const continuation = z.strictObject({
   ...windowFields,
 });
 async function main(dir, signing, out) {
+  requireState(arguments.length === 3);
   distinct([dir, signing, out]);
   const { read, trust } = readTrust(dir);
   const d = z.union([inventory, continuation]).parse(read("decision.json"));

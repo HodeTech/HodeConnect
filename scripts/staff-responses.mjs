@@ -274,6 +274,7 @@ const applicationStatus = object(
   {
     scope,
     create: bool,
+    drafts: count,
     preview: maybe(preview),
     inventory: ref("Inventory"),
     items: array(

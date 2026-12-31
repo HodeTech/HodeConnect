@@ -1,3 +1,4 @@
+import { publishFile } from "./output.mjs";
 // Run in a dedicated collector. Input paths are fixed, supervisor output is data.
 import {
   closeSync,
@@ -7,8 +8,6 @@ import {
   openSync,
   readSync,
   readFileSync,
-  renameSync,
-  writeFileSync,
 } from "node:fs";
 import { Client } from "pg";
 import { z } from "zod";
@@ -17,7 +16,7 @@ import { collectedReport } from "../../dist/src/platform/status.js";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 import { privateDatabase } from "../../dist/src/access/keys.js";
 import { readTrust } from "./apply.mjs";
-import { inspect, roles, units, requireState } from "./inventory.mjs";
+import { history, roles, units, requireState } from "./inventory.mjs";
 import { metrics } from "./metrics.mjs";
 import { match } from "./supervisor.mjs";
 // Supervisor-owned runtimes have distinct UIDs. Never follow a link into
@@ -56,7 +55,7 @@ export function summarize(current, row, boot, heartbeats, last, headObserved) {
     const actual = new Set(b.instances.map((x) => x.unit));
     requireState(
       b.role === role &&
-        b.generation === row.generation &&
+        b.generation === current.decision.generation &&
         b.digest === current.digest &&
         b.boot === boot &&
         b.expected === expected.length &&
@@ -98,9 +97,10 @@ export function summarize(current, row, boot, heartbeats, last, headObserved) {
   });
 }
 async function collect() {
+  requireState(process.argv.length === 2);
   const dir = "/etc/hc/health";
   const { trust, read } = readTrust(dir);
-  const current = inspect(read("inventory.json"), trust);
+  const packet = read("inventory.json");
   const uri = privateDatabase(dir),
     url = new URL(uri);
   requireState(
@@ -115,6 +115,11 @@ async function collect() {
     statement_timeout: 3000,
     query_timeout: 4000,
   });
+  let lost = false;
+  db.on("error", () => {
+    lost = true;
+    process.exitCode = 1;
+  });
   await db.connect();
   try {
     const [row, prior] = (
@@ -124,6 +129,13 @@ async function collect() {
     ).rows;
     requireState(row && Math.abs(Date.now() - row.at) <= 2000);
     const committed = row.phase === "committed" ? row : prior;
+    requireState(
+      committed &&
+        !lost &&
+        (row === committed || row.generation === committed.generation + 1),
+    );
+    const current = history(packet, trust, committed.digest);
+    requireState(committed.operation === current.decision.operation);
     const signedHead = read("head.json");
     match(signedHead, trust, current, committed, +row.at);
     const beats = {};
@@ -135,7 +147,6 @@ async function collect() {
       {
         ...row,
         image: trust.root.image,
-        generation: current.decision.generation,
       },
       readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(),
       beats,
@@ -143,13 +154,9 @@ async function collect() {
       signedHead.decision.observed,
     );
     const path = "/run/hc-health/platform.json";
-    writeFileSync(path + ".tmp", JSON.stringify(data), { mode: 0o640 });
-    renameSync(path + ".tmp", path);
+    publishFile(path, JSON.stringify(data), 0o640);
     const target = "/run/hc-health/inventory.prom";
-    writeFileSync(target + ".tmp", metrics(current, data, beats, +row.at), {
-      mode: 0o640,
-    });
-    renameSync(target + ".tmp", target);
+    publishFile(target, metrics(current, data, beats, +row.at), 0o640);
   } finally {
     await db.end();
   }

@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 [[ $(cat /etc/hc/side) == b ]] || exit 1
+exec 9</etc/hc/keycloak/keycloak.conf
+flock -n 9 || exit 1
 args=(start --optimized)
 if (( $# )); then
   [[ $# == 1 && $1 == import ]] || exit 1

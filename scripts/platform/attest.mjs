@@ -1,3 +1,4 @@
+import { publishFile } from "./output.mjs";
 // Independent observer only. No signing material or arbitrary commands from the release host.
 import {
   createHash,
@@ -6,7 +7,6 @@ import {
   sign,
 } from "node:crypto";
 import { request } from "node:https";
-import { writeFileSync, renameSync } from "node:fs";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
@@ -182,6 +182,7 @@ export function attest(d, raw, report, role, key, now) {
   };
 }
 async function main(dir, role) {
+  requireState(arguments.length === 2);
   z.enum(["vpn", "external"]).parse(role);
   const { trust, read } = readTrust(dir);
   const d = authenticated(
@@ -215,8 +216,7 @@ async function main(dir, role) {
   } else report = read("measured.json");
   const proof = attest(d, req, report, role, key, Date.now());
   const out = dir + "/" + role + ".json";
-  writeFileSync(out + ".tmp", canonicalize(proof), { mode: 0o600 });
-  renameSync(out + ".tmp", out);
+  publishFile(out, canonicalize(proof), 0o600);
 }
 if (import.meta.main)
   await main(...process.argv.slice(2)).catch(() => {

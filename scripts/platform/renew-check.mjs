@@ -52,7 +52,35 @@ export async function checkRenewal(db) {
       "42501",
     );
     await deny(call(10, 20), "P0001");
+    const revoked = async (sql) => {
+      await db.query("savepoint revoke_grant");
+      await db.query("reset session authorization");
+      await db.query(sql);
+      await db.query("set local session authorization " + login);
+      await deny(call(10, 20), "P0001");
+      await db.query("rollback to savepoint revoke_grant");
+    };
+    await db.query(
+      "reset session authorization;set local session authorization " + verifier,
+    );
+    await deny(stage(10, 11), "P0001");
+    await db.query(
+      "reset session authorization;set local session authorization " + login,
+    );
     await confirm(10, 20);
+    await revoked(
+      "insert into hc_control.retired values('hc_0123456789abcdefabcd',1)",
+    );
+    await db.query(
+      "savepoint delete_grant;reset session authorization;delete from hc_control.renewals",
+    );
+    assert.equal(
+      (await db.query("select * from hc_control.confirmations")).rowCount,
+      0,
+    );
+    await db.query("set local session authorization " + login);
+    await deny(call(10, 20), "P0002");
+    await db.query("rollback to savepoint delete_grant");
     await deny(call(10, 21), "P0001");
     await deny(
       call(10, 20).replace(/'[a-f0-9]+'\)$/, "repeat('a',64))"),

@@ -456,6 +456,36 @@ schema.if.properties.command.properties.action.enum =
   );
 const product = JSON.parse(readFileSync("contracts/v2.openapi.json", "utf8"));
 const { schemas, byAction, success } = staffResponses(product, schema);
+const checkedAt = "2027-01-01T00:00:05.000Z";
+const idle = {
+  expected: 0,
+  running: 0,
+  observed: "2027-01-01T00:00:00.000Z",
+  healthy: true,
+};
+const overview = { start: idle.observed, end: checkedAt, apps: [] };
+schemas.OverviewResponse.examples = [
+  overview,
+  { ...overview, platform: null },
+  {
+    ...overview,
+    platform: {
+      operation: "8900cae7-3c08-4858-90aa-e09900bbdd5b",
+      generation: 1,
+      image: "a".repeat(64),
+      environment: "production",
+      phase: "committed",
+      api: idle,
+      worker: idle,
+      intake: idle,
+      verified: true,
+      checkedAt,
+      alarm: null,
+      backup: null,
+      provider: null,
+    },
+  },
+];
 responses[200].content["application/json"].schema = success;
 responses[200]["x-command-responses"] = byAction;
 const doc = {
@@ -487,7 +517,7 @@ const doc = {
     "/staff/v1/command": {
       post: {
         description:
-          "Management administrators may receive platform health on overview. A null or unverified report cannot authorize actions. Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
+          "Only administrators in the management scope receive platform health on overview. Null means unavailable or rejected. checkedAt is server UTC. Expire after 30 seconds from the oldest role observation, including request time. A null or unverified report cannot authorize actions. Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         security: [{ session: [] }],
         parameters: [
           {

@@ -1038,6 +1038,7 @@ async function checkPair(db, second, identity) {
     vpn: h("private"),
   });
   await db.query(readFileSync("infra/host/inventory.sql", "utf8"));
+  const plans = new Map();
   const prepare = (seq, image, prior, previous, kind = "forward") => {
     const issued = Date.now(),
       until = issued + 1800000;
@@ -1062,9 +1063,11 @@ async function checkPair(db, second, identity) {
         release: installation,
         genesis: inventory,
       },
+      previousTrust: plans.get(previousInventory),
       prior,
       next,
     };
+    plans.set(inventory, c.trust);
     const d = {
       type: "hc.platform.release.1",
       environment: "production",

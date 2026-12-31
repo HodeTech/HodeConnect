@@ -1,8 +1,10 @@
+import { publishFile } from "./output.mjs";
+import { fingerprint } from "../../dist/src/platform/plan.js";
 import { permitFor } from "./supervisor-launch.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createPublicKey } from "node:crypto";
-import { writeFileSync, renameSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import { z } from "zod";
@@ -13,6 +15,7 @@ import {
   authenticated,
   hash,
   inspect,
+  history,
   requireState,
   roles,
   serial,
@@ -53,6 +56,17 @@ export function handoff(raw, trust, current, row, last, requested) {
   if (raw.decision.digest === current.digest) {
     const until = deadline(current, row);
     return { until, switching: false, last: { current, row, until } };
+  }
+  if (
+    !last &&
+    row.pending === current.digest &&
+    row.digest === current.decision.previous
+  ) {
+    // A restart may rebuild only the still-committed predecessor. No starts.
+    last = {
+      current: { digest: row.digest, decision: { generation: row.generation } },
+      row,
+    };
   }
   requireState(
     last &&
@@ -130,14 +144,18 @@ export function invocation(output) {
     ? id
     : undefined;
 }
-const system = async (...args) =>
-  (
-    await exec("/usr/bin/systemctl", ["--no-ask-password", ...args], {
-      timeout: 15000,
-    })
-  ).stdout;
+const systemFor =
+  (signal) =>
+  async (...args) =>
+    (
+      await exec("/usr/bin/systemctl", ["--no-ask-password", ...args], {
+        timeout: 15000,
+        signal,
+      })
+    ).stdout;
 const json = (path) => decode(protectedFile(path, 16 * 1024 * 1024, true), 32);
 function instanceControl({
+  system,
   role,
   wake,
   invocations,
@@ -167,7 +185,11 @@ function instanceControl({
     const wait = Math.min(30000, (wake.get(unit)?.wait ?? 1000) * 2);
     wake.set(unit, { wait, next: Date.now() + wait });
     try {
-      await system("start", unit);
+      await exec("/usr/bin/systemctl", ["--no-ask-password", "start", unit], {
+        timeout: 15000,
+        signal,
+      });
+      if (signal.aborted) return false;
       const identity = await observe(unit);
       requireState(identity);
       invocations.set(unit, identity);
@@ -181,6 +203,7 @@ function instanceControl({
   };
 }
 async function observedInstances(
+  system,
   role,
   entries,
   actual,
@@ -225,7 +248,7 @@ export async function waitForPoll(signal, until, failures) {
 }
 export async function supervise(role) {
   const index = roles.indexOf(role);
-  requireState(index >= 0);
+  requireState(arguments.length === 1 && index >= 0);
   const dir = "/etc/hc/" + role + "/";
   const trust = {
     ...json(dir + "trust.json"),
@@ -247,19 +270,32 @@ export async function supervise(role) {
     connectionTimeoutMillis: 3000,
     query_timeout: 5000,
   });
-  db.on("error", () => {
-    process.exit(1);
-  });
-  let expiry;
+  let expiry,
+    failed = false;
   const shutdown = new AbortController();
-  const stop = () => shutdown.abort();
+  const system = systemFor(shutdown.signal);
+  let locked = false;
+  const stop = () => {
+    clearTimeout(expiry);
+    shutdown.abort();
+  };
+  const fail = () => {
+    if (!shutdown.signal.aborted) {
+      failed = true;
+      stop();
+    }
+  };
+  db.on("error", fail);
+  const path = "/run/hc-" + role + "/heartbeat.json";
   await db.connect();
-  process.once("SIGTERM", stop);
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
   try {
     requireState(
       (await db.query("select pg_try_advisory_lock(42107,$1) ok", [index + 2]))
         .rows[0].ok,
     );
+    locked = true;
     const list = async () =>
       (
         await system(
@@ -291,11 +327,10 @@ export async function supervise(role) {
 
     const wake = new Map();
     const publish = (path, report, mode = 0o640) => {
-      writeFileSync(path + ".tmp", JSON.stringify(report), { mode });
-      renameSync(path + ".tmp", path);
+      publishFile(path, JSON.stringify(report), mode);
     };
     while (!shutdown.signal.aborted) {
-      const current = inspect(json(dir + "inventory.json"), trust);
+      const packet = json(dir + "inventory.json");
       const head = json(dir + "head.json");
       const requested = Date.now();
       const row = (
@@ -304,6 +339,11 @@ export async function supervise(role) {
         )
       ).rows[0];
       requireState(row?.primary_ok && Math.abs(Date.now() - row.at) <= 2000);
+      if (shutdown.signal.aborted) break;
+      const current =
+        fingerprint(packet.decision) === row.digest
+          ? history(packet, trust, row.digest)
+          : inspect(packet, trust);
       const state = handoff(head, trust, current, row, last, requested);
       const { until, switching } = state;
       requireState(until > Date.now());
@@ -317,13 +357,11 @@ export async function supervise(role) {
       );
       // A slow or stuck unit operation must not extend the last head's lifetime.
       clearTimeout(expiry);
-      expiry = setTimeout(
-        () => process.exit(1),
-        Math.max(0, until - Date.now()),
-      );
+      expiry = setTimeout(fail, Math.max(0, until - Date.now()));
       // Even the same systemd instance name must retire on an epoch or wiring change.
       // BindsTo tears down all managed children on lost primary, lock or signed witness.
       const request = instanceControl({
+        system,
         role,
         wake,
         invocations,
@@ -343,6 +381,7 @@ export async function supervise(role) {
       );
       try {
         const instances = await observedInstances(
+          system,
           role,
           current.entries,
           await list(),
@@ -350,7 +389,7 @@ export async function supervise(role) {
           started,
           invocations,
         );
-        const path = "/run/hc-" + role + "/heartbeat.json";
+        if (shutdown.signal.aborted) break;
         const report = {
           role,
           generation: row.generation,
@@ -372,14 +411,22 @@ export async function supervise(role) {
       }
       if (!(await waitForPoll(shutdown.signal, until, failures))) break;
     }
+  } catch (error) {
+    if (!shutdown.signal.aborted || error.name !== "AbortError") throw error;
   } finally {
     process.off("SIGTERM", stop);
+    process.off("SIGINT", stop);
     clearTimeout(expiry);
-    await db.end();
+    try {
+      if (locked) rmSync(path, { force: true });
+    } finally {
+      await db.end();
+    }
   }
+  requireState(!failed, "Supervisor lost witness or database");
 }
 if (import.meta.main)
-  await supervise(process.argv[2]).catch(() => {
+  await supervise(...process.argv.slice(2)).catch(() => {
     console.error("Supervisor unavailable");
     process.exitCode = 1;
   });

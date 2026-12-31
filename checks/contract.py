@@ -269,6 +269,12 @@ staff = read_json((root / "contracts/staff.openapi.json").read_text())
 if v2["info"]["version"] != "2.2.0" or staff["info"]["version"] != "1.7.0":
     raise ValueError("Unexpected product or staff contract revision")
 validate(staff)
+overview = staff["components"]["schemas"]["OverviewResponse"]
+if len(overview.get("examples", [])) < 3:
+    raise ValueError("Missing management, product or unavailable overview example")
+for example in overview["examples"]:
+    Draft202012Validator({"components": staff["components"], "$ref": "#/components/schemas/OverviewResponse"},
+                         format_checker=FormatChecker()).validate(example)
 
 
 def class_enums(node, document):

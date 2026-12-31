@@ -1,6 +1,6 @@
 [Unit]
 Description=HodeConnect audit maintenance
-After=network-online.target
+After=network-online.target postgresql.service
 [Service]
 Type=oneshot
 User=hc-archive

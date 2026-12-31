@@ -19,7 +19,8 @@ import {
 } from "./inventory.mjs";
 import { approve, distinct } from "./approve.mjs";
 import { readTrust } from "./apply.mjs";
-import { proofWindow } from "./proof.mjs";
+import { release } from "./release-schema.mjs";
+import { checkCI, github } from "../manual.mjs";
 
 export const tasks = Array.from({ length: 12 }, (_, i) => "T" + (117 + i));
 const evidence = z.strictObject({
@@ -59,6 +60,10 @@ export function accepted(packet, c, now) {
 function checkPlatform(d, c, now) {
   const { trust } = c;
   const empty = inspect(c.empty, trust);
+  inWindow(d, now);
+  requireState(
+    empty.decision.generation === 1 && empty.digest === trust.genesis,
+  );
   requireState(
     Number.isSafeInteger(now) &&
       d.issued <= now &&
@@ -90,6 +95,7 @@ function checkPlatform(d, c, now) {
       checks.every(
         (x) =>
           x.at <= d.issued &&
+          x.validUntil - x.at <= 3600000 &&
           d.until <= x.validUntil &&
           Number.isFinite(+new Date(x.validUntil)),
       ),
@@ -157,7 +163,7 @@ function reviewMail({ d, app }, raw) {
   const estimatedMicros = estimate(tariff, encodedBytes(mail));
   requireState(
     d.envelope === fingerprint(mail) &&
-      estimatedMicros <= d.maximumMicros &&
+      estimatedMicros === d.maximumMicros &&
       d.until <= Date.parse(mail.expiresAt) &&
       app.messaging.senders.some(
         (s) =>
@@ -182,25 +188,98 @@ export function trialSummary(decision, c, now, raw) {
   const checked = checkTrial(trial.parse(decision), c, now);
   return reviewMail(checked, raw);
 }
+// B attests to the actual restricted record. The digest of the signed
+// statement, not a free-standing reference, is what the owner approves.
+const witnessed = z.strictObject({
+  type: z.literal("hc.evidence.1"),
+  environment: z.literal("production"),
+  subject: hash,
+  task: z.string(),
+  at: serial,
+  validUntil: serial,
+  record: hash,
+  passed: z.literal(true),
+});
+export function verifyEvidence(packet, trust, subject, task, expected, now) {
+  const x = authenticated(
+    witnessed,
+    packet,
+    trust.witnessKey,
+    trust.witnessPin,
+  );
+  requireState(
+    trust.witnessPin !== trust.owner &&
+      x.subject === subject &&
+      x.task === task &&
+      fingerprint(x) === expected &&
+      x.at <= now &&
+      now < x.validUntil &&
+      x.validUntil - x.at <= 3600000,
+    "Evidence unavailable",
+  );
+  return x;
+}
+export function checkRecords(d, c, read, now) {
+  checkPlatform(d, c, now);
+  const r = authenticated(
+    release,
+    read("release.json"),
+    c.trust.key,
+    c.trust.owner,
+  );
+  requireState(
+    fingerprint(r) === d.release &&
+      r.inventory === d.inventory &&
+      r.kind === "forward" &&
+      r.previous === null &&
+      r.previousInventory === null &&
+      r.revision === d.revision &&
+      r.image === d.image &&
+      r.plan === d.plan &&
+      r.installation === d.installation &&
+      r.pair === d.pair &&
+      r.controller === d.controller &&
+      r.external === d.observer &&
+      r.network === d.network &&
+      r.vpn === c.trust.vpn &&
+      r.issued <= d.checks.T128.at,
+  );
+  const originals = new Set();
+  for (const t of tasks) {
+    const x = d.checks[t];
+    const v = verifyEvidence(
+      read("evidence/" + t + ".json"),
+      c.trust,
+      d.release,
+      t,
+      x.record,
+      now,
+    );
+    requireState(x.at === v.at && x.validUntil === v.validUntil);
+    originals.add(v.record);
+  }
+  requireState(originals.size === tasks.length);
+  return r;
+}
 async function sign(mode, dir, signing, out) {
+  requireState(arguments.length === 4);
   distinct([dir, signing, out]);
   const { read, trust } = readTrust(dir);
   const c = { trust, empty: read("empty.json") };
   if (mode === "platform") {
     const d = platform.parse(read("decision.json"));
-    checkPlatform(d, c, Date.now());
+    const check = () => {
+      const r = checkRecords(d, c, read, Date.now());
+      return checkCI(github, r, trust.root.solo, r.pullRequest);
+    };
+    await check();
     console.log(
       "Yalnız boş platform · Ürün kapasitesi ve kurtarma süreleri doğrulanmadı. T117–128 kayıtlarını kontrol edin.",
     );
-    return approve(
-      d,
-      trust,
-      "PLATFORM",
-      signing,
-      out,
-      (p) => accepted(p, c, Date.now()),
-      proofWindow,
-    );
+    return approve(d, trust, "PLATFORM", signing, out, async (p) => {
+      accepted(p, c, Date.now());
+      await check();
+    });
   }
   requireState(mode === "trial" && process.stdout.isTTY && process.stdin.isTTY);
   const d = trial.parse(read("decision.json")),

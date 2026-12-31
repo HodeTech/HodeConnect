@@ -2,9 +2,16 @@ import { fixture } from "./fixture.mjs";
 import { inspect } from "./inventory.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { render } from "./pair.mjs";
+import { publishPair, render } from "./pair.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
-import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import {
+  mkdtempSync,
+  realpathSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 const key = (n) => Buffer.alloc(32, n).toString("base64");
 const node = (id) => ({ id, name: "host-" + id, ip: "10.239.1." + (id + 1) });
 const machine = (n) => ({
@@ -91,6 +98,10 @@ test("T123 topology and per-service rules are independently pinned", () => {
   const rules = files["host.nft"];
   assert.match(rules, /meta skuid 10 ip daddr 192.0.2.3 udp dport 53/);
   assert.match(rules, /ip daddr 127.0.0.2 tcp dport 443 meta skuid != .*drop/);
+  assert.match(
+    rules,
+    /ip daddr 127\.0\.0\.1 tcp dport 8443 meta skuid != \d+ drop/,
+  );
   assert.match(files["dnsmasq.conf"], /except-interface=lo/);
   assert.match(
     files["dnsmasq.conf"],
@@ -164,4 +175,19 @@ test("T122 network input must preserve the reserved A and B addresses", () => {
       fingerprint(swapped),
     ),
   );
+});
+
+test("T117 failed network rendering leaves no partially published files", (t) => {
+  const root = realpathSync(mkdtempSync(tmpdir() + "/hc-render-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = root + "/network";
+  const files = render(pair, approved, "a", fingerprint(pair));
+  assert.throws(
+    () => publishPair(target, { ...files, "../invalid": "refused" }),
+    /Platform evidence/,
+  );
+  assert.deepEqual(readdirSync(root), []);
+  publishPair(target, files);
+  assert.throws(() => publishPair(target, files), /Platform evidence/);
+  assert.deepEqual(readdirSync(target).sort(), Object.keys(files).sort());
 });

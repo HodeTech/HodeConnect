@@ -1,15 +1,15 @@
 # M4d-14 · İki özel CX23 ile ilk kurulum
 
-31 Aralık 2026 · **Planlandı** · Platform ve operasyon · [Karar 0025 ve mimari](../../../decisions/0025-two-cx23.md) · [Kabul](../../acceptance.md#iki-özel-cx23) · [Yayın prosedürü](../../../engineering/delivery.md#manual-management-publication)
+1 Ocak 2027 · **Yerelde doğrulandı, saha kabulü açık** · Platform ve operasyon · [Karar 0025 ve mimari](../../../decisions/0025-two-cx23.md) · [Kabul](../../acceptance.md#iki-özel-cx23) · [Yayın prosedürü](../../../engineering/delivery.md#manual-management-publication)
 
-İki temiz makine, tek üretim projesi, yeni güven kökü ve boş veritabanları. Mevcut bir kurulum, başka bir projenin ağı veya ortak CX33 kullanılmaz. Eski anahtar, kullanıcı, sertifika, kurulum defteri veya uygulama verisi içeri alınmaz. Bu plan mevcut kaynaklarda değişiklik yapmaz. Altyapı kodu, saha kurulumu ve gerçek teslimat onayları açık.
+İki temiz makine, tek üretim projesi, yeni güven kökü ve boş veritabanları. Mevcut bir kurulum, başka bir projenin ağı veya ortak CX33 kullanılmaz. Eski anahtar, kullanıcı, sertifika, kurulum defteri veya uygulama verisi içeri alınmaz. Bu plan mevcut kaynaklarda değişiklik yapmaz. Altyapı kodu yerelde sınandı. Kapasite ve kurtarma ölçülmedi. Saha kurulumu ve gerçek teslimat onayları açık.
 
 ## Kaynak ve maliyet
 
 | Sunucu | Servisler | İlk ölçüm için bellek bütçesi |
 | --- | --- | --- |
 | A · Uygulama | WireGuard, özel DNS, HAProxy, panel, eşitleme ve denetim, REST v2, gönderim, geri bildirim, PostgreSQL 16 ve kalıcı kuyruk | Sistem ve ağ 650 MiB, PostgreSQL 850 MiB, panel ve çalışma süreçleri 1.300 MiB, bakım 300 MiB. Toplam 3.100 MiB. |
-| B · Kimlik ve işletim | Keycloak, kendi PostgreSQL 16 örneği, iç HTTPS, OpenBao, özel sertifika hizmeti, izleme, alarm, şifreli arşiv ve yetki yenileme | Sistem ve ağ 600 MiB, Keycloak ve verisi 1.300 MiB, kasa 420 MiB, izleme ve yenileme 450 MiB, arşiv 240 MiB. Toplam 3.010 MiB. |
+| B · Kimlik ve işletim | Keycloak, kendi PostgreSQL 16 örneği, iç HTTPS, OpenBao, özel sertifika hizmeti, izleme, alarm, şifreli arşiv ve yetki yenileme | Sistem ve ağ 600 MiB, Keycloak ve verisi 1.300 MiB, kasa 420 MiB, Prometheus 384, Grafana 320 ve Alertmanager 128 MiB üst sınır, arşiv 240 MiB. Bu kalemler 3.392 MiB eder. Toplayıcı, yenileme ve eşzamanlı geçici süreçleri ayrıca ölçün. Üst sınırlar ayrılmış bellek veya kapasite kanıtı sağlamaz. |
 
 Bütçeler başlangıç tahminidir. Kullanılabilir RAM’i iki makinede ayrı ölçün. İki sunucuda da 40 GB disk işletim sistemi, güncelleme, günlük, veri ve geçici alan dahil toplam kapasitedir. B’de sınırlı saklama ile başlayın. Yük deneyi olmadan tam gözlem yığınının veya belirli sayıda ürünün sığacağını varsaymayın.
 
@@ -21,7 +21,7 @@ Bütçeler başlangıç tahminidir. Kullanılabilir RAM’i iki makinede ayrı �
 | **İki CX23, ikisi de yedekli** | 11,98 € | 2,20 € | **14,18 €** |
 | Üç CX23, üçü de yedekli | 17,97 € | 3,29 € | 21,26 € |
 
-Tutarlar KDV, mevcut kaynaklar, geçici prova kapasitesi, ek depolama, ücretli trafik, dış alarm ve e-posta sağlayıcısı giderlerini içermez. Hesap teklifi alınmadı. Siparişten önce stok, aylık sınır, vergi ve iki Backup ücretini doğrulayın. Hesapta yalnız iki boş yer varsa iki kalıcı makine bu yerleri doldurur. Kurtarma denemesinde ek sunucu gerektiğinde kota ve maliyeti önceden çözün. Canlı makinenin üzerine kurulum yaparak yer açmayın.
+Tutarlar KDV, ek depolama, ücretli trafik, dış alarm ve e-posta sağlayıcısı giderlerini içermez. Hesap teklifinde stok, aylık sınır, vergi ve iki Backup ücretini doğrulayın. [0026](../../../decisions/0026-independent-operation.md) uyarınca ek deney sunucusu ayrılmaz.
 
 ## Ağ ve güven sınırları
 
@@ -70,7 +70,7 @@ Bu sıra hedef bileşenleri gösterir. [M4g saha sırası](../04g-production/qua
 
 ## İki makine yeterli mi?
 
-- Ayrı ve yalıtılmış eş boyutlu deneyde iki sentetik kapsamla başlayın. [M4f ölçümüne](../04f-fleet/step1.md) uygun şekilde 2, 5 ve 10 kapsamı ayrı deneyin. Satın alınan iki makineyi eşzamanlı test ve üretim hedefi olarak kullanmayın. Yalnız iki sunuculuk kota varsa önce ayrı test projesinde aynı boyutlarla deneyin. Kanıtları aldıktan sonra test kaynaklarını kapatma kararı ve stok denetimiyle üretim için iki temiz makine ayırın. Yeniden sipariş ve geçici kapasite maliyetini ayrıca değerlendirin.
+- [M4f ölçümünü](../04f-fleet/step1.md) yalnız yerel ve yalıtılmış ortamda karşılaştırın. Ek makine ve 24 saatlik yük provası iptal edildi. Üretimde yıkıcı deney yapılmaz. [T128](../04g-production/qualification.md) gerçek kapasiteyi veya kurtarma süresini onaylamaz.
 - [Bağlantı bütçesi](../../../../src/platform/resources.ts) API + işçi + olay alıcı başına en çok 8 uygulama ve 6 tanılama bağlantısıdır. İki kapsamda 28 bağlantıya ayrıca panel, eşitleme, arşiv, yedekleme ve bakım payı eklenir. Hedef kapsam sayısında iki kat pik yük, TLS, panel, gerçek servis yapısı, sentetik teslimat, geri bildirim ve yedek eşzamanlı sınanır. Kabul p95 ≤250 ms, p99 ≤750 ms, geri bildirim p95 ≤60 saniye. Bellek tükenmesi, açıklanamayan kayıp ve yinelenen teslimat olmamalı.
 - İki yoğun dönemde 15 dakika CPU >%75, kullanılabilir bellek <%20 veya gecikme hedefi aşımı inceleme başlatır. Önce sorgu, süreç, bağlantı, disk ve sağlayıcı beklemelerini ayırın. 40 GB disk yetersizse önce yedek ve depolama kapasitesini ele alın.
 - **Üçüncü özel CX23** ancak ölçümle seçilir. A kaynak sıkıntısı yaşıyorsa uygulama veritabanını ayrı sunucuya taşıma seçeneğini, B’de kasa yalıtımı veya kaynak sınırı sorunluysa izleme ve arşivi ayırmayı değerlendirin. Kurtarma süresi sağlanamıyorsa öncelik yedek çalışma kapasitesidir. Bir makineyi aynı anda bu üç ihtiyaca tahsis etmeyin.

@@ -2,6 +2,14 @@
 Description=HodeConnect internal secrets and issuing authority
 After=network-online.target
 [Service]
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+TasksMax=128
 User=hc-bao
 Group=hc-bao
 StateDirectory=hc-bao

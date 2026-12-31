@@ -8,6 +8,7 @@ StartLimitBurst=5
 Type=simple
 User=hc-supervisor-%i
 Group=hc-health
+SupplementaryGroups=hc-supervisor-%i
 RuntimeDirectory=hc-%i
 RuntimeDirectoryMode=0750
 WorkingDirectory=/opt/hc-control
