@@ -8,7 +8,10 @@ export async function checkJournal(pool) {
   const db = await pool.connect();
   try {
     await db.query("create role hc_inventory;create role hc_supervisor");
+    await db.query("set role hm_migrator");
     await db.query(readFileSync("infra/host/inventory.sql", "utf8"));
+    await db.query("reset role");
+    await (await import("./renew-check.mjs")).checkRenewal(db);
     await db.query("set role hc_inventory");
     const { trust, genesis, build, signed } = fixture();
     let current = null,

@@ -707,3 +707,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **M4g-05…07, M4g-11 · 1 Ocak 2027 · Codex.** İkinci turda 13 sahte OpenTofu testi, dört ağ testi, gerçek yalıtılmış SSH deneyi, sanal WebAuthn ve PG16 zaman noktasına dönüş geçti. T128'de ayrı yük provası işletmeci kararıyla iptal edildi. T117 ve T122–124 için hedef kanıtı oluşmadı.
 
 **M4g-08…10 · 1 Ocak 2027 · Codex.** T125–127 yerel sentetik süre, boşluk, kayıp ölçüm ve yayın kararları doğrulandı. Saat, VPN, gerçek sağlayıcı, nöbet ve kurulum kabulü açık.
+
+**M4g-08…10 · 1 Ocak 2027 · Codex ilk inceleme.** PostgreSQL 16 ile iki yetki devri, iptal ve yayın kilitleri, temiz ve yarım kalmış yayın, ikinci sürüm ve imzalı dönüş sınandı. Grafana sorguları ve alarm söz dizimi doğrulandı. Hedefte SSO, seri sürekliliği ve bağımsız kanal ölçümü bekliyor.

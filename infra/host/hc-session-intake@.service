@@ -1,6 +1,8 @@
 [Unit]
 Description=HodeConnect session-intake %i maintenance
-After=network-online.target
+Requisite=hc-intake@%i.service
+PartOf=hc-intake@%i.service
+After=network-online.target hc-intake@%i.service
 [Service]
 Type=oneshot
 User=i-%i

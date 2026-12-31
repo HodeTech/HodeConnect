@@ -20,7 +20,10 @@ const machine = (n) => ({
     archive: 12,
     edge: 13,
     automation: 14,
-    ...(n === 1 ? { panel: 15, sync: 16 } : { vaultArchive: 17 }),
+    monitor: 18,
+    ...(n === 1
+      ? { panel: 15, sync: 16 }
+      : { vaultArchive: 17, prometheus: 19, alertmanager: 20 }),
   },
 });
 const common = { project: "42", environment: "staging", location: "hel1" };
@@ -46,6 +49,12 @@ test("T122/T123 independent management and private WireGuard on both nodes", () 
       rules,
       /iifname "eth1" ip saddr 10\.239\.1\.[23] ip daddr 10\.239\.1\.[23] udp dport 51822/,
     );
+    assert.match(
+      rules,
+      /meta skuid \{ 0, 14, 18(, 20)? \} ip daddr 192\.0\.2\.5 tcp dport 443/,
+    );
+    if (side === "b")
+      assert.match(rules, /meta skuid \{ 19 \} tcp dport 18447/);
     assert.equal((rules.match(/policy drop/g) ?? []).length, 3);
     assert.match(output["hc-link.conf"], /Endpoint = 10\.239\.1\.[23]:51822/);
     if (process.env.HC_PAIR_PARSE)

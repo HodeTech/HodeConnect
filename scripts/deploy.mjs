@@ -193,13 +193,30 @@ async function verifyPredecessor(db, d) {
         d.sequence > Number(latest.sequence)),
   );
   requireState(d.previous === (active[0]?.decision.image ?? null));
+  // A manual or hosted install may never supersede a dedicated release (or vice versa).
+  const pair = d.type === "hc.platform.release.1";
+  if (latest)
+    requireState((latest.decision.type === "hc.platform.release.1") === pair);
+  if (pair && d.previous === null && d.previousInventory !== null)
+    requireState(
+      (
+        await db.query(
+          "select from hc_release.log where status='reconciled' and decision->>'inventory'=$1 limit 1",
+          [d.previousInventory],
+        )
+      ).rowCount === 1,
+    );
   if (d.kind === "rollback")
     requireState(
       active[1]?.decision.image === d.image &&
         active[1].decision.revision === d.revision &&
         active[1].decision.plan === d.plan &&
         active[1].decision.sql === d.sql &&
-        active[1].decision.products === d.products,
+        active[1].decision.products === d.products &&
+        (!pair ||
+          ["artifact", "archive", "contracts", "pair"].every(
+            (k) => active[1].decision[k] === d[k],
+          )),
     );
   else if (d.products && d.image === d.previous) {
     requireState(
@@ -258,7 +275,7 @@ export async function deploy(db, value, input, trust, supervise, products) {
 }
 // A separate signature and host controller are required for the dedicated pair.
 export async function deployPair(db, packet, config, supervise) {
-  const { authorizePair, recordInventory } =
+  const { authorizePair, recordInventory, inventoryPredecessor } =
     await import("./platform/release.mjs");
   const check = () => authorizePair(packet, config, Date.now());
   check();
@@ -266,6 +283,7 @@ export async function deployPair(db, packet, config, supervise) {
     (await db.query("select pg_try_advisory_lock(42107,1) ok")).rows[0].ok,
   );
   try {
+    await inventoryPredecessor(db, check());
     return await installRelease(
       db,
       config.trust.root,
@@ -291,7 +309,9 @@ async function installRelease(
   requireState(!!group === (products !== undefined));
   const d = authorizeHere();
   const windowAvailable = () =>
-    requireState(Date.parse(d.expires) - Date.now() > 900000);
+    requireState(
+      (record ? d.until : Date.parse(d.expires)) - Date.now() > 900000,
+    );
   windowAvailable();
   const check = () =>
     requireState(fingerprint(authorizeHere()) === fingerprint(d));
@@ -307,8 +327,9 @@ async function installRelease(
     const pendingLock = async () => {
       const { rowCount } = await db.query(
         `select from hc_release.log where operation=$1 and status='pending'
-        and exists(select from pg_locks where pid=pg_backend_pid() and locktype='advisory' and classid=78001 and objid=3 and objsubid=2 and granted)`,
-        [d.operation],
+        and exists(select from pg_locks where pid=pg_backend_pid() and locktype='advisory' and classid=78001 and objid=3 and objsubid=2 and granted)
+        and (not $2::boolean or exists(select from pg_locks where pid=pg_backend_pid() and locktype='advisory' and classid=42107 and objid=1 and objsubid=2 and granted))`,
+        [d.operation, !!record],
       );
       requireState(rowCount === 1);
     };
@@ -388,12 +409,22 @@ async function installRelease(
           group.plan.entries.map((e) => e.scope),
         );
       await directory();
+      if (record) {
+        const {
+          rows: [head],
+        } = await db.query(
+          "select digest,phase from hc_control.changes order by generation desc limit 1",
+        );
+        requireState(
+          head?.digest === d.inventory && head.phase === "committed",
+        );
+      }
       check();
       requireState(
         (
           await db.query(
-            "update hc_release.log set status='observed',completed=clock_timestamp() where operation=$1 and status='pending'",
-            [d.operation],
+            "update hc_release.log set status='observed',completed=clock_timestamp() where operation=$1 and status='pending' and ($2::timestamptz is null or clock_timestamp() < $2)",
+            [d.operation, record ? new Date(d.until) : null],
           )
         ).rowCount === 1,
       );

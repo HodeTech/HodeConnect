@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4g-08…10 · Restrict role renewals to primary-checked grants and verify signed releases across interruption. Add private monitoring and dashboard controls.
+
 - M4g-08…10 · Dedicated renewal timers, independent observations, paired host metrics and signed release controls. No production activation.
 
 - M4g-05…07, M4g-11 · Pin retained server IDs, protect firewall changes with timed rollback and verify SSH archive transfer offline. The owner cancelled the separate load rehearsal. Local results carry no production capacity assurance.

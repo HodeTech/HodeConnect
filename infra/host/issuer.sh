@@ -18,7 +18,7 @@ bao audit list -detailed -format=json | jq -e '
     elif .type == "socket" then .options.address | select(type == "string" and length > 0)
     else empty end
   ] | unique | length >= 2)' >/dev/null
-for role in panel kimlik archive vault db-panel db-identity; do
+for role in panel kimlik metrics archive vault db-panel db-identity; do
  name="$role.hodeconnect.internal"
  case $role in
  db-panel) name=db.panel.hodeconnect.internal ;;

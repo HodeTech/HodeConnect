@@ -124,3 +124,79 @@ test("T125 renew only the reviewed, observed, already active route", () => {
     renewal(verified, { ...row, valid_until: new Date(old + 60000) }, t),
   );
 });
+import { verifyBroker } from "./rotate.mjs";
+import { registry } from "../../dist/src/access/registry.js";
+import { readFileSync } from "node:fs";
+test("T125 STS timer is tied to a running role, its live epoch and exact registry", () => {
+  const f = fixture();
+  const current = inspect(f.build(2, inspect(f.genesis, f.trust)), f.trust);
+  const apps = current.decision.products[0].registry;
+  const [app] = registry(apps);
+  const review = {
+    registry: fingerprint(app),
+    epoch: 1,
+    approved: { continuous: true, legacyAccessRetired: true },
+    sessions: { worker: fingerprint("worker"), intake: fingerprint("intake") },
+  };
+  const read = (name) => readFileSync("infra/host/hc-" + name, "utf8");
+  for (const role of ["worker", "intake"]) {
+    const d = { account: app.route.account, purpose: role };
+    const id = current.entries[0].id;
+    verifyBroker(id, role, d, apps, 1, review);
+    assert.throws(() =>
+      verifyBroker(current.entries[1].id, role, d, apps, 1, review),
+    );
+    assert.throws(() => verifyBroker(id, role, d, apps, 2, review));
+    assert.throws(() =>
+      verifyBroker(id, role, { ...d, account: "other" }, apps, 1, review),
+    );
+    assert.throws(() =>
+      verifyBroker(id, role, d, apps, 1, {
+        ...review,
+        registry: fingerprint("other"),
+      }),
+    );
+    assert.ok(
+      read(role + "@.service").includes(
+        "Wants=hc-session-" + role + "@%i.timer",
+      ),
+    );
+    assert.ok(
+      read("session-" + role + "@.timer").includes(
+        "PartOf=hc-" + role + "@%i.service",
+      ),
+    );
+    assert.ok(
+      read("session-" + role + "@.service").includes(
+        "Requisite=hc-" + role + "@%i.service",
+      ),
+    );
+  }
+});
+test("T125 invalid readback rolls back before a concurrent caller can use the same client", async () => {
+  const { extend } = await import("./renew.mjs");
+  const calls = [];
+  const db = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql.startsWith("select"))
+        return { rows: [{ at_time: new Date(), witness: {} }] };
+    },
+  };
+  const input = {
+    d: {},
+    proof: { binding: fingerprint("b"), witness: fingerprint("different") },
+    permission: { previous: 1, until: 2 },
+  };
+  const first = extend(db, input);
+  await Promise.all([
+    assert.rejects(first, /Platform evidence mismatch/),
+    assert.rejects(extend(db, input), /Dedicated connection required/),
+    assert.rejects(
+      extend({ totalCount: 1 }, input),
+      /Dedicated connection required/,
+    ),
+  ]);
+  assert.equal(calls.at(-1), "rollback");
+  assert.equal(calls.length, 3);
+});

@@ -17,6 +17,7 @@ import {
   serial,
   inWindow,
   inspect,
+  pin,
   inventory,
   requireState,
   windowFields,
@@ -97,9 +98,11 @@ export function authorizePair(packet, c, now) {
       n.issued <= d.issued &&
       n.until >= d.until,
   );
-  if (d.previous === null) {
+  if (d.previous === null)
+    requireState(d.kind === "forward" && current.entries.length === 0);
+  if (d.previousInventory === null) {
     requireState(
-      d.kind === "forward" &&
+      d.previous === null &&
         c.prior === null &&
         d.previousInventory === null &&
         current.entries.length === 0 &&
@@ -115,17 +118,21 @@ export function authorizePair(packet, c, now) {
   }
   return d;
 }
+export async function inventoryPredecessor(db, d) {
+  const {
+    rows: [p],
+  } = await db.query(
+    "select digest,phase,generation::int from hc_control.changes order by generation desc limit 1",
+  );
+  requireState(
+    (p?.digest ?? null) === d.previousInventory &&
+      (!p || p.phase === "committed"),
+  );
+  return p;
+}
 export async function recordInventory(db, c, d) {
   await transaction(db, async () => {
-    const {
-      rows: [p],
-    } = await db.query(
-      "select digest,phase,generation::int from hc_control.changes order by generation desc limit 1",
-    );
-    requireState(
-      (p?.digest ?? null) === d.previousInventory &&
-        (!p || p.phase === "committed"),
-    );
+    const p = await inventoryPredecessor(db, d);
     const n = inspect(c.next, c.trust);
     const {
       rows: [time],
@@ -160,14 +167,17 @@ export function confirm(request, packet, key, expected, now) {
   return e.observed;
 }
 export async function watch(tick, now, wait) {
-  const start = now();
-  let last = start;
+  // Count only intervals between actual observations. An initial delayed
+  // response cannot contribute to the required observation period.
+  let start,
+    last = now();
   for (;;) {
     const before = now();
     requireState(before >= last && before - last <= 15000);
     await tick();
     const after = now();
     requireState(after >= before && after - last <= 15000);
+    start ??= after;
     last = after;
     if (before - start >= 900000) return;
     await wait(5000);
@@ -176,6 +186,7 @@ export async function watch(tick, now, wait) {
 function config(dir) {
   const { trust, read } = readTrust(dir);
   const vpnKey = createPublicKey(protectedFile(dir + "/vpn.pub", 65536, true));
+  requireState(pin(vpnKey) === trust.vpn);
   return {
     trust,
     read,

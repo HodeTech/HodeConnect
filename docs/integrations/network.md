@@ -220,3 +220,5 @@ Kurulum testinde her makine kimliğini kendi işiyle doğrulayın. Örneğin yaz
 For dedicated production hosts use the [two-host access procedure](../roadmap/phases/04g-production/hosts.md). A confirmed management path does not open an application network. Verify a product's peer, DNS and mTLS separately after its signed installation.
 
 [Platform renewal](../roadmap/phases/04g-production/operations.md) does not change the client protocol or grant a new identity. During a hold keep the original submission key and reconcile outstanding requests before resuming.
+
+The metrics hostname is reserved for authorized staff on the private VPN. Product clients use only their assigned REST v2 endpoint and credentials.

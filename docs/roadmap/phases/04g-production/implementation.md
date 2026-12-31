@@ -32,3 +32,5 @@ Node 22, yerel PostgreSQL 16 Docker, sentetik TR/EN `pnpm test:portal` ve `node 
 ## Adım 3 · M4g-08, M4g-09, M4g-10
 
 1 Ocak 2027 · [Yetki ve ölçüm](operations.md) ile [yayın](qualification.md) ayrıldı. 370 hizmet ve 35 araç testi, yerel promtool ve Ubuntu yapı denetimi geçti. Saat simülasyonu gerçek gözlem değildir. Gerçek oturum devri, iki dış kanal, hizmet kurulumu ve imza bekliyor. Geri dönüşte etkinleştirmeyi durdur, eski sağlam yapılandırmayı ve ayrı imzalı geri dönüş yolunu kullan.
+
+**İlk tur · `60de89d`.** Üç ayrı otomatik inceleme yeni onayın yanlış süre alanıyla reddedilmesini, eski işlemin üstüne geçişi ve eksik izleme ile yenileme yetkilerini ele aldı. Ubuntu, PostgreSQL ve promtool yerel kontrolleri geçti. Erişim ve alıcı doğrulaması sahaya aittir.

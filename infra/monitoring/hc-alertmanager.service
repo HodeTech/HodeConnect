@@ -1,0 +1,25 @@
+[Unit]
+Description=HodeConnect production pair independent paging
+After=network-online.target
+[Service]
+User=hc-alertmanager
+StateDirectory=hc-alertmanager
+StateDirectoryMode=0700
+ExecStartPre=/usr/bin/grep -qx b /etc/hc/side
+ExecStart=/opt/hc-tools/alertmanager --config.file=/etc/hc/alertmanager/alertmanager.yml --web.config.file=/etc/hc/alertmanager/web.yml --web.listen-address=127.0.0.1:9093 --cluster.listen-address= --storage.path=/var/lib/hc-alertmanager --data.retention=48h
+Restart=on-failure
+RestartSec=10
+MemoryMax=128M
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+MemorySwapMax=0
+LimitCORE=0
+TasksMax=64
+[Install]
+WantedBy=multi-user.target

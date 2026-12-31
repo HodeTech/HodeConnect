@@ -1,0 +1,29 @@
+[Unit]
+Description=HodeConnect restricted operations dashboards
+After=network-online.target hc-prometheus.service
+[Service]
+User=hc-grafana
+StateDirectory=hc-grafana
+StateDirectoryMode=0700
+LogsDirectory=hc-grafana
+LogsDirectoryMode=0700
+LoadCredentialEncrypted=reader:/etc/hc/grafana/reader.cred
+ExecStartPre=/usr/bin/grep -qx b /etc/hc/side
+ExecStart=/opt/hc-control/infra/monitoring/grafana.sh
+WorkingDirectory=/opt/hc-tools/grafana
+Restart=on-failure
+RestartSec=15s
+MemoryMax=320M
+MemorySwapMax=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+TasksMax=64
+[Install]
+WantedBy=multi-user.target

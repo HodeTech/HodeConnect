@@ -7,20 +7,45 @@ alerting:
   alertmanagers:
     - static_configs:
         - targets: ["127.0.0.1:9093"]
+      basic_auth:
+        username: prometheus
+        password_file: /etc/hc/prometheus/alert-password
 scrape_configs:
-  - job_name: hc-pair
+  - job_name: hc-pair-a
     scheme: https
     authorization:
-      credentials_file: /etc/hc/monitor/scrape
+      credentials_file: /etc/hc/prometheus/scrape-a
     tls_config:
-      ca_file: /etc/hc/monitor/ca.pem
-      cert_file: /etc/hc/monitor/client.pem
-      key_file: /etc/hc/monitor/client.key
+      ca_file: /etc/hc/prometheus/ca.pem
+      cert_file: /etc/hc/prometheus/client.pem
+      key_file: /etc/hc/prometheus/client.key
+      server_name: monitor-a.hodeconnect.internal
+      min_version: TLS13
     static_configs:
       - targets: ["10.238.30.1:18447"]
-        labels: { side: a }
+        labels: { side: a, instance: host-a }
+    relabel_configs:
+      - target_label: job
+        replacement: hc-pair
+    sample_limit: 512
+    body_size_limit: 128KB
+    label_limit: 8
+  - job_name: hc-pair-b
+    scheme: https
+    authorization:
+      credentials_file: /etc/hc/prometheus/scrape-b
+    tls_config:
+      ca_file: /etc/hc/prometheus/ca.pem
+      cert_file: /etc/hc/prometheus/client.pem
+      key_file: /etc/hc/prometheus/client.key
+      server_name: monitor-b.hodeconnect.internal
+      min_version: TLS13
+    static_configs:
       - targets: ["127.0.0.1:18447"]
-        labels: { side: b }
-    sample_limit: 20000
-    body_size_limit: 4MB
-    label_limit: 16
+        labels: { side: b, instance: host-b }
+    relabel_configs:
+      - target_label: job
+        replacement: hc-pair
+    sample_limit: 512
+    body_size_limit: 128KB
+    label_limit: 8

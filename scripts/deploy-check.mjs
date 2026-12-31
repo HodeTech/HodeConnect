@@ -20,7 +20,13 @@ import {
 import { productFixture } from "./product-fixture.mjs";
 import { reinstate } from "./reinstate.mjs";
 import { enrollOwner } from "./enroll.mjs";
-import { deploy, bundle, authorize, transaction } from "./deploy.mjs";
+import {
+  deploy,
+  deployPair,
+  bundle,
+  authorize,
+  transaction,
+} from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
 import {
   mkdtempSync,
@@ -685,6 +691,27 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       await sync.end();
       await fleet.end();
     }
+    await admin.query("create database pair");
+    await admin.query("grant create on database pair to hm_migrator");
+    for (const name of ["hc_inventory", "hc_supervisor"]) {
+      if (
+        !(await admin.query("select 1 from pg_roles where rolname=$1", [name]))
+          .rowCount
+      )
+        await admin.query("create role " + name);
+    }
+    const dedicated = await db("pair");
+    const second = await db("pair");
+    const identity = new Pool({
+      connectionString: syncURL.replace(/\/postgres$/, "/pair"),
+    });
+    try {
+      await checkPair(dedicated, second, identity);
+    } finally {
+      await dedicated.end();
+      await second.end();
+      await identity.end();
+    }
     console.log(
       "Verified owner lock, interrupted migration, stale promotion, incompatible ledger and compatible rollback",
     );
@@ -989,5 +1016,174 @@ async function productRecovery(db, directory, stage, pair, ticket, trust) {
   );
   console.log(
     "Verified paused product installation and atomic owner recovery across all scopes",
+  );
+}
+
+// T127 exercises the dedicated controller against PG16 with synthetic receipts.
+// No application installation, VPN or real observation is claimed here.
+async function checkPair(db, second, identity) {
+  const { fixture } = await import("./platform/fixture.mjs");
+  const { contracts } = await import("./platform/release.mjs");
+  const { trust, genesis, signed } = fixture();
+  const root = trust.root;
+  root.database = "pair";
+  root.solo.adminSubject = fingerprint({ issuer: root.issuer, sub: "a" });
+  const h = fingerprint;
+  Object.assign(trust, {
+    pair: h("pair"),
+    network: h("network"),
+    controller: h("control"),
+    backup: h("backup"),
+    witnessPin: h("outside"),
+    vpn: h("private"),
+  });
+  await db.query(readFileSync("infra/host/inventory.sql", "utf8"));
+  const prepare = (seq, image, prior, previous, kind = "forward") => {
+    const issued = Date.now(),
+      until = issued + 1800000;
+    const plan = { ...root, image };
+    const installation = h({ seq, image });
+    const previousInventory = prior ? h(prior.decision) : null;
+    const next = signed({
+      ...genesis.decision,
+      operation: randomUUID(),
+      generation: (prior?.decision.generation ?? 0) + 1,
+      previous: previousInventory,
+      issued,
+      until,
+      release: installation,
+      root: h(plan),
+    });
+    const inventory = h(next.decision);
+    const c = {
+      trust: {
+        ...trust,
+        root: plan,
+        release: installation,
+        genesis: inventory,
+      },
+      prior,
+      next,
+    };
+    const d = {
+      type: "hc.platform.release.1",
+      environment: "production",
+      issued,
+      until,
+      operation: randomUUID(),
+      sequence: seq,
+      kind,
+      previous,
+      previousInventory,
+      revision: image.slice(0, 40),
+      image,
+      artifact: h("artifact" + image),
+      archive: h("archive" + image),
+      contracts: contracts(),
+      sql: bundle,
+      plan: h(plan),
+      installation,
+      inventory,
+      pair: trust.pair,
+      network: trust.network,
+      controller: trust.controller,
+      backup: trust.backup,
+      external: trust.witnessPin,
+      vpn: trust.vpn,
+      pullRequest: 7,
+      run: 13,
+      verification: 14,
+      attempt: 1,
+      allow: "management-only",
+    };
+    return { c, d };
+  };
+  const call = ({ c, d }, supervise, client = db) =>
+    deployPair(client, signed(d), c, supervise);
+  const first = prepare(1, h("bootstrap"), null, null);
+  const phases = [];
+  let round = 0;
+  const observe = async (phase) => {
+    phases.push(phase);
+    if (phase === "directory") {
+      round++;
+      await synchronize(identity, root, {
+        issuer: root.issuer,
+        generation: root.generation,
+        sequence: round,
+        reason: "LAB-127",
+        at: new Date(Date.now() - 100).toISOString(),
+        people: [{ sub: "a", label: "owner", factor: 1, scopes: root.scopes }],
+        ...(round === 1 && {
+          setup: [{ scope: root.scopes[0], admins: ["a"] }],
+        }),
+      });
+    }
+  };
+  await assert.rejects(
+    call(first, async (phase) => {
+      if (phase === "preflight")
+        await assert.rejects(
+          call(first, () => assert.fail(), second),
+          /held/,
+        );
+      if (phase === "api") throw new Error("synthetic interruption");
+    }),
+    /synthetic interruption/,
+  );
+  const repair = () =>
+    db.query(
+      "update hc_release.log set status='reconciled',ticket='LAB-127' where status='held'",
+    );
+  await assert.rejects(call(first, observe));
+  await repair();
+  const restored = prepare(2, first.d.image, first.c.next, null);
+  await call(restored, observe);
+  assert.deepEqual(phases, [
+    "preflight",
+    "freeze",
+    "verify",
+    "inventory",
+    "api",
+    "worker",
+    "feedback",
+    "paused",
+    "directory",
+    "panel",
+    "readonly",
+    "observe",
+  ]);
+  await assert.rejects(call(restored, observe));
+  const upgrade = prepare(3, h("upgrade"), restored.c.next, restored.d.image);
+  await call(upgrade, observe);
+  const back = prepare(
+    4,
+    first.d.image,
+    upgrade.c.next,
+    upgrade.d.image,
+    "rollback",
+  );
+  await assert.rejects(
+    call({ ...back, d: { ...back.d, archive: h("other") } }, observe),
+    /held/,
+  );
+  await call(back, observe);
+  const lost = prepare(5, h("lost"), back.c.next, back.d.image);
+  await assert.rejects(
+    call(lost, async (phase) => {
+      if (phase === "verify")
+        await db.query("select pg_advisory_unlock(42107,1)");
+      assert.notEqual(phase, "inventory");
+    }),
+    /held/,
+  );
+  assert.deepEqual(
+    (
+      await db.query("select status from hc_release.log order by sequence")
+    ).rows.map((r) => r.status),
+    ["reconciled", "observed", "observed", "observed", "held"],
+  );
+  console.log(
+    "Verified dedicated pair release, lock loss, interruption, replay and signed rollback",
   );
 }

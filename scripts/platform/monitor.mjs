@@ -1,29 +1,45 @@
 import { createServer, request } from "node:https";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, statfsSync } from "node:fs";
-import { freemem, totalmem } from "node:os";
+
 import {
   protectedFile,
   tlsConfig,
+  serverRenewal,
   workload,
 } from "../../dist/src/access/tls.js";
 import { requireState, hash } from "./inventory.mjs";
 const dir = "/etc/hc/monitor";
-const get = (name) =>
-  protectedFile(dir + "/" + name)
+const get = (name, base = dir) =>
+  protectedFile(base + "/" + name)
     .toString()
     .trim();
 const sha = (s) => createHash("sha256").update(s).digest();
-function auth() {
-  const token = get("token");
+function auth(base) {
+  const token = get("token", base);
   requireState(/^[A-Za-z0-9_-]{43,128}$/.test(token));
   return "Bearer " + token;
 }
-export function endpoint(side) {
+export function availableRatio(meminfo) {
+  const available = Number(/^MemAvailable:\s+(\d+) kB$/m.exec(meminfo)?.[1]);
+  const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1]);
+  requireState(available >= 0 && total > 0 && available <= total);
+  return available / total;
+}
+function resources() {
+  const { blocks, bavail } = statfsSync("/var/lib");
+  requireState(blocks > 0 && bavail >= 0 && bavail <= blocks);
+  return {
+    disk: 1 - bavail / blocks,
+    free: availableRatio(readFileSync("/proc/meminfo", "utf8")),
+  };
+}
+export function endpoint(side, base = dir, sample = resources) {
   requireState(["a", "b"].includes(side));
+  const tls = tlsConfig(base);
   const server = createServer(
     {
-      ...tlsConfig(dir),
+      ...tls,
       maxHeaderSize: 4096,
       requestTimeout: 5000,
       headersTimeout: 4000,
@@ -33,13 +49,17 @@ export function endpoint(side) {
         requireState(
           req.url === "/metrics" &&
             req.method === "GET" &&
-            workload(req) === hash.parse(get("client.pin")) &&
-            timingSafeEqual(sha(req.headers.authorization ?? ""), sha(auth())),
+            req.headersDistinct.authorization?.length === 1 &&
+            workload(req) === hash.parse(get("client.pin", base)) &&
+            timingSafeEqual(
+              sha(req.headers.authorization ?? ""),
+              sha(auth(base)),
+            ),
         );
-        const { blocks, bavail } = statfsSync("/var/lib");
+        const { disk, free } = sample();
         const lines = [
-          "hc_host_disk_ratio " + (1 - bavail / blocks),
-          "hc_host_free_ratio " + freemem() / totalmem(),
+          "hc_host_disk_ratio " + disk,
+          "hc_host_free_ratio " + free,
         ];
         if (side === "a")
           lines.push(
@@ -60,6 +80,18 @@ export function endpoint(side) {
       }
     },
   );
+  const renew = serverRenewal(tls, (options) =>
+    server.setSecureContext(options),
+  );
+  const timer = setInterval(() => {
+    try {
+      renew(tlsConfig(base));
+    } catch {
+      console.error("Platform telemetry certificate not renewed");
+    }
+  }, 30000);
+  timer.unref();
+  server.once("close", () => clearInterval(timer));
   server.maxConnections = 8;
   server.setTimeout(6000, (s) => s.destroy());
   return server;

@@ -51,7 +51,7 @@
     "drill:restore": "pnpm build && node scripts/local.mjs restore",
     "bench:load": "pnpm build && node scripts/local.mjs load",
     "bench:review": "pnpm build && node scripts/local.mjs review",
-    "observe:pair": "docker run --rm --network none --entrypoint /bin/promtool -v \"$PWD/infra/monitoring:/etc/hc:ro\" -w /etc/hc prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd test rules rules.test.yml",
+    "observe:pair": "bash infra/monitoring/check.sh",
     "observe:rules": "docker run --rm --network none --entrypoint /bin/promtool -v \"$PWD/observability/prometheus:/etc/hc:ro\" -w /etc/hc prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd test rules rules.test.yml",
     "bench:fleet": "pnpm build && node scripts/local.mjs fleet",
     "bench:messaging": "pnpm build && node scripts/local.mjs messaging",

@@ -5,6 +5,7 @@ export function metrics(current, data, beats, now) {
   const lines = [
     "hc_inventory_timestamp_seconds " + now / 1000,
     "hc_inventory_scopes " + current.entries.length,
+    "hc_inventory_committed " + Number(data.phase === "committed"),
   ];
   for (const role of roles) {
     const expected = units(current.entries, role);

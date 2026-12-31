@@ -36,6 +36,7 @@ const users = z.strictObject({
   archive: uid,
   edge: uid,
   automation: uid,
+  monitor: uid,
 });
 
 const iface = z
@@ -57,7 +58,13 @@ const schema = z.strictObject({
   environment: z.enum(["staging", "production"]),
   location: z.enum(["hel1", "nbg1", "fsn1"]),
   a: machine.extend({ users: users.extend({ panel: uid, sync: uid }) }),
-  b: machine.extend({ users: users.extend({ vaultArchive: uid }) }),
+  b: machine.extend({
+    users: users.extend({
+      vaultArchive: uid,
+      prometheus: uid,
+      alertmanager: uid,
+    }),
+  }),
   admin: publicIp,
   staff: publicIp,
   staffKey: key,
@@ -154,7 +161,9 @@ export function render(raw, approved, side, networkPin, product) {
   const own = "10.238.30." + (a ? "1" : "2"),
     peer = "10.238.30." + (a ? "2" : "1"),
     admin = "10.238.40." + (a ? "1" : "2");
-  const inbound = a ? "18446, 18447, 18448" : "18443, 18444, 18445, 18446";
+  const inbound = a
+    ? "18446, 18447, 18448"
+    : "18443, 18444, 18445, 18446, 18449";
   const u = x.users;
   const set = (xs) => "{ " + xs.join(", ") + " }";
   const inter = (ids, port) =>
@@ -169,13 +178,14 @@ export function render(raw, approved, side, networkPin, product) {
     " accept";
   const outbound = a
     ? [
-        inter([u.edge], "{ 18443, 18444 }"),
+        inter([u.edge], "{ 18443, 18444, 18449 }"),
         inter([u.automation], 18445),
         inter([u.archive], 18446),
       ]
     : [
         inter([u.archive, u.vaultArchive], 18446),
-        inter([u.automation], "{ 18447, 18448 }"),
+        inter([u.prometheus], 18447),
+        inter([u.automation], 18448),
       ];
   const external = 'oifname "' + x.publicIf + '" ';
   const dns = external + "meta skuid " + u.resolver + " ip daddr " + c.dns;
@@ -265,7 +275,7 @@ export function render(raw, approved, side, networkPin, product) {
       " udp dport 123 accept",
     external +
       "meta skuid " +
-      set([0, u.automation]) +
+      set([0, u.automation, u.monitor, ...(a ? [] : [u.alertmanager])]) +
       " ip daddr " +
       c.relay +
       " tcp dport 443 accept",
@@ -300,6 +310,17 @@ export function render(raw, approved, side, networkPin, product) {
       ],
       { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } },
     );
+    requireState(
+      files["haproxy.cfg"].includes(
+        "  tcp-request content reject\n  use_backend identity if staff_identity",
+      ),
+    );
+    files["haproxy.cfg"] = files["haproxy.cfg"].replace(
+      "  tcp-request content reject",
+      "  acl staff_metrics req.ssl_sni -i metrics.hodeconnect.internal\n  tcp-request content accept if { req.ssl_hello_type 1 } staff_metrics\n  tcp-request content reject\n  use_backend metrics if staff_metrics",
+    );
+    files["haproxy.cfg"] +=
+      "\nbackend metrics\n  server private_dashboard 10.238.30.2:18449\n";
     files["haproxy.cfg"] +=
       "\nlisten directory_local\n  bind 127.0.0.2:443\n  server directory 10.238.30.2:18444\n";
     if (wiring) {
@@ -308,7 +329,7 @@ export function render(raw, approved, side, networkPin, product) {
       files["cloud-ingress.json"] = JSON.stringify(wiring.cloudIngress);
     }
     files["dnsmasq.conf"] =
-      "interface=hc-staff\nexcept-interface=lo\nbind-dynamic\nno-resolv\nno-hosts\nlocal=/hodeconnect.internal/\nhost-record=panel.hodeconnect.internal,kimlik.hodeconnect.internal,10.238.10.1\n";
+      "interface=hc-staff\nexcept-interface=lo\nbind-dynamic\nno-resolv\nno-hosts\nlocal=/hodeconnect.internal/\nhost-record=panel.hodeconnect.internal,kimlik.hodeconnect.internal,metrics.hodeconnect.internal,10.238.10.1\n";
   }
   return files;
 }

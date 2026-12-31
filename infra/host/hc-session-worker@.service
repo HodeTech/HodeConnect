@@ -1,6 +1,8 @@
 [Unit]
 Description=HodeConnect session-worker %i maintenance
-After=network-online.target
+Requisite=hc-worker@%i.service
+PartOf=hc-worker@%i.service
+After=network-online.target hc-worker@%i.service
 [Service]
 Type=oneshot
 User=w-%i

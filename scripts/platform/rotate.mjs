@@ -3,7 +3,13 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { decode } from "../../dist/src/shared/json.js";
-import { sessionPin, approvedSession } from "../../dist/src/delivery/canary.js";
+import { fingerprint } from "../../dist/src/platform/plan.js";
+import { registry, scope } from "../../dist/src/access/registry.js";
+import {
+  sessionPin,
+  approvedSession,
+  registryPin,
+} from "../../dist/src/delivery/canary.js";
 import { z } from "zod";
 import { hash, requireState, serial } from "./inventory.mjs";
 export function schedule(start, end, now, runTime) {
@@ -19,15 +25,46 @@ export function schedule(start, end, now, runTime) {
     remaining: end - now,
   };
 }
+// A timer may renew only the already running role's own reviewed account.
+// The broker directory itself is inaccessible inside the service namespace.
+export function verifyBroker(id, role, decision, apps, epoch, review) {
+  const [app] = registry(apps);
+  requireState(
+    apps.length === 1 &&
+      app.route.type === "ses-production" &&
+      app.environment === "production" &&
+      id === "hc_" + fingerprint(scope(app)).slice(0, 20) &&
+      decision.account === app.route.account &&
+      decision.purpose === role &&
+      review.epoch === serial.parse(epoch) &&
+      review.registry === registryPin(app) &&
+      review.approved?.continuous === true &&
+      review.approved?.legacyAccessRetired === true &&
+      review.sessions.worker !== review.sessions.intake,
+  );
+}
 function run(role) {
   z.enum(["worker", "intake"]).parse(role);
   const dir = process.env.HC_ROLE_DIR;
-  requireState(dir?.startsWith("/") && dir.endsWith("/" + role));
+  requireState(
+    /^\/run\/hc-broker\/hc_[a-f0-9]{20}\/(worker|intake)$/.test(dir) &&
+      dir.endsWith("/" + role),
+  );
+  const id = dir.split("/")[3];
+  const root = "/etc/hc/instances/" + id + "/" + role + "/";
   const read = (name) => decode(protectedFile(dir + "/" + name));
   const live = dir.replace("/hc-broker/", "/hc-live/");
   requireState(/^\/run\/hc-live\/hc_[a-f0-9]{20}\/(worker|intake)$/.test(live));
   const current = (name) => decode(protectedFile(live + "/" + name));
   const review = current("review.json");
+  verifyBroker(
+    id,
+    role,
+    read("decision"),
+    decode(protectedFile(root + "registry", 1048576)),
+    decode(protectedFile(root + "scope.json")).epoch,
+    review,
+  );
   const slot = current("session.json");
   const prior = approvedSession(slot, review.sessions[role]);
   const start = Date.now();
@@ -44,7 +81,9 @@ function run(role) {
   const next = read("sessions/" + hash.parse(r.pin));
   const actual = approvedSession(next, r.pin);
   requireState(
-    sessionPin(next) === r.pin &&
+    r.pin !== review.sessions[role === "worker" ? "intake" : "worker"] &&
+      +prior.expiration > Date.now() &&
+      sessionPin(next) === r.pin &&
       +actual.expiration > end &&
       +actual.expiration > Date.now() + 120000 &&
       +actual.expiration <= Date.now() + 3600000,

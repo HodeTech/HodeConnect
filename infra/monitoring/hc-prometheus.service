@@ -1,0 +1,25 @@
+[Unit]
+Description=HodeConnect production pair metrics and paging rules
+After=network-online.target hc-alertmanager.service
+[Service]
+User=hc-prometheus
+StateDirectory=hc-prometheus
+StateDirectoryMode=0700
+ExecStartPre=/usr/bin/grep -qx b /etc/hc/side
+ExecStart=/opt/hc-tools/prometheus --config.file=/etc/hc/prometheus/prometheus.yml --web.config.file=/etc/hc/prometheus/web.yml --web.listen-address=127.0.0.1:9090 --storage.tsdb.path=/var/lib/hc-prometheus --storage.tsdb.retention.time=7d --storage.tsdb.retention.size=1GB --query.max-concurrency=4 --query.max-samples=1000000
+Restart=on-failure
+RestartSec=10
+MemoryMax=384M
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+MemorySwapMax=0
+LimitCORE=0
+TasksMax=64
+[Install]
+WantedBy=multi-user.target

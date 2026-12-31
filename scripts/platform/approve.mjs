@@ -35,9 +35,17 @@ export function distinct(paths) {
   for (const p of checked)
     requireState(checked.filter((x) => x.startsWith(p)).length === 1);
 }
-export async function approve(decision, trust, word, signing, out, check) {
+export async function approve(
+  decision,
+  trust,
+  word,
+  signing,
+  out,
+  check,
+  validateWindow = inWindow,
+) {
   requireState(process.stdin.isTTY && process.stdout.isTTY);
-  inWindow(decision, Date.now());
+  validateWindow(decision, Date.now());
   console.log(JSON.stringify(decision, null, 2));
   console.log(
     "SHA-256",
@@ -49,7 +57,7 @@ export async function approve(decision, trust, word, signing, out, check) {
   try {
     requireState(
       (await io.question(
-        "Bu kapalı işlemi imzalamak için " + word + " yazın → ",
+        "Gösterilen yetkiyi imzalamak için " + word + " yazın → ",
       )) === word,
     );
   } finally {
@@ -71,7 +79,7 @@ export async function approve(decision, trust, word, signing, out, check) {
       key,
     ).toString("base64url");
     const packet = { decision, signature };
-    inWindow(decision, Date.now());
+    validateWindow(decision, Date.now());
     await check(packet);
     writeFileSync(join(out, "approval.json"), canonicalize(packet), {
       mode: 0o600,

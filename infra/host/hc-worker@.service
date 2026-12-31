@@ -2,6 +2,7 @@
 Description=HodeConnect worker instance %i
 BindsTo=hc-supervisor@worker.service
 After=hc-supervisor@worker.service
+Wants=hc-session-worker@%i.timer
 StartLimitIntervalSec=60
 StartLimitBurst=4
 

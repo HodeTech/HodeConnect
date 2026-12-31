@@ -2,6 +2,7 @@
 Description=HodeConnect intake instance %i
 BindsTo=hc-supervisor@intake.service
 After=hc-supervisor@intake.service
+Wants=hc-session-intake@%i.timer
 StartLimitIntervalSec=60
 StartLimitBurst=4
 

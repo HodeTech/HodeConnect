@@ -88,3 +88,90 @@ tests:
       - eval_time: 20s
         alertname: PlatformScopeMissing
         exp_alerts: []
+  - name: pair unavailable and outside signal
+    interval: 10s
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: PairWatchdog
+        exp_alerts:
+          - exp_labels: { severity: heartbeat }
+            exp_annotations:
+              {
+                summary: "An independent receiver must detect absence of this signal within two minutes.",
+              }
+      - eval_time: 10s
+        alertname: PairScrapeMissing
+        exp_alerts:
+          - exp_labels: { severity: critical, side: a, job: hc-pair }
+            exp_annotations:
+              {
+                summary: "Check the peer over the management path. Confirm independent paging.",
+              }
+          - exp_labels: { severity: critical, side: b, job: hc-pair }
+            exp_annotations:
+              {
+                summary: "Check the peer over the management path. Confirm independent paging.",
+              }
+  - name: two scrapes but one missing resource series
+    interval: 10s
+    input_series:
+      - series: 'up{job="hc-pair",side="a"}'
+        values: "1 1"
+      - series: 'up{job="hc-pair",side="b"}'
+        values: "1 1"
+      - series: 'hc_host_disk_ratio{job="hc-pair",side="a"}'
+        values: "0.2 0.2"
+      - series: 'hc_host_disk_ratio{job="hc-pair",side="b"}'
+        values: "0.2 0.2"
+      - series: 'hc_host_free_ratio{job="hc-pair",side="b"}'
+        values: "0.5 0.5"
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: PairHostSignalsMissing
+        exp_alerts:
+          - exp_labels: { severity: critical, side: a, job: hc-pair }
+            exp_annotations:
+              { summary: "Verify host telemetry and disk access." }
+  - name: no provider expected until installed
+    interval: 10s
+    input_series:
+      - series: hc_inventory_scopes
+        values: "0 1 1"
+      - series: 'hc_last_success_seconds{task="alarm"}'
+        values: "0 10 20"
+      - series: 'hc_last_success_seconds{task="backup"}'
+        values: "0 10 20"
+      - series: 'hc_last_success_seconds{task="provider"}'
+        values: "_ _ 20"
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: PlatformDependencyStale
+        exp_alerts: []
+      - eval_time: 10s
+        alertname: PlatformDependencyStale
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              {
+                summary: "Check independent paging, archived WAL and provider observations.",
+              }
+      - eval_time: 20s
+        alertname: PlatformDependencyStale
+        exp_alerts: []
+  - name: pending inventory is distinct from signed idle
+    interval: 10s
+    input_series:
+      - series: hc_inventory_committed
+        values: "0+0x6 1"
+    alert_rule_test:
+      - eval_time: 60s
+        alertname: PlatformChangePending
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              {
+                summary: "Inventory is not committed. Reconcile the pending operation before continuing.",
+              }
+      - eval_time: 70s
+        alertname: PlatformChangePending
+        exp_alerts: []

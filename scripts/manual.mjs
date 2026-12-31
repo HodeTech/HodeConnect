@@ -137,7 +137,22 @@ export async function checkCI(api, d, solo, pr) {
     );
   }
   await verificationEvidence(api, d);
-  requireProof((await api("branches/main")).commit?.sha === d.revision);
+  await verifyMain(api, d);
+}
+export async function verifyMain(api, d) {
+  const tip = decision.shape.revision.parse(
+    (await api("branches/main")).commit?.sha,
+  );
+  if (tip === d.revision) return;
+  if (d.type === "hc.platform.release.1" && d.kind === "rollback") {
+    // Only a recorded, previously observed image can pass the target ledger
+    // check. Require that its reviewed revision is still in main's ancestry.
+    const comparison = await api("compare/" + d.revision + "..." + tip);
+    requireProof(
+      comparison.merge_base_commit?.sha === d.revision &&
+        comparison.status === "ahead",
+    );
+  } else requireProof(false);
 }
 function inspect(root, work) {
   privateDir(root);

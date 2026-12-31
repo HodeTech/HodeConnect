@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { fixture } from "./fixture.mjs";
 import { authorizePair, watch, confirm, contracts } from "./release.mjs";
+import { verifyMain } from "../manual.mjs";
 import { bundle } from "../deploy.mjs";
 import { fingerprint as h } from "../../dist/src/platform/plan.js";
 import { inspect } from "./inventory.mjs";
@@ -139,4 +140,40 @@ test("T127 challenge receipt and uninterrupted observation, no sleeping through 
       },
     ),
   );
+});
+
+test("T127 initial receipt latency is excluded from observation time", async () => {
+  let time = 0;
+  await watch(
+    () => {
+      if (!time) time += 8000;
+    },
+    () => time,
+    (ms) => {
+      time += ms;
+    },
+  );
+  assert.equal(time, 908000);
+});
+test("T127 release head must match main, rollback to a reviewed ancestor only", async () => {
+  const revision = "b".repeat(40),
+    tip = "c".repeat(40);
+  const d = { revision, type: "hc.platform.release.1", kind: "rollback" };
+  const evidence = {
+    "branches/main": { commit: { sha: tip } },
+    ["compare/" + revision + "..." + tip]: {
+      merge_base_commit: { sha: revision },
+      status: "ahead",
+    },
+  };
+  const api = async (path) => evidence[path];
+  await verifyMain(api, d);
+  for (const change of [{ kind: "forward" }, { type: "hc-install-v1" }])
+    await assert.rejects(verifyMain(api, { ...d, ...change }));
+  const comparison = evidence["compare/" + revision + "..." + tip];
+  comparison.status = "diverged";
+  await assert.rejects(verifyMain(api, d));
+  comparison.status = "ahead";
+  comparison.merge_base_commit.sha = tip;
+  await assert.rejects(verifyMain(api, d));
 });

@@ -43,7 +43,7 @@ groups:
             summary: "Check independent paging, archived WAL and provider observations.",
           }
       - alert: PairScrapeMissing
-        expr: absent(up{job="hc-pair",side="a"} == 1) or absent(up{job="hc-pair",side="b"} == 1)
+        expr: absent(up{job="hc-pair",side="a"}) or absent(up{job="hc-pair",side="b"}) or (up{job="hc-pair"} != 1)
         labels: { severity: critical }
         annotations:
           {
@@ -53,8 +53,35 @@ groups:
         expr: (hc_host_disk_ratio >= 0.70) or (hc_host_free_ratio < 0.20)
         for: 5m
         labels: { severity: warning }
-        annotations: { summary: "Check available memory and disk before admitting new scopes." }
+        annotations:
+          {
+            summary: "Check available memory and disk before admitting new scopes.",
+          }
       - alert: PairDiskCritical
         expr: hc_host_disk_ratio >= 0.85
         labels: { severity: critical }
-        annotations: { summary: "Protect the last recoverable backup and inspect disk growth." }
+        annotations:
+          {
+            summary: "Protect the last recoverable backup and inspect disk growth.",
+          }
+      - alert: PairHostSignalsMissing
+        expr: |
+          (up{job="hc-pair"} == 1 unless on(side) hc_host_disk_ratio)
+          or (up{job="hc-pair"} == 1 unless on(side) hc_host_free_ratio)
+        labels: { severity: critical }
+        annotations: { summary: "Verify host telemetry and disk access." }
+      - alert: PairWatchdog
+        expr: vector(1)
+        labels: { severity: heartbeat }
+        annotations:
+          {
+            summary: "An independent receiver must detect absence of this signal within two minutes.",
+          }
+      - alert: PlatformChangePending
+        expr: absent(hc_inventory_committed) or (hc_inventory_committed != 1)
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Inventory is not committed. Reconcile the pending operation before continuing.",
+          }

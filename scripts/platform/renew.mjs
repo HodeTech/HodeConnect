@@ -4,7 +4,6 @@ import { Client } from "pg";
 import { z } from "zod";
 import { privateDatabase } from "../../dist/src/access/keys.js";
 import { protectedFile } from "../../dist/src/access/tls.js";
-import { accessWitness } from "../../dist/src/access/control.js";
 import { leaseRoute } from "../../dist/src/messages/render.js";
 import { fingerprint, fullScope } from "../../dist/src/platform/plan.js";
 import { readTrust } from "./apply.mjs";
@@ -30,7 +29,7 @@ export const grant = z.strictObject({
   signer: hash,
   revision: z.string().regex(/^(0|[1-9]\d{0,17})$/),
 });
-const observation = z.strictObject({
+export const observation = z.strictObject({
   type: z.literal("hc.providers.1"),
   grant: hash,
   binding: hash,
@@ -46,7 +45,7 @@ const observation = z.strictObject({
   apiRead: hash,
   workerRead: hash,
 });
-const endorsement = z.strictObject({
+export const endorsement = z.strictObject({
   type: z.literal("hc.lease.1"),
   proof: hash,
   previous: serial,
@@ -123,39 +122,46 @@ export function renewal({ d, proof: p, permission: r }, row, now) {
   requireState(end >= r.until);
   return r.until;
 }
+const busy = new WeakSet();
 export async function extend(db, checked, current, trust, head) {
+  requireState(
+    typeof db.totalCount !== "number" && !busy.has(db),
+    "Dedicated connection required",
+  );
+  busy.add(db);
+  try {
+    return await extendTransaction(db, checked, current, trust, head);
+  } finally {
+    busy.delete(db);
+  }
+}
+async function extendTransaction(db, checked, current, trust, head) {
   const { d, proof } = checked;
   await db.query("begin");
   try {
-    await db.query(
-      "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
-      [d.scope],
-    );
-    await db.query("select pg_advisory_xact_lock_shared(42107,1)");
+    const { permission } = checked;
+    // The definer function compares the installed grant and primary intake
+    // under the inventory and scope locks. Never give a timer hm_platform.
     const {
       rows: [row],
-    } = await db.query(
-      `select g.epoch,g.enabled,g.route,g.valid_until,b.digest,b.generation,b.continuity,b.expires,b.provider_observed,b.mode,
- coalesce((select max(revision)::text from hm_control where scope=$1),'0') as revision
- from hm_gate g join lateral (select * from hm_binding where scope=g.scope order by generation desc limit 1) b on b.epoch=g.epoch
- where g.scope=$1 and current_user='hm_platform' and not pg_is_in_recovery()`,
-      [d.scope],
+    } = await db.query("select * from hc_control.renew_lease($1,$2,$3,$4)", [
+      fingerprint(d),
+      proof.binding,
+      new Date(permission.previous),
+      new Date(permission.until),
+    ]);
+    const latest = {
+      phase: "committed",
+      digest: row.inventory,
+      generation: row.sequence,
+    };
+    const now = +row.at_time;
+    requireState(
+      Math.abs(Date.now() - now) <= 2000 &&
+        fingerprint(row.witness) === proof.witness,
     );
-    await accessWitness(db, d.scope, proof.witness);
-    const {
-      rows: [latest],
-    } = await db.query(
-      "select generation::int,digest,phase,clock_timestamp() at from hc_control.changes order by generation desc limit 1",
-    );
-    const now = +latest.at;
-    requireState(Math.abs(Date.now() - now) <= 2000);
     match(head, trust, current, latest, now);
     const until = renewal(checked, row, now);
-    const result = await db.query(
-      "select valid_until from hm_lease($1,$2,$3,true)",
-      [d.epoch, d.route, new Date(until)],
-    );
-    requireState(+result.rows[0].valid_until === until);
     await db.query("commit");
     return {
       observed: now,
@@ -185,7 +191,7 @@ async function main(id) {
   requireState(
     uri.hostname === "db." + trust.root.domain &&
       uri.pathname === "/" + trust.root.database &&
-      uri.username === "hm_platform" &&
+      uri.username === "r-" + id &&
       uri.searchParams.get("sslmode") === "verify-full",
   );
   const db = new Client({

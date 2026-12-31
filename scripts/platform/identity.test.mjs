@@ -26,3 +26,17 @@ test("T123 fresh realm separates read and interactive clients with no human prin
     "webauthn-authenticator",
   );
 });
+
+test("T126 dashboard identity is isolated and restricted to read-only membership", () => {
+  const [a, b, c] = ["a", "b", "c"].map((v) => v.repeat(48));
+  assert.throws(() => productionRealm(a, b, a));
+  const realm = productionRealm(a, b, c);
+  assert.deepEqual(realm.groups, [{ name: "hc-monitor" }]);
+  const m = realm.clients.find((c) => c.clientId === "hc-metrics");
+  assert.deepEqual(m.redirectUris, [
+    "https://metrics.hodeconnect.internal/login/generic_oauth",
+  ]);
+  assert.equal(m.serviceAccountsEnabled, false);
+  assert.equal(m.attributes["pkce.code.challenge.method"], "S256");
+  assert.equal(m.protocolMappers[0].config["claim.name"], "hc_groups");
+});

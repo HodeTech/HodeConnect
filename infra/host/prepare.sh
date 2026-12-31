@@ -53,7 +53,7 @@ account hc-monitor
 units=(hc-monitor.service hc-heartbeat.service hc-heartbeat.timer hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
  getent group hc-health >/dev/null || groupadd -r hc-health
- for name in hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
+ for name in hc-release hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
  usermod -aG hc-health hc-monitor
  usermod -aG hc-health hc-panel
  for role in api worker intake; do
@@ -61,13 +61,31 @@ if [[ $1 == a ]]; then
  done
  install -d -m 0700 /etc/hc/health
  install -D -m 0644 infra/host/hc-supervisor.rules /etc/polkit-1/rules.d/49-hc-supervisor.rules
- units+=(hc-{sync,audit,renew@,session-intake@,session-worker@}.{service,timer})
+ units+=(hc-panel.service hc-release.service hc-{sync,audit,renew@,session-intake@,session-worker@}.{service,timer})
  units+=(hc-{api,worker,intake,supervisor}@.service hc-health.service hc-health.timer)
 else
  account hc-bao
  account hc-bao-archive
  install -d -m 0750 -o root -g hc-bao-archive /etc/hc/peer-backup/hc-bao-archive
  install -D -m 0644 infra/host/hc-backup@vault.service.d/identity.conf /etc/systemd/system/hc-backup@vault.service.d/identity.conf
+ account hc-grafana
+ [[ -x /opt/hc-tools/grafana/bin/grafana ]]
+ install -m 0640 -o root -g hc-grafana infra/monitoring/grafana.ini /etc/hc/grafana/
+ install -D -m 0644 infra/monitoring/dashboard.json /etc/hc/grafana/dashboards/pair.json
+ for kind in dashboards datasources; do
+   install -D -m 0644 "infra/monitoring/provisioning/$kind/pair.yaml" "/etc/hc/grafana/provisioning/$kind/pair.yaml"
+ done
+ install -m 0644 infra/monitoring/hc-grafana.service /etc/systemd/system/
+ systemd-analyze verify /etc/systemd/system/hc-grafana.service
+ account hc-prometheus
+ account hc-alertmanager
+ for service in prometheus alertmanager; do
+   [[ -x /opt/hc-tools/$service ]]
+   install -m 0640 -o root -g "hc-$service" "infra/monitoring/$service.yml" "/etc/hc/$service/"
+   install -m 0644 "infra/monitoring/hc-$service.service" /etc/systemd/system/
+   systemd-analyze verify "/etc/systemd/system/hc-$service.service"
+ done
+ install -m 0640 -o root -g hc-prometheus infra/monitoring/rules.yml /etc/hc/prometheus/
  account hc-observer
  account hc-keycloak
  units+=(hc-observer.service hc-observer.timer)

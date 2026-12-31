@@ -5,6 +5,7 @@ After=network-online.target
 Type=oneshot
 User=hc-sync
 WorkingDirectory=/opt/hc-control
+Environment=NODE_EXTRA_CA_CERTS=/etc/hc/sync/identity-ca.pem
 Environment=HC_STAFF_DIR=/etc/hc/sync
 ExecStart=/usr/bin/node dist/src/staff/main.js keycloak
 TimeoutStartSec=19
