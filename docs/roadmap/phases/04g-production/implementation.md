@@ -12,3 +12,11 @@
 4. M4g-11…12 · Yük ve geri dönüş kanıtı, sağlayıcı denemesinin tek hakkı ve kapanış. Yerel araçları gerçek saha kanıtından ayır.
 
 Her adım ayrı commit ve iki yeni otomatik inceleme grubuyla doğrulanır. Hedefte henüz doğrulanmayan işler açık kalır.
+
+## Adım 1 · M4g-01, M4g-02, M4g-03, M4g-04
+
+`20c3adc` üzerinden birinci otomatik incelemede üç alan incelendi. [Yönetici özeti](../../../../staff/dashboard.js) eski ölçümleri sağlıklı gösteriyordu. Gösterim süresi, yetkili işlem ve [320 px tarayıcı senaryoları](../../../../scripts/portal-check.mjs) düzeltildi. [Gözetmen](../../../../scripts/platform/supervisor.mjs) aynı adlı eski süreci değiştirmiyordu. [Ayrı başlatma izni](../../../../scripts/platform/supervisor-launch.mjs) ve role göre hizmet eklendi. [Defter provası](../../../../scripts/platform/journal-check.mjs) kesilen beş aşamayı, yeniden başlatmayı, eski kimlik kullanımını ve süreli devam kararını kapsar. İlk toplu çalışmada sonraki örneğin VPN eşini değiştiren test, her paket ayrı kopyalanarak düzeltildi.
+
+[Kurulum denetleyicisi](../../../../scripts/platform/apply.mjs) `/etc/hc/inventory` altında bağımsız kök, imzalı aday, tarihçe ve aşama makbuzlarını okur. `node scripts/platform/apply.mjs apply` kısıtlı `/run/hc-inventory/request.json` çıktısını üretir. Bağımsız gözlemci o aşamadan sonra tüm koşulları sınayıp 30 saniyeden yeni imzalı makbuzu sağlamadan ilerlemez. Kayıp yanıtta aynı adayla çalıştır. Süre dolduktan sonra yalnız aynı işlem ve özete çevrimdışı imzalı `hc.inventory.resume.1` ile `continue` kullan. Önceki nesli, yeni ağ ve paneli, eski yetkilerin kapandığını bağımsız doğrula. [Sağlık derleyicisi](../../../../scripts/platform/health.mjs) rol, makine açılışı, nesil ve süreç sayılarını birleştirir. Gönderim yetkisi bunun dışındadır.
+
+Node 22, yerel PostgreSQL 16 Docker, sentetik TR/EN `pnpm test:portal` ve `node --test scripts/platform/*.test.mjs` kullanılır. Bağımsız hedef hizmetleri, kuruluş sırasında komşu trafik, erişilebilirlik kullanıcı testi ve canlı kabul bekler. Arızada yeni hak verme, denetim kaydını sakla ve etkilenen kapsamı kapalı tut.

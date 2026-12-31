@@ -340,6 +340,8 @@ export async function dashboard(ui, user, navigate) {
         ),
       );
   }
+  let lastReport;
+  let expiry;
   async function load() {
     period.disabled = true;
     try {
@@ -357,6 +359,7 @@ export async function dashboard(ui, user, navigate) {
     } catch (error) {
       if (error.status && error.status < 500) throw error;
       updated.textContent = "";
+      clearTimeout(expiry);
       output.replaceChildren(
         el(
           "p",
@@ -368,6 +371,7 @@ export async function dashboard(ui, user, navigate) {
         ),
         applicationList(),
       );
+      if (user.management) output.prepend(platform(lastReport, false));
       return;
     }
     ui.sessionView.days = days;
@@ -401,8 +405,7 @@ export async function dashboard(ui, user, navigate) {
       if (group.length) summary(data, group, synthetic);
     }
     if (user.management) {
-      output.prepend(platform(data.platform));
-      await draftsSummary().catch((error) => {
+      const create = await draftsSummary().catch((error) => {
         if (error.status && error.status < 500) throw error;
         output.append(
           el(
@@ -415,12 +418,16 @@ export async function dashboard(ui, user, navigate) {
           ),
         );
       });
+      clearTimeout(expiry);
+      if (data.platform) lastReport = data.platform;
+      output.prepend(platform(lastReport, !!data.platform, create));
     }
-    output.append(entries(data.apps));
+    if (!user.management || user.grants.some((g) => g.scope !== user.scope))
+      output.append(entries(data.apps));
   }
-  function platform(p) {
+  function platform(p, current, create = false) {
     const heading = el("h2", t("Platform sağlığı", "Platform health"));
-    const card = box("card", heading);
+    const card = box("card platform-health", heading);
     if (!p) {
       card.append(
         el(
@@ -434,7 +441,13 @@ export async function dashboard(ui, user, navigate) {
       );
       return card;
     }
-    const state = p.verified
+    const oldest = Math.min(
+      ...[p.api, p.worker, p.intake].map((s) => Date.parse(s.observed)),
+    );
+    const remaining = oldest + 30000 - Date.now();
+    const fresh = current && remaining > 0 && remaining <= 32000;
+    const verified = fresh && p.verified;
+    const state = verified
       ? p.api.expected
         ? t("Servisler çalışıyor", "Services running")
         : t("Bağlı uygulama yok", "No connected applications")
@@ -451,10 +464,49 @@ export async function dashboard(ui, user, navigate) {
         t("Nesil ", "Generation ") +
         p.generation,
     );
-    const callout = el("strong", state, p.verified ? "" : "attention");
+    const callout = el("strong", state, verified ? "" : "attention");
     callout.setAttribute("role", "status");
     card.append(meta, callout);
-    const grid = box("overview-metrics");
+    const guidance = {
+      prepare: t(
+        "Ön kontroller sürüyor. Ağ ve kimlik eşlemesini inceleyin.",
+        "Preflight in progress. Review network and identity assignments.",
+      ),
+      close: t(
+        "Etkilenen bağlantılar kapatılıyor. Bekleyen işlemleri uzlaştırın.",
+        "Closing affected connections. Reconcile pending operations.",
+      ),
+      install: t(
+        "Kapalı kurulum sürüyor. Yeni bir talep oluşturmayın.",
+        "Installing with delivery disabled. Do not submit another request.",
+      ),
+      verify: t(
+        "Gönderimsiz bağlantı kontrollerinin sonucunu bekleyin.",
+        "Wait for connection checks without delivery.",
+      ),
+      witness: t(
+        "Bağımsız doğrulama bekleniyor. İşlem kimliğiyle takip edin.",
+        "Awaiting independent verification. Track by operation ID.",
+      ),
+      committed: t(
+        "Kurulum kaydedildi. Gönderim için ayrı yetki gerekir.",
+        "Installation recorded. Sending requires separate approval.",
+      ),
+    };
+    const note = el("p");
+    if (!fresh)
+      note.textContent = t(
+        "Ölçüm güncel değil. Yenileyin veya platform işletmecisine başvurun.",
+        "Observation out of date. Refresh or contact the platform operator.",
+      );
+    else if (!verified && p.phase === "committed")
+      note.textContent = t(
+        "Beklenen servisler doğrulanamadı. İşletmeciyle kapsamı ve servis kayıtlarını inceleyin.",
+        "Expected services could not be verified. Review scope and service records with the operator.",
+      );
+    else note.textContent = guidance[p.phase];
+    card.append(note);
+    const grid = box("platform-grid");
     for (const [label, s] of [
       ["REST API", p.api],
       [t("Gönderim işçisi", "Delivery worker"), p.worker],
@@ -462,7 +514,7 @@ export async function dashboard(ui, user, navigate) {
     ]) {
       grid.append(
         box(
-          "card",
+          "platform-metric",
           el("b", label),
           el(
             "span",
@@ -470,37 +522,33 @@ export async function dashboard(ui, user, navigate) {
               " / " +
               s.expected +
               " · " +
-              (s.healthy
-                ? s.expected
-                  ? t("Çalışan", "Running")
-                  : t("Boşta", "Idle")
-                : t("Kontrol gerekli", "Check required")),
+              (!fresh
+                ? t("Eski ölçüm", "Stale")
+                : s.healthy && s.expected === s.running
+                  ? s.expected
+                    ? t("Çalışan", "Running")
+                    : t("Boşta", "Idle")
+                  : t("Kontrol gerekli", "Check required")),
           ),
-          el("small", utc(s.observed)),
+          el("small", s.observed.slice(0, 19).replace("T", " ") + " UTC"),
         ),
       );
     }
-    card.append(
-      grid,
-      el(
-        "p",
-        t(
-          "Servis durumu gönderim izni vermez.",
-          "Service status does not authorize delivery.",
-        ),
-      ),
-    );
+    card.append(grid);
+    const checks = box("platform-grid");
     for (const [label, value] of [
       [t("Son yedek", "Last backup"), p.backup],
       [t("Son alarm kontrolü", "Last alert check"), p.alarm],
       [t("Son sağlayıcı kontrolü", "Last provider check"), p.provider],
     ]) {
-      card.append(
-        el(
-          "p",
-          label +
-            " · " +
-            (value ? utc(value) : t("Kanıt bekleniyor", "Awaiting evidence")),
+      checks.append(
+        box(
+          "platform-metric",
+          el("b", label),
+          el(
+            "small",
+            value ? utc(value) : t("Kanıt bekleniyor", "Awaiting evidence"),
+          ),
         ),
       );
     }
@@ -508,9 +556,19 @@ export async function dashboard(ui, user, navigate) {
       el(
         "small",
         t("Kurulum işlemi", "Installation operation") + " · " + p.operation,
+        "mono",
       ),
     );
-    if (p.verified && !p.api.expected)
+    card.append(checks);
+    if (fresh)
+      expiry = setTimeout(() => {
+        if (!card.isConnected) return;
+        const restoreFocus = card.contains(document.activeElement);
+        const stale = platform(p, false);
+        card.replaceWith(stale);
+        if (restoreFocus) period.focus();
+      }, remaining);
+    if (verified && !p.api.expected && create && !user.readonly)
       card.append(
         button(t("İlk uygulamayı hazırla", "Prepare first application"), () =>
           navigate("controls", true),
@@ -534,6 +592,23 @@ export async function dashboard(ui, user, navigate) {
         ),
       ),
     );
+    const count = status.items.filter((x) => x.phase === "draft").length;
+    drafts.append(
+      el(
+        "small",
+        t("Bu sayfadaki taslak sayısı · ", "Drafts on this page · ") + count,
+      ),
+    );
+    if (!status.create || user.readonly)
+      drafts.append(
+        el(
+          "p",
+          t(
+            "Yeni kayıt için kurulum yetkisi olan bir yöneticiye başvurun.",
+            "Contact an administrator with setup access to create a record.",
+          ),
+        ),
+      );
     for (const x of status.items)
       drafts.append(
         box(
@@ -565,6 +640,7 @@ export async function dashboard(ui, user, navigate) {
       ),
     );
     output.append(drafts);
+    return status.create;
   }
   await load();
   return root;

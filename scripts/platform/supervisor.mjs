@@ -1,3 +1,4 @@
+import { permitFor } from "./supervisor-launch.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createPublicKey } from "node:crypto";
@@ -38,17 +39,36 @@ export function match(raw, trust, current, row, now) {
       now >= head.observed &&
       now - head.observed < 30000,
   );
+  return head.observed + 30000;
 }
-export async function reconcile(role, entries, active, system) {
+export async function reconcile(
+  role,
+  entries,
+  active,
+  system,
+  started,
+  pending = false,
+) {
   const desired = new Set(units(entries, role));
   const pattern = new RegExp("^hc-" + role + "@hc_[a-f0-9]{20}\\.service$");
+  const revisions = new Map(
+    entries.map((x) => [units([x], role)[0], x.digest]),
+  );
   for (const unit of active)
-    if (!desired.has(unit)) {
+    if (
+      !desired.has(unit) ||
+      (started && started.get(unit) !== revisions.get(unit))
+    ) {
       requireState(pattern.test(unit));
       await system("stop", unit);
+      started?.delete(unit);
     }
+  if (pending) return;
   for (const unit of desired)
-    if (!active.includes(unit)) await system("start", unit);
+    if (!active.includes(unit) || (started && !started.has(unit))) {
+      if ((await system("start", unit)) !== false)
+        started?.set(unit, revisions.get(unit));
+    }
 }
 const system = async (...args) =>
   (await exec("/usr/bin/systemctl", args, { timeout: 15000 })).stdout;
@@ -67,6 +87,7 @@ export async function supervise(role) {
   const uri = privateDatabase(dir);
   requireState(
     new URL(uri).username === "hc_supervisor" &&
+      new URL(uri).hostname === "db." + trust.root.domain &&
       new URL(uri).pathname === "/" + trust.root.database &&
       new URL(uri).searchParams.get("sslmode") === "verify-full",
   );
@@ -76,44 +97,102 @@ export async function supervise(role) {
     connectionTimeoutMillis: 3000,
     query_timeout: 5000,
   });
-  await db.connect();
-  requireState(
-    (await db.query("select pg_try_advisory_lock(42107,$1) ok", [index + 2]))
-      .rows[0].ok,
-  );
-  let closing = false;
-  process.once("SIGTERM", () => {
-    closing = true;
+  db.on("error", () => {
+    process.exit(1);
   });
-  const list = async () =>
-    (
-      await system(
-        "list-units",
-        "--type=service",
-        "--state=active,activating",
-        "--no-legend",
-        "--plain",
-        "hc-" + role + "@*.service",
-      )
-    )
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .map((s) => s.trim().split(/\s+/)[0]);
-  let failures = 0;
+  let expiry;
+  await db.connect();
   try {
+    requireState(
+      (await db.query("select pg_try_advisory_lock(42107,$1) ok", [index + 2]))
+        .rows[0].ok,
+    );
+    let closing = false;
+    process.once("SIGTERM", () => {
+      closing = true;
+    });
+    const list = async () =>
+      (
+        await system(
+          "list-units",
+          "--type=service",
+          "--state=active,activating",
+          "--no-legend",
+          "--plain",
+          "hc-" + role + "@*.service",
+        )
+      )
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((s) => s.trim().split(/\s+/)[0]);
+    let failures = 0;
+    const started = new Map();
+    const wake = new Map();
+    const publish = (path, report, mode = 0o640) => {
+      writeFileSync(path + ".tmp", JSON.stringify(report), { mode });
+      renameSync(path + ".tmp", path);
+    };
     while (!closing) {
+      const current = inspect(json(dir + "inventory.json"), trust);
+      const row = (
+        await db.query(
+          "select generation::int,digest,phase,clock_timestamp() as at,not pg_is_in_recovery() as primary_ok,exists(select 1 from hc_control.changes where phase<>'committed') pending from hc_control.changes where phase='committed' order by generation desc limit 1",
+        )
+      ).rows[0];
+      requireState(row?.primary_ok && Math.abs(Date.now() - row.at) <= 2000);
+      const until = match(
+        json(dir + "head.json"),
+        trust,
+        current,
+        row,
+        +row.at,
+      );
+      // A slow or stuck unit operation must not extend the last head's lifetime.
+      clearTimeout(expiry);
+      expiry = setTimeout(
+        () => process.exit(1),
+        Math.max(0, until - Math.max(Date.now(), +row.at)),
+      );
+      // Even the same systemd instance name must retire on an epoch or wiring change.
+      // BindsTo tears down all managed children on lost primary, lock or signed witness.
+      const request = async (verb, unit) => {
+        if (verb === "stop") {
+          await system("stop", unit);
+          wake.delete(unit);
+          return;
+        }
+        if (
+          closing ||
+          Date.now() >= until ||
+          Date.now() < (wake.get(unit)?.next ?? 0)
+        )
+          return false;
+        const entry = current.entries.find((e) => units([e], role)[0] === unit);
+        const permit = permitFor(current, entry, role, until);
+        publish("/run/hc-" + role + "/" + entry.id + ".json", permit, 0o600);
+        const wait = Math.min(30000, (wake.get(unit)?.wait ?? 1000) * 2);
+        wake.set(unit, { wait, next: Date.now() + wait });
+        try {
+          await system("start", unit);
+        } catch {
+          console.error("Instance unavailable", role);
+          return false;
+        }
+      };
+      await reconcile(
+        role,
+        current.entries,
+        await list(),
+        request,
+        started,
+        row.pending,
+      );
       try {
-        const current = inspect(json(dir + "inventory.json"), trust);
-        const row = (
-          await db.query(
-            "select generation::int,digest,phase,clock_timestamp() as at,not pg_is_in_recovery() as primary_ok from hc_control.changes order by generation desc limit 1",
-          )
-        ).rows[0];
-        requireState(row?.primary_ok && Math.abs(Date.now() - row.at) <= 2000);
-        match(json(dir + "head.json"), trust, current, row, +row.at);
-        await reconcile(role, current.entries, await list(), system);
         const actual = await list();
+        requireState(
+          actual.every((unit) => units(current.entries, role).includes(unit)),
+        );
         const instances = [];
         for (const unit of units(current.entries, role)) {
           if (!actual.includes(unit)) continue;
@@ -122,6 +201,9 @@ export async function supervise(role) {
           ).trim();
           if (
             /^[a-f0-9]{32}$/.test(identity) &&
+            started.get(unit) ===
+              current.entries.find((x) => units([x], role)[0] === unit)
+                .digest &&
             (await system("is-active", unit)).trim() === "active"
           )
             instances.push({ unit, identity });
@@ -136,16 +218,25 @@ export async function supervise(role) {
           expected: current.entries.length,
           instances,
         };
-        writeFileSync(path + ".tmp", JSON.stringify(report), { mode: 0o640 });
-        renameSync(path + ".tmp", path);
+        requireState(Date.now() < until);
+        publish(path, report);
+        for (const { unit } of instances)
+          if (wake.get(unit)?.next <= Date.now()) wake.delete(unit);
         failures = 0;
       } catch {
         console.error("Platform reconciliation unavailable", role);
         failures++;
       }
-      await sleep(Math.min(10000, 2000 * 2 ** Math.min(3, failures)));
+      await sleep(
+        Math.min(
+          Math.max(100, until - Date.now() - 1000),
+          10000,
+          2000 * 2 ** Math.min(3, failures),
+        ),
+      );
     }
   } finally {
+    clearTimeout(expiry);
     await db.end();
   }
 }

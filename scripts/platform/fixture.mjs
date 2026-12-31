@@ -88,8 +88,21 @@ export function fixture() {
     }
     return f;
   });
-  const build = (count, previous, epoch = 1) => {
-    const items = data.slice(0, count);
+  const build = (count, previous, epoch = 1, rotate = false) => {
+    const items = structuredClone(data.slice(0, count));
+    if (rotate)
+      for (const f of items) {
+        const product = f.products.products[0];
+        const app = product.registry[0];
+        app.workload = fingerprint(randomUUID());
+        app.credentials[0].sha256 = fingerprint(randomUUID());
+        f.network.peers[0].publicKey = Buffer.from(
+          fingerprint(randomUUID()),
+          "hex",
+        ).toString("base64");
+        f.plan.registry = fingerprint(product.registry);
+        f.identity.plan = fingerprint(f.plan);
+      }
     const decision = {
       type: "hc.inventory.1",
       environment: "production",

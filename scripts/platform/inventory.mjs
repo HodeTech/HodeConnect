@@ -62,7 +62,7 @@ export const inventory = z.strictObject({
   environment: z.literal("production"),
   release: hash,
   root: hash,
-  generation: serial,
+  generation: serial.max(2147483647),
   previous: hash.nullable(),
   ...windowFields,
   applications: z.array(boundary).max(31),
@@ -84,7 +84,10 @@ export function inspect(packet, trust) {
   );
   const n = d.applications.length;
   requireState(
-    n === d.products.length &&
+    (d.generation === 1) === (d.previous === null) &&
+      (d.generation !== 1 ||
+        (!n && fingerprint(d) === hash.parse(trust.genesis))) &&
+      n === d.products.length &&
       n === d.assignments.length &&
       (n === 0) === (d.network === null),
   );
@@ -133,6 +136,32 @@ export function inspect(packet, trust) {
   );
   return { decision: d, digest: fingerprint(d), entries, wiring };
 }
+// Hash public identifiers with a stable scope owner. A removed peer or token
+// cannot be reintroduced even with a higher epoch or under another scope.
+export function identities(state) {
+  const out = new Map();
+  if (!state) return out;
+  for (const product of state.decision.products) {
+    const [app] = product.registry,
+      scope = product.plan.scopes[0];
+    const peer = state.decision.network.peers.find((p) => p.scope === scope);
+    const values = [
+      peer.publicKey,
+      app.workload,
+      app.nextWorkload,
+      ...app.credentials.map((c) => c.sha256),
+      app.zoho?.sendDigest,
+      app.zoho?.signatureDigest,
+      app.zoho?.previousSignature?.digest,
+    ];
+    for (const value of values.filter(Boolean)) {
+      const digest = fingerprint(value);
+      requireState(!out.has(digest), "Duplicate scope identity");
+      out.set(digest, scope);
+    }
+  }
+  return out;
+}
 export function difference(old, next) {
   const before = new Map(old?.entries.map((x) => [x.id, x]) ?? []);
   const after = new Map(next.entries.map((x) => [x.id, x]));
@@ -146,10 +175,31 @@ export function difference(old, next) {
     );
   return { stop, start };
 }
-export function candidate(packet, trust, prior, now) {
+const continuationSchema = z.strictObject({
+  type: z.literal("hc.inventory.resume.1"),
+  digest: hash,
+  ...windowFields,
+});
+export function candidate(packet, trust, prior, now, continuation) {
   const next = inspect(packet, trust),
     d = next.decision;
-  inWindow(d, now);
+  let authorization = d;
+  if (continuation !== undefined) {
+    authorization = authenticated(
+      continuationSchema,
+      continuation,
+      trust.key,
+      trust.owner,
+    );
+    requireState(
+      authorization.digest === next.digest &&
+        authorization.operation === d.operation &&
+        authorization.issued >= d.until &&
+        d.until > d.issued &&
+        d.until - d.issued <= 3600000,
+    );
+  }
+  inWindow(authorization, now);
   requireState(
     d.generation === (prior?.decision.generation ?? 0) + 1 &&
       d.previous === (prior?.digest ?? null),
@@ -159,7 +209,7 @@ export function candidate(packet, trust, prior, now) {
       !next.entries.length && next.digest === hash.parse(trust.genesis),
       "Explicit signed empty inventory required",
     );
-  return { next, delta: difference(prior, next) };
+  return { next, delta: difference(prior, next), authorization };
 }
 export function units(entries, role) {
   z.enum(roles).parse(role);

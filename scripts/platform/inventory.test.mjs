@@ -59,7 +59,7 @@ test("T118 explicit genesis and signed monotonic inventory", () => {
   assert.throws(() => match(...args, now));
 });
 test("T119/T120 0 → 1 → 2 → 1 → 0 preserves unaffected services and stops only missing instances", async () => {
-  const { trust, genesis, build } = fixture();
+  const { trust, genesis, build, signed } = fixture();
   let previous = null;
   const active = new Set(),
     calls = [];
@@ -81,7 +81,14 @@ test("T119/T120 0 → 1 → 2 → 1 → 0 preserves unaffected services and stop
     if (n === 2) {
       const conflict = build(n, next);
       conflict.decision.network.peers[0].address = "192.0.2.3";
-      assert.throws(() => candidate(conflict, trust, next, Date.now()));
+      assert.throws(
+        () => candidate(conflict, trust, next, Date.now()),
+        /Signature rejected/,
+      );
+      assert.throws(
+        () => candidate(signed(conflict.decision), trust, next, Date.now()),
+        /Peer mismatch/,
+      );
     }
     previous = next;
   }

@@ -1,112 +1,184 @@
-import { candidate, inspect, requireState } from "./inventory.mjs";
+import {
+  candidate,
+  identities,
+  inWindow,
+  inspect,
+  requireState,
+} from "./inventory.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
-// A session-level lock spans side effects. Each effect must verify read-back,
-// accept the same operation on restart, and keep the changed scopes closed.
-export async function change(db, packet, trust, host) {
-  const locked = await db.query("select pg_try_advisory_lock(42107,1) ok");
-  requireState(locked.rows[0].ok, "Change in progress");
-  try {
-    const read = async () =>
-      (
-        await db.query(
-          "select *,generation::int as number from hc_control.changes order by generation desc limit 1",
-        )
-      ).rows[0];
-    let row = await read();
-    const input = inspect(packet, trust),
-      d = input.decision;
-    const prior = await host.current();
-    const remote = await host.witness();
-    if (row?.phase === "committed" && row.operation === d.operation) {
-      requireState(
-        row.digest === input.digest &&
-          remote === row.digest &&
-          prior?.digest === row.digest,
-      );
-      return row;
-    }
-    const resuming = row && row.phase !== "committed";
-    if (resuming)
-      requireState(
-        row.digest === input.digest && row.operation === d.operation,
-      );
-    else
-      requireState(
-        (row?.digest ?? null) === (prior?.digest ?? null) &&
-          (row?.number ?? 0) === (prior?.decision.generation ?? 0),
-      );
-    const switched = resuming && row.phase === "witness";
+
+const phases = [
+  "prepare",
+  "close",
+  "install",
+  "verify",
+  "witness",
+  "committed",
+];
+const clients = new WeakSet();
+
+async function retirement(db, previous, next, delta) {
+  const old = identities(previous),
+    desired = identities(next);
+  for (const [digest, scope] of desired)
     requireState(
-      remote === d.previous || (switched && remote === input.digest),
+      !old.has(digest) || old.get(digest) === scope,
+      "Transferred identity",
     );
-    const previous =
-      switched && prior?.digest === input.digest
-        ? await host.previous(d.previous)
-        : prior;
-    async function now() {
-      return +(await db.query("select clock_timestamp() as at")).rows[0].at;
-    }
-    const { next, delta } = candidate(packet, trust, previous, await now());
-    for (const x of delta.start)
-      requireState(
-        !(
-          await db.query(
-            "select 1 from hc_control.retired where instance=$1 and epoch>=$2",
-            [x.id, x.epoch],
-          )
-        ).rowCount,
-        "Retired scope epoch",
-      );
-    if (!resuming) {
-      await db.query(
-        "insert into hc_control.changes(generation,operation,digest,phase) values($1,$2,$3,'prepare')",
-        [d.generation, d.operation, next.digest],
-      );
-      row = await read();
-    }
-    const phases = [
-      "prepare",
-      "close",
-      "install",
-      "verify",
-      "witness",
-      "committed",
-    ];
-    while (row.phase !== "committed") {
-      const phase = row.phase;
-      requireState(
-        (await now()) < d.until,
-        "Change expired, reconcile before proceeding",
-      );
-      const expected = {
-        operation: d.operation,
-        digest: next.digest,
-        phase,
-        delta,
-      };
-      const result = await host.perform(expected, next);
-      requireState(result === fingerprint(expected), "Unconfirmed change");
-      if (phase === "close") {
-        for (const x of delta.stop)
-          await db.query(
-            "insert into hc_control.retired values($1,$2) on conflict do nothing",
-            [x.id, x.epoch],
-          );
-      }
-      if (phase === "witness")
-        requireState(
-          (await host.current())?.digest === next.digest &&
-            (await host.witness()) === next.digest,
-        );
-      const advanced = await db.query(
-        "update hc_control.changes set phase=$1,updated=clock_timestamp() where operation=$2 and phase=$3 and clock_timestamp()<to_timestamp($4::double precision/1000) returning *",
-        [phases[phases.indexOf(phase) + 1], d.operation, phase, d.until],
-      );
-      requireState(advanced.rowCount === 1);
-      row = advanced.rows[0];
-    }
+  const retired = await db.query(
+    "select 1 from hc_control.removed where digest=any($1::text[]) limit 1",
+    [[...desired.keys()]],
+  );
+  requireState(!retired.rowCount, "Retired identity");
+  for (const x of delta.start)
+    requireState(
+      !(
+        await db.query(
+          "select 1 from hc_control.retired where instance=$1 and epoch>=$2",
+          [x.id, x.epoch],
+        )
+      ).rowCount,
+      "Retired scope epoch",
+    );
+  return [...old.keys()].filter((d) => !desired.has(d));
+}
+async function close(db, delta, removed) {
+  for (const x of delta.stop)
+    await db.query(
+      "insert into hc_control.retired values($1,$2) on conflict do nothing",
+      [x.id, x.epoch],
+    );
+  await db.query(
+    "insert into hc_control.removed select unnest($1::text[]) on conflict do nothing",
+    [removed],
+  );
+}
+async function clock(db) {
+  const row = (
+    await db.query(
+      "select clock_timestamp() as at where not pg_is_in_recovery() and current_user='hc_inventory'",
+    )
+  ).rows[0];
+  requireState(
+    row && Math.abs(Date.now() - row.at) <= 2000,
+    "Primary clock or identity unavailable",
+  );
+  return +row.at;
+}
+
+async function apply(db, packet, trust, host, continuation) {
+  const rows = (
+    await db.query(
+      "select *,generation::int as number from hc_control.changes order by generation desc limit 2",
+    )
+  ).rows;
+  let [row] = rows;
+  const input = inspect(packet, trust),
+    d = input.decision;
+  const prior = await host.current(),
+    remote = await host.witness();
+  if (row?.phase === "committed" && row.operation === d.operation) {
+    requireState(
+      row.number === d.generation &&
+        row.digest === input.digest &&
+        remote === row.digest &&
+        prior?.digest === row.digest,
+    );
     return row;
+  }
+  const resuming = row && row.phase !== "committed";
+  if (resuming)
+    requireState(
+      row.digest === input.digest &&
+        row.operation === d.operation &&
+        row.number === d.generation,
+    );
+  else
+    requireState(
+      continuation === undefined,
+      "Continuation requires pending operation",
+    );
+  const before = resuming ? rows[1] : row;
+  requireState(
+    (before?.number ?? 0) + 1 === d.generation &&
+      (before?.digest ?? null) === d.previous &&
+      (!before || before.phase === "committed"),
+  );
+  const switched = resuming && row.phase === "witness";
+  requireState(remote === d.previous || (switched && remote === input.digest));
+  const previous =
+    switched && prior?.digest === input.digest
+      ? await host.previous(d.previous)
+      : prior;
+  const { next, delta, authorization } = candidate(
+    packet,
+    trust,
+    previous,
+    await clock(db),
+    continuation,
+  );
+  const removed = await retirement(db, previous, next, delta);
+  const times = [authorization.issued, authorization.until];
+  if (!resuming) {
+    const inserted = await db.query(
+      "insert into hc_control.changes(generation,operation,digest,phase) select $1,$2,$3,'prepare' where clock_timestamp()>=to_timestamp($4::double precision/1000) and clock_timestamp()<to_timestamp($5::double precision/1000) returning *",
+      [d.generation, d.operation, next.digest, ...times],
+    );
+    requireState(inserted.rowCount === 1);
+    row = inserted.rows[0];
+  }
+  while (row.phase !== "committed") {
+    const phase = row.phase;
+    inWindow(authorization, await clock(db));
+    const expected = {
+      operation: d.operation,
+      digest: next.digest,
+      entered: Math.max(+row.updated, authorization.issued),
+      phase,
+      delta,
+    };
+    const expectedDigest = fingerprint(expected);
+    const result = await host.perform(expected, next);
+    requireState(result === expectedDigest, "Unconfirmed change");
+    if (phase === "close") await close(db, delta, removed);
+    if (phase === "witness")
+      requireState(
+        (await host.current())?.digest === next.digest &&
+          (await host.witness()) === next.digest,
+      );
+    const advanced = await db.query(
+      "update hc_control.changes set phase=$1,updated=clock_timestamp() where operation=$2 and phase=$3 and clock_timestamp()>=to_timestamp($4::double precision/1000) and clock_timestamp()<to_timestamp($5::double precision/1000) and digest=$6 returning *",
+      [
+        phases[phases.indexOf(phase) + 1],
+        d.operation,
+        phase,
+        ...times,
+        next.digest,
+      ],
+    );
+    requireState(advanced.rowCount === 1);
+    row = advanced.rows[0];
+  }
+  return row;
+}
+
+// The caller supplies a dedicated, connected pg.Client. Session advisory locks
+// are reentrant on the same connection, so exclude concurrent local calls too.
+export async function change(db, packet, trust, host, continuation) {
+  requireState(
+    !clients.has(db) && typeof db.totalCount !== "number",
+    "Exclusive client required",
+  );
+  clients.add(db);
+  try {
+    const locked = await db.query("select pg_try_advisory_lock(42107,1) ok");
+    requireState(locked.rows[0].ok, "Change in progress");
+    try {
+      return await apply(db, packet, trust, host, continuation);
+    } finally {
+      await db.query("select pg_advisory_unlock(42107,1)");
+    }
   } finally {
-    await db.query("select pg_advisory_unlock(42107,1)");
+    clients.delete(db);
   }
 }

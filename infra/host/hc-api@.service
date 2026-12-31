@@ -1,0 +1,29 @@
+[Unit]
+Description=HodeConnect api instance %i
+BindsTo=hc-supervisor@api.service
+After=hc-supervisor@api.service
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=exec
+User=a-%i
+WorkingDirectory=/opt/hc-control
+LoadCredential=permit:/run/hc-api/%i.json
+EnvironmentFile=/etc/hc/instances/%i/api/environment
+ExecStart=/usr/bin/node scripts/platform/supervisor-launch.mjs api %i
+Restart=no
+TimeoutStopSec=45
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+UMask=0077
+TasksMax=40
+LimitCORE=0

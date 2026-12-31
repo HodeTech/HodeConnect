@@ -315,7 +315,11 @@ async function main() {
       work,
       () => {
         try {
-          return status(json("platform.json"), plan.image, work.size);
+          return status(
+            decode(protectedFile("/run/hc-health/platform.json", 65536, true)),
+            plan.image,
+            work.size,
+          );
         } catch {
           return null;
         }

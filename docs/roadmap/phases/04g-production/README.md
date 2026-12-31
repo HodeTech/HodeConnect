@@ -62,3 +62,5 @@ Her adımda görev kimliğiyle kod, test ve belgeyi birlikte kaydet. İlk incele
 | Ayrı hesap, alan, iletişim ve yanıt politikası, deneme alıcısı, tutar ve süre | Hesap, alan ve yayın sahipleri | Sağlayıcıya bağlanmadan önce | Platform kapalı gönderimle kalır. T129 açık. |
 
 **Plan incelemesi.** `5d57c66` uygulama tabanı ile `f0f2ea1` iki sunucu planı karşılaştırıldı. Bu belgeler çalışma zamanı davranışı, API, şema, operatör yetkisi veya canlı ortamı değiştirmez. Vazgeçilirse mevcut imzalı yönetim ve ürün kurulum yolları kendi kapsamlarında kalır.
+
+[Adım 1 uygulama kaydı](implementation.md) · T118–121 otomatik incelemesi saha onayından ayrı tutulur.

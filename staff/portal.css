@@ -2345,3 +2345,17 @@ button:not(:disabled):active {
     padding: 14px;
   }
 }
+
+.platform-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+}
+.platform-metric {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  background: #f1f7f6;
+  padding: 14px;
+  border-radius: 12px;
+}

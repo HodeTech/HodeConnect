@@ -1690,18 +1690,21 @@ export async function applications(ui, user, controls, navigate, appView) {
     const grants = user.management
       ? box(
           "card",
-          el(
-            "h2",
-            t("İlk uygulamanızı hazırlayın", "Prepare your first application"),
-          ),
+          el("h2", t("Uygulama kurulumu", "Application setup")),
           el(
             "p",
             t(
-              "Henüz bir ürün bağlı değil. Uygulama adını ve sorumlu ekibi kaydedin. Gönderici ve bağlantı izinleri kurulumda doğrulanır. v2 için şablon ve işletme kotası isteğe bağlıdır.",
-              "No product is connected yet. Save the name and owner. Setup verifies senders and connection permissions. Templates and business quotas are optional in v2.",
+              "Uygulama adını ve sorumlu ekibi kaydedin. Gönderici ve bağlantı izinleri kurulumda doğrulanır. v2 için şablon ve işletme kotası isteğe bağlıdır.",
+              "Save the name and owner. Setup verifies senders and connection permissions. Templates and business quotas are optional in v2.",
             ),
           ),
           environment(),
+          hint(
+            t(
+              "Yönetici taslağı kaydeder. İşletmeci ağ ve kimliği doğrular. Yayın sahibi kurulumu imzalar. Gönderimsiz bağlantı testinden sonra etkinleştirme ayrıca onaylanır.",
+              "An administrator saves a draft. The operator verifies network and identity. The release owner signs the installation. Activation requires separate approval after a connection check without delivery.",
+            ),
+          ),
         )
       : ui.applicationList(true);
     const choices = [...grants.querySelectorAll(".application-choice")];
