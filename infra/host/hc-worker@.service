@@ -9,12 +9,12 @@ StartLimitBurst=4
 [Service]
 Type=exec
 User=w-%i
-WorkingDirectory=/opt/hc-control
+WorkingDirectory=/opt/hc-runtime/current
 LoadCredential=permit:/run/hc-worker/%i.json
 EnvironmentFile=/etc/hc/instances/%i/worker/environment
 InaccessiblePaths=-/run/hc-broker
 Environment=HC_LIVE_DIR=/run/hc-live/%i/worker/
-ExecStart=/usr/bin/node scripts/platform/supervisor-launch.mjs worker %i
+ExecStart=/bin/bash /opt/hc-control/infra/host/runtime.sh worker %i
 Restart=no
 TimeoutStopSec=45
 NoNewPrivileges=yes

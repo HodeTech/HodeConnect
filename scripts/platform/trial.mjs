@@ -58,8 +58,10 @@ export async function record(db, packet, c, now) {
  where clock_timestamp()>=$10 and clock_timestamp()<least($11::timestamptz,$12::timestamptz)
  and exists(select from hc_control.changes where generation=$13 and phase='committed' and digest=$14
    and updated<=$15)
- and exists(select from hm_message m where scope=$4 and id=$7 and state='queued' and tries=0
-   and deadline>=$11 and admitted<=$10 and not cancel_requested and not has_copies
+ and exists(select from hm_message m join hc_control.changes i on i.digest=$3
+   where m.scope=$4 and m.id=$7 and m.state='queued' and m.tries=0
+   and m.deadline>=$11 and m.admitted between date_trunc('milliseconds',i.updated) and $10
+   and not m.cancel_requested and not m.has_copies
    and not secondary and not content_revoked and ${admitted}
    and attempt is null and receipt is null and evidence_route=$16
    and v2 @> '{"delivery":"provider","provider":"ses","role":"to","index":0}'
@@ -157,11 +159,14 @@ export async function reconcile(db, d, c, now, raw) {
  and x.closed>=x.spent and x.closed<=returned.updated and returned.digest=$7
  and prior.phase='committed' and returned.phase='committed' and ${admitted}
  and x.attempt=$3 and l.message_id=x.message and l.outcome='debit' and l.micros=$4
- and l.recorded<=returned.updated
+ and l.created between x.issued and x.spent
+ and l.recorded between date_trunc('milliseconds',x.spent) and returned.updated
  and a.receipt_hash=$5 and a.receipt_hash=encode(sha256(convert_to(m.receipt,'UTF8')),'hex')
  and a.route=m.evidence_route and m.state='delivered' and m.tries=1 and m.attempt=x.attempt
  and exists(select from hm_evidence e where e.scope=x.scope and e.message_id=x.message
    and e.kind='delivered' and e.route=a.route and e.attempt=x.attempt
+   and e.event_key=encode(sha256(convert_to(
+     '['||to_json(x.attempt)::text||','||to_json(m.receipt)::text||',"delivered"]','UTF8')),'hex')
    and e.received_at between x.spent and returned.updated)
  and exists(select from hm_control c where c.scope=x.scope and c.action='stop'
    and c.recorded between x.spent and returned.updated)

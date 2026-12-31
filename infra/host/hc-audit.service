@@ -4,10 +4,10 @@ After=network-online.target
 [Service]
 Type=oneshot
 User=hc-archive
-WorkingDirectory=/opt/hc-control
+WorkingDirectory=/opt/hc-runtime/current
 Environment=HC_STAFF_DIR=/etc/hc/archive
 ReadWritePaths=/etc/hc/archive/archive
-ExecStart=/usr/bin/node dist/src/staff/main.js archive
+ExecStart=/bin/bash /opt/hc-control/infra/host/runtime.sh archive
 TimeoutStartSec=9
 UMask=0027
 NoNewPrivileges=yes

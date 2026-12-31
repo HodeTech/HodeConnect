@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- M4g-10…12 · Launch all six application roles from the pinned runtime archive and verify its signed build on restart. Keep the inventory handoff separate from the committed observer head. Reconcile delayed SES delivery with its actual event key and one debit.
+
 - M4g-11…12 · Verify the independent inventory receipt and trial restriction at launch. Require expiring v2 credentials, one exact SES message, matching delivery evidence and a durable stop. A trial never requeues after an unsuccessful handoff.
 
 - M4g-11…12 · Add a repeatable synthetic pair check, signed empty-platform evidence, and a single-use, message-bound SES trial with a separate reconciliation step. No product API change or production approval.

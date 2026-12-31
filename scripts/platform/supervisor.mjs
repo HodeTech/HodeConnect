@@ -41,6 +41,41 @@ export function match(raw, trust, current, row, now) {
   );
   return head.observed + 30000;
 }
+// Stage the signed next inventory while the primary still shows it pending.
+// During handoff only already verified, unchanged instances may survive.
+export function handoff(raw, trust, current, row, last, requested) {
+  const deadline = (inventory, record) =>
+    localDeadline(
+      match(raw, trust, inventory, record, +row.at),
+      +row.at,
+      requested,
+    );
+  if (raw.decision.digest === current.digest) {
+    const until = deadline(current, row);
+    return { until, switching: false, last: { current, row, until } };
+  }
+  requireState(
+    last &&
+      current.decision.previous === last.current.digest &&
+      current.decision.generation === last.row.generation + 1 &&
+      row.phase === "committed",
+  );
+  const staged =
+    row.digest === last.row.digest &&
+    row.generation === last.row.generation &&
+    row.pending === current.digest;
+  requireState(
+    staged ||
+      (row.digest === current.digest &&
+        row.generation === current.decision.generation &&
+        !row.pending),
+  );
+  const observed = deadline(last.current, last.row);
+  // Once the primary advances, later observations of its predecessor can
+  // never extend the previously established deadline.
+  const until = staged ? observed : Math.min(last.until, observed);
+  return { until, switching: true, last: { ...last, until } };
+}
 export async function reconcile(
   role,
   entries,
@@ -74,6 +109,12 @@ export async function reconcile(
 // the entire DB round trip. A slow local clock cannot lengthen a start permit.
 export function localDeadline(deadline, primary, requested) {
   return Math.min(deadline, requested + (deadline - primary));
+}
+export function startDeadline(current, role, until, primary, requested) {
+  const trial = current.decision.trial;
+  return role === "worker" && trial
+    ? Math.min(until, localDeadline(trial.until, primary, requested))
+    : until;
 }
 export function invocation(output) {
   const values = new Map(
@@ -149,7 +190,8 @@ export async function supervise(role) {
         .split("\n")
         .filter(Boolean)
         .map((s) => s.trim().split(/\s+/)[0]);
-    let failures = 0;
+    let failures = 0,
+      last;
     const started = new Map();
     const invocations = new Map();
     const observe = async (unit) =>
@@ -169,19 +211,25 @@ export async function supervise(role) {
     };
     while (!closing) {
       const current = inspect(json(dir + "inventory.json"), trust);
+      const head = json(dir + "head.json");
       const requested = Date.now();
       const row = (
         await db.query(
-          "select generation::int,digest,phase,clock_timestamp() as at,not pg_is_in_recovery() as primary_ok,exists(select 1 from hc_control.changes where phase<>'committed') pending from hc_control.changes where phase='committed' order by generation desc limit 1",
+          "select generation::int,digest,phase,clock_timestamp() as at,not pg_is_in_recovery() as primary_ok,(select digest from hc_control.changes where phase<>'committed') pending from hc_control.changes where phase='committed' order by generation desc limit 1",
         )
       ).rows[0];
       requireState(row?.primary_ok && Math.abs(Date.now() - row.at) <= 2000);
-      const until = localDeadline(
-        match(json(dir + "head.json"), trust, current, row, +row.at),
+      const state = handoff(head, trust, current, row, last, requested);
+      const { until, switching } = state;
+      requireState(until > Date.now());
+      last = state.last;
+      const startUntil = startDeadline(
+        current,
+        role,
+        until,
         +row.at,
         requested,
       );
-      requireState(until > Date.now());
       // A slow or stuck unit operation must not extend the last head's lifetime.
       clearTimeout(expiry);
       expiry = setTimeout(
@@ -199,12 +247,12 @@ export async function supervise(role) {
         }
         if (
           closing ||
-          Date.now() >= until ||
+          Date.now() >= startUntil ||
           Date.now() < (wake.get(unit)?.next ?? 0)
         )
           return false;
         const entry = current.entries.find((e) => units([e], role)[0] === unit);
-        const permit = permitFor(current, entry, role, until);
+        const permit = permitFor(current, entry, role, startUntil);
         const path = "/run/hc-" + role + "/" + entry.id + ".json";
         publish(path, permit, 0o600);
         const wait = Math.min(30000, (wake.get(unit)?.wait ?? 1000) * 2);
@@ -228,7 +276,7 @@ export async function supervise(role) {
         await list(),
         request,
         started,
-        row.pending,
+        switching || !!row.pending,
       );
       try {
         const actual = await list();
@@ -264,7 +312,8 @@ export async function supervise(role) {
           instances,
         };
         requireState(Date.now() < until);
-        publish(path, report);
+        if (switching) rmSync(path, { force: true });
+        else publish(path, report);
         for (const { unit } of instances)
           if (wake.get(unit)?.next <= Date.now()) wake.delete(unit);
         failures = 0;

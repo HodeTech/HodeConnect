@@ -1,5 +1,10 @@
 // Synthetic fixtures only, inside the disposable local PostgreSQL test container.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { Vault } from "../../dist/src/access/vault.js";
+import { normalize, queueUrl } from "../../dist/src/delivery/ses/events.js";
+import { persistFeedback } from "../../dist/src/storage/feedback.js";
+import { settle } from "../../dist/src/storage/dispatch.js";
 import { demonstration } from "./trial-fixture.mjs";
 import { record, close, reconcile } from "./trial.mjs";
 import { fingerprint as h } from "../../dist/src/platform/plan.js";
@@ -48,10 +53,11 @@ export async function checkTrial(db, pool) {
     [scope, d.route],
   );
   const source = evidenceRoute(app);
+  const vault = new Vault(randomBytes(32));
   const submission = "sub_" + "x".repeat(24);
   await db.query(
     `insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline,v2,evidence_route)
- values($1,$2,'i','f','r','route','alerts',2,'queued',1,$3,$3,$3,$4,$5,$6)`,
+ values($1,$2,'i','f',$7,'route','alerts',2,'queued',1,$3,$3,$3,$4,$5,$6)`,
     [
       scope,
       d.message,
@@ -67,6 +73,7 @@ export async function checkTrial(db, pool) {
         class: "notification",
       },
       source,
+      vault.recipient(scope, mail.to.address),
     ],
   );
   const other = await pool.connect();
@@ -107,6 +114,19 @@ export async function checkTrial(db, pool) {
       install({ ...c, head: c.headFor(c.installed, c.now - 750) }),
     );
     await assert.rejects(install({ ...c, head: c.signed(c.head.decision) }));
+    await db.query("begin");
+    try {
+      await db.query("update hm_message set admitted=$2 where scope=$1", [
+        scope,
+        new Date(c.now - 750),
+      ]);
+      await assert.rejects(
+        record(db, packet, c, Date.now()),
+        /Platform evidence mismatch/,
+      );
+    } finally {
+      await db.query("rollback");
+    }
     await install(c);
     await assert.rejects(install(c), { code: "23505" });
     await db.query("reset role");
@@ -129,10 +149,24 @@ export async function checkTrial(db, pool) {
     const use = (t, body = mail) => spend(t, app, grant, attemptId, body);
     await assert.rejects(use(tx), { code: "P0002" });
     await db.query("reset role");
+    await db.query(
+      "insert into hm_intake(scope,route,epoch,healthy) values($1,$2,1,true)",
+      [scope, d.route],
+    );
+    await setup(db, "hm_worker");
+    await assert.rejects(use(tx), { code: "P0002" }); // over budget
+    await db.query("reset role");
     await db.query("update hm_private.attempt set micros=$2 where attempt=$1", [
       attemptId,
       d.maximumMicros,
     ]);
+    await db.query("begin");
+    await db.query("update hm_intake set healthy=false where scope=$1", [
+      scope,
+    ]);
+    await setup(db, "hm_worker");
+    await assert.rejects(use(tx), { code: "P0002" });
+    await db.query("rollback");
     await setup(db, "hm_worker");
     await assert.rejects(
       use(tx, { ...mail, to: { address: "other" + mail.to.address } }),
@@ -151,10 +185,25 @@ export async function checkTrial(db, pool) {
     assert.equal(outcomes.filter((x) => x.status === "fulfilled").length, 1);
     assert.equal(await trialTarget(tx, grant), null);
     await assert.rejects(use(tx));
+    // A lost response holds the reservation until the matching delivery arrives.
+    const context = async () => ({
+      db,
+      s: scope,
+      epoch: 1,
+      singleUse: true,
+      committed: [],
+      now: (await db.query("select clock_timestamp() at")).rows[0].at,
+    });
+    await transaction(db, async () => {
+      await db.query("set local hodeconnect.schema='13'");
+      await settle(await context(), attemptId, {
+        outcome: "unknown",
+        reason: "timeout",
+      });
+    });
     await setup(db, "hm_migrator");
     await close(db, d);
     await close(db, d);
-    await db.query("reset role");
     const r = {
       approval: h(d),
       returned: h(c.returned.decision),
@@ -167,36 +216,48 @@ export async function checkTrial(db, pool) {
       archive: h(4),
       zeroTraffic: h(5),
     };
-    await db.query(
-      "insert into hm_private.resolution values($1,'debit',now())",
-      [attemptId],
-    );
-    await db.query("insert into hm_attempt_receipt values($1,$2,$3,$4)", [
-      scope,
-      attemptId,
-      source,
-      r.receipt,
-    ]);
-    await db.query(
-      "update hm_message set state='delivered',receipt='receipt' where scope=$1",
-      [scope],
-    );
-    await setup(db, "hm_migrator");
     await db.query("update hm_gate set enabled=false where scope=$1", [scope]);
     await db.query(
       "insert into hm_control(scope,revision,action,ticket) values($1,1,'stop','TEST-1')",
       [scope],
     );
-    await db.query(
-      "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt,occurred_at) values($1,$2,$3,$4,'delivered',$5,now())",
-      [
-        scope,
-        source,
-        digest(JSON.stringify([attemptId, "receipt", "delivered"])),
-        d.message,
-        attemptId,
-      ],
-    );
+    const { route } = app;
+    const timestamp = new Date().toISOString();
+    const event = normalize(route, {
+      transport: "queue",
+      queueRef: queueUrl(route),
+      raw: Buffer.from(
+        JSON.stringify({
+          Type: "Notification",
+          TopicArn: `arn:aws:sns:${route.region}:${route.account}:${route.topic}`,
+          Message: JSON.stringify({
+            eventType: "Delivery",
+            mail: {
+              messageId: "receipt",
+              sendingAccountId: route.account,
+              timestamp,
+              destination: [mail.to.address],
+              tags: {
+                "ses:configuration-set": [route.configurationSet],
+                hm_attempt: [attemptId],
+              },
+            },
+            delivery: { recipients: [mail.to.address], timestamp },
+          }),
+        }),
+      ),
+    });
+    assert.equal(event.outcome, "verified");
+    await setup(db, "hm_inbox");
+    for (const expected of ["fresh", "duplicate"])
+      await transaction(db, async () => {
+        await db.query("set local hodeconnect.schema='13'");
+        assert.equal(
+          await persistFeedback(await context(), app, vault, event.events[0]),
+          expected,
+        );
+      });
+    await setup(db, "hm_migrator");
     await change(c.returned);
     const head = c.headFor(c.returned, Date.now());
     const finish = (delta = {}) =>
@@ -206,6 +267,8 @@ export async function checkTrial(db, pool) {
     for (const sql of [
       "delete from hm_submission where scope=$1",
       "delete from hm_evidence where scope=$1",
+      "update hm_evidence set event_key='unrelated' where scope=$1",
+      "update hm_private.resolution set recorded='epoch' where attempt in(select attempt from hc_control.trials where scope=$1)",
       "update hm_evidence set attempt='wrong' where scope=$1",
       "update hm_evidence set route='other' where scope=$1",
       "update hm_evidence set received_at=clock_timestamp()+interval '1 second' where scope=$1",
@@ -240,6 +303,8 @@ export async function checkTrial(db, pool) {
       "hm_private.attempt",
       "hm_private.totals",
       "hm_attempt_receipt",
+      "hm_event",
+      "hm_intake",
       "hm_control",
       "hm_submission",
       "hm_message",

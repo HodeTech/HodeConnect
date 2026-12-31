@@ -2,6 +2,11 @@
 # Syntax + data round-trip only. The disposable network namespace has no NIC.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# This check can also be run on its own. Validate the endpoint before creating
+# the temporary private key or mounting any files.
+DOCKER_HOST=$(node --input-type=module -e 'import {localDocker} from "./scripts/trusted-tool.mjs"; process.stdout.write(localDocker().env.DOCKER_HOST)')
+export DOCKER_HOST
+unset DOCKER_CONTEXT
 umask 077
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

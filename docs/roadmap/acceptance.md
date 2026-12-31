@@ -715,3 +715,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **M4g-08…10 · 1 Ocak 2027 · Codex ikinci inceleme.** T125–127 için yalıtılmış Linux yapılandırma, kesintili dosya değişimi, Grafana başlangıç ve OAuth yönlendirme, alarm sorguları ve PostgreSQL yayın dönüşü sınandı. İki bağımsız kaynaktan gerçek süre ve üretim yetki devri bekler.
 
 **1 Ocak 2027 · M4g-11, M4g-12 · T128, T129.** Codex yerel geliştirme. [Ölçüm kaydı](phases/04g-production/implementation.md) ve [işletim adımları](phases/04g-production/qualification.md). Ayrı uzun prova iptal edildi. Kısa sentetik yük, imza, tek hakkın iki oturumda tüketimi ve kapanış olumsuz örnekleri sınandı. Gerçek izin, ileti ve sağlayıcı sonucu yok. T117–129 saha kabulü açık.
+
+**1 Ocak 2027 · M4g-03, M4g-10…12 · T120, T127–129 · Codex.** [İkinci tur](phases/04g-production/implementation.md) bağımsız kurulum makbuzunu, sınırlı devri, imzalı çalışma dizinini, süresi geçmiş denemeyi ve geç sentetik feedback ile tek borcu doğrular. Gerçek hizmet yöneticisi, insan onayı, hedefte sürekli gözlem ve sağlayıcı faturası açık.

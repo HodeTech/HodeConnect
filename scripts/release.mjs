@@ -173,6 +173,7 @@ const metadata = [
   "db/reports.sql",
   "db/operator.sql",
   "contracts/openapi.yaml",
+  "contracts/templates.openapi.yaml",
   "contracts/v2.openapi.json",
   "contracts/notification-vector.json",
   "contracts/staff.openapi.json",
@@ -190,6 +191,14 @@ const metadata = [
   "contracts/catalog/examples.json",
   "contracts/catalog/uptimefinch.lock.json",
 ];
+const platformFiles = [
+  "plan",
+  "status",
+  "trial",
+  "portfolio",
+  "fleet",
+  "resources",
+].map((name) => "dist/src/platform/" + name + ".js");
 const notificationFiles = [
   "api/batch",
   "shared/batch",
@@ -217,7 +226,7 @@ function manifest(files) {
     "dist/src/messaging/commercial.js",
     "dist/src/access/commercial.js",
     ...notificationFiles,
-    "dist/src/platform/plan.js",
+    ...platformFiles,
     ...panelAssets,
     ...metadata,
     ...migrations,
@@ -492,6 +501,8 @@ function rehearse(allowDirty) {
   );
   for (const key of [
     ...notificationFiles,
+    ...platformFiles,
+    "contracts/templates.openapi.yaml",
     "db/004.sql",
     "db/staff/001.sql",
     "db/staff/002.sql",

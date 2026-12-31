@@ -21,38 +21,9 @@ import {
   pin,
   inventory,
   requireState,
-  windowFields,
 } from "./inventory.mjs";
-export const release = z.strictObject({
-  type: z.literal("hc.platform.release.1"),
-  environment: z.literal("production"),
-  ...windowFields,
-  sequence: serial,
-  kind: z.enum(["forward", "rollback"]),
-  previous: hash.nullable(),
-  previousInventory: hash.nullable(),
-  revision: z.string().regex(/^[0-9a-f]{40}$/),
-  image: hash,
-  artifact: hash,
-  archive: hash,
-  panel: hash,
-  contracts: hash,
-  sql: hash,
-  plan: hash,
-  installation: hash,
-  inventory: hash,
-  pair: hash,
-  network: hash,
-  controller: hash,
-  backup: hash,
-  external: hash,
-  vpn: hash,
-  pullRequest: serial,
-  run: serial,
-  verification: serial,
-  attempt: serial,
-  allow: z.literal("management-only"),
-});
+import { release } from "./release-schema.mjs";
+export { release };
 export function contracts() {
   return fingerprint(
     ["v2.openapi.json", "staff.openapi.json", "templates.openapi.yaml"].map(

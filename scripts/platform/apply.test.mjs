@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "./fixture.mjs";
-import { checkProof } from "./apply.mjs";
+import { checkProof, readWitness } from "./apply.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 
 test("T120 stage must have independent recent evidence bound to the exact diff", () => {
@@ -61,7 +61,7 @@ test("T120 stage must have independent recent evidence bound to the exact diff",
 test("T120 B signs only readbacks bound to a signed transition and the exact host request", async () => {
   const { generateKeyPairSync } = await import("node:crypto");
   const { candidate, inspect, pin } = await import("./inventory.mjs");
-  const { signedStep } = await import("./observer.mjs");
+  const { stepOutputs } = await import("./observer.mjs");
   const { checks } = await import("./apply.mjs");
   const f = fixture(),
     key = generateKeyPairSync("ed25519");
@@ -94,14 +94,14 @@ test("T120 B signs only readbacks bound to a signed transition and the exact hos
       checks: Object.fromEntries(checks[phase].map((k) => [k, fingerprint(k)])),
     };
     const step = (patch = {}, digest = prior.digest) =>
-      signedStep(
+      stepOutputs(
         digest,
         key.privateKey,
         trust,
         { packet, previous: f.genesis, request, measurement, ...patch },
         now,
       );
-    const proof = step();
+    const { receipt: proof, witness } = step();
     assert.equal(
       checkProof(proof, expected, trust, now),
       fingerprint(expected),
@@ -113,7 +113,14 @@ test("T120 B signs only readbacks bound to a signed transition and the exact hos
     );
     assert.throws(() => step({ request: { ...request, wiring: null } }));
     assert.throws(() => step({}, fingerprint("other")));
-    if (phase === "witness") assert.deepEqual(step({}, next.digest), proof);
-    else assert.throws(() => step({}, next.digest));
+    if (phase === "witness") {
+      assert.equal(readWitness(witness, trust, now), next.digest);
+      assert.throws(() => readWitness(witness, trust, now + 30000));
+      assert.throws(() => readWitness(proof, trust, now));
+      assert.deepEqual(step({}, next.digest), { receipt: proof, witness });
+    } else {
+      assert.equal(witness, undefined);
+      assert.throws(() => step({}, next.digest));
+    }
   }
 });

@@ -7,11 +7,11 @@ StartLimitBurst=5
 [Service]
 Type=exec
 User=hc-panel
-WorkingDirectory=/opt/hc-control
+WorkingDirectory=/opt/hc-runtime/current
 Environment=HC_STAFF_DIR=/etc/hc/panel
 Environment=NODE_EXTRA_CA_CERTS=/etc/hc/panel/identity-ca.pem
 ExecStartPre=/usr/bin/grep -qx a /etc/hc/side
-ExecStart=/usr/bin/node dist/src/staff/main.js panel
+ExecStart=/bin/bash /opt/hc-control/infra/host/runtime.sh panel
 TimeoutStopSec=20
 Restart=on-failure
 RestartSec=15

@@ -1,6 +1,6 @@
 // On B, an independent, committed head. Never take desired state from a supervisor.
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { renameSync, writeFileSync } from "node:fs";
+import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { protectedFile } from "../../dist/src/access/tls.js";
@@ -49,6 +49,17 @@ function signed(decision, key) {
       "base64url",
     ),
   };
+}
+function installWitness(digest, observed, trust, key) {
+  return signed(
+    installHead.parse({
+      type: "hc.install-head.1",
+      release: trust.release,
+      digest,
+      observed,
+    }),
+    key,
+  );
 }
 export function signedStep(committed, key, trust, input, now) {
   const { request, measurement, packet, previous, continuation } = input;
@@ -107,11 +118,31 @@ export function signedStep(committed, key, trust, input, now) {
   checkProof(proof, expected, trust, now);
   return proof;
 }
+export function stepOutputs(committed, key, trust, input, now) {
+  const receipt = signedStep(committed, key, trust, input, now);
+  // The installer needs an independent readback before the database commit.
+  // The supervisor head must continue to reflect the *committed* inventory.
+  if (input.request.expected.phase !== "witness") return { receipt };
+  return {
+    receipt,
+    witness: installWitness(
+      input.request.inventory,
+      receipt.decision.observed,
+      trust,
+      key,
+    ),
+  };
+}
 function publish(path, result) {
   writeFileSync(path + ".new", canonicalize(result), { mode: 0o640 });
   renameSync(path + ".new", path);
 }
 function main() {
+  const step = process.argv[2] === "step";
+  if (step) {
+    rmSync("/run/hc-step/receipt.json", { force: true });
+    rmSync("/run/hc-step/witness.json", { force: true });
+  }
   const dir = "/etc/hc/observer";
   const { trust, read } = readTrust(dir);
   const key = createPrivateKey(
@@ -125,9 +156,9 @@ function main() {
     trust,
     Date.now(),
   );
-  if (process.argv[2] === "step") {
+  if (step) {
     const readStep = (name) => read("install/" + name + ".json");
-    const step = signedStep(
+    const outputs = stepOutputs(
       record.digest,
       key,
       trust,
@@ -140,21 +171,14 @@ function main() {
       },
       Date.now(),
     );
-    publish("/run/hc-step/receipt.json", step);
+    if (outputs.witness) publish("/run/hc-step/witness.json", outputs.witness);
+    publish("/run/hc-step/receipt.json", outputs.receipt);
     return;
   }
   publish("/run/hc-observer/head.json", result);
   publish(
     "/run/hc-observer/witness.json",
-    signed(
-      installHead.parse({
-        type: "hc.install-head.1",
-        release: trust.release,
-        digest: record.digest,
-        observed: result.decision.observed,
-      }),
-      key,
-    ),
+    installWitness(record.digest, result.decision.observed, trust, key),
   );
 }
 if (import.meta.main)

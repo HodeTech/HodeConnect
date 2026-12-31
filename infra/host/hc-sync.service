@@ -4,10 +4,10 @@ After=network-online.target
 [Service]
 Type=oneshot
 User=hc-sync
-WorkingDirectory=/opt/hc-control
+WorkingDirectory=/opt/hc-runtime/current
 Environment=NODE_EXTRA_CA_CERTS=/etc/hc/sync/identity-ca.pem
 Environment=HC_STAFF_DIR=/etc/hc/sync
-ExecStart=/usr/bin/node dist/src/staff/main.js keycloak
+ExecStart=/bin/bash /opt/hc-control/infra/host/runtime.sh keycloak
 TimeoutStartSec=19
 UMask=0027
 NoNewPrivileges=yes

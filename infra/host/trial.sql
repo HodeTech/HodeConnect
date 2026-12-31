@@ -27,18 +27,20 @@ RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
 $$;
 CREATE FUNCTION hc_control.spend_trial(op uuid, inv text, era int, job text, path_pin text, payload_pin text)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE x hc_control.trials; gate_end timestamptz; now_at timestamptz;
+DECLARE x hc_control.trials; gate_end timestamptz; checked_at timestamptz; now_at timestamptz;
 BEGIN
  IF NOT pg_try_advisory_xact_lock_shared(42107,1) THEN RAISE EXCEPTION 'Inventory changing'; END IF;
  SELECT * INTO STRICT x FROM hc_control.trials t WHERE t.operation=op AND t.inventory=inv
  AND t.epoch=era AND t.scope=current_setting('hodeconnect.scope',true)
  AND t.route=path_pin AND t.envelope=payload_pin AND t.closed IS NULL AND t.spent IS NULL FOR UPDATE;
- SELECT g.valid_until INTO STRICT gate_end FROM public.hm_gate g JOIN public.hm_ledger l ON l.scope=g.scope
+ SELECT g.valid_until,i.checked INTO STRICT gate_end,checked_at FROM public.hm_gate g JOIN public.hm_ledger l ON l.scope=g.scope
+ JOIN public.hm_intake i ON i.scope=g.scope AND i.route=g.route AND i.epoch=g.epoch AND i.healthy
  JOIN public.hm_message m ON m.scope=g.scope AND m.id=x.message AND m.attempt=job
  WHERE m.state='dispatching' AND NOT m.cancel_requested AND g.scope=x.scope AND g.epoch=x.epoch AND g.route=x.route AND g.enabled
  AND l.message_id=x.message AND l.attempt=job AND l.outcome IS NULL AND l.micros<=x.maximum;
  now_at:=clock_timestamp();
- IF hc_control.trial_target(op,inv,era) IS DISTINCT FROM x.message OR now_at>=gate_end THEN RAISE EXCEPTION 'Trial held'; END IF;
+ IF hc_control.trial_target(op,inv,era) IS DISTINCT FROM x.message OR now_at>=gate_end
+    OR checked_at NOT BETWEEN now_at-interval '30 seconds' AND now_at THEN RAISE EXCEPTION 'Trial held'; END IF;
  UPDATE hc_control.trials SET spent=now_at,attempt=job WHERE operation=op AND spent IS NULL;
  IF NOT FOUND THEN RAISE EXCEPTION 'Trial unavailable'; END IF;
  RETURN least(gate_end,x.expires);

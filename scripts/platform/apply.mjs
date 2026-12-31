@@ -72,6 +72,20 @@ export const installHead = z.strictObject({
   release: hash,
   observed: serial,
 });
+export function readWitness(packet, trust, now) {
+  const h = authenticated(
+    installHead,
+    packet,
+    trust.witnessKey,
+    trust.witnessPin,
+  );
+  requireState(
+    h.release === trust.release &&
+      h.observed <= now &&
+      now - h.observed < 30000,
+  );
+  return h.digest;
+}
 export function readTrust(dir) {
   const read = (name) =>
     decode(protectedFile(dir + "/" + name, 16777216, true), 40);
@@ -141,19 +155,7 @@ export async function apply(mode) {
     current,
     previous,
     async witness() {
-      const h = authenticated(
-        installHead,
-        read("witness.json"),
-        trust.witnessKey,
-        trust.witnessPin,
-      );
-      const t = await now();
-      requireState(
-        h.release === trust.release &&
-          h.observed <= t &&
-          t - h.observed < 30000,
-      );
-      return h.digest;
+      return readWitness(read("witness.json"), trust, await now());
     },
     async perform(expected, next) {
       const file = "/run/hc-inventory/request.json";

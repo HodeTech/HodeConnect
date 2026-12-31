@@ -31,6 +31,7 @@ export function permitFor(current, entry, role, until) {
           until: current.decision.trial.until,
         },
       }),
+    runtime: current.decision.release + "." + product.plan.image,
     id: entry.id,
     scope: entry.scope,
     registry: fingerprint(product.registry),
@@ -46,6 +47,7 @@ export function launchSettings(role, id, grant, descriptor, apps, now) {
   const p = mounted
     .extend({
       id: idSchema,
+      runtime: z.string().regex(/^[a-f0-9]{64}\.[a-f0-9]{64}$/),
       trial: experiment.optional(),
       scope: fullScope,
       registry: hash,
@@ -59,7 +61,7 @@ export function launchSettings(role, id, grant, descriptor, apps, now) {
     .extend({ trialPin: hash.optional() })
     .parse(descriptor);
   requireState(
-    (!p.trial || role === "worker") &&
+    (!p.trial || (role === "worker" && now < p.trial.until)) &&
       trialPin === (p.trial ? fingerprint(p.trial) : undefined),
   );
   requireState(
@@ -117,9 +119,12 @@ async function launch() {
     if (process.env[name] !== undefined)
       requireState(process.env[name] === values[name]);
   }
-  requireState(process.env.HC_TRIAL === undefined);
+  requireState(
+    process.env.HC_TRIAL === undefined &&
+      grant.runtime === process.env.HC_RUNTIME,
+  );
   Object.assign(process.env, values);
-  await import("../../dist/src/main.js");
+  await import(process.cwd() + "/dist/src/main.js");
 }
 if (import.meta.main)
   await launch().catch(() => {

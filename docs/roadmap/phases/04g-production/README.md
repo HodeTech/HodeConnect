@@ -73,4 +73,4 @@ M4g-08…10 · [İlk inceleme](operations.md) sınırlı hesapları ve [bağıms
 
 M4g-08…10 · [İkinci tur](implementation.md) ve [yayın doğrulaması](qualification.md).
 
-M4g-11 ve M4g-12 · [İlk inceleme](implementation.md) deneme izni, bağımsız gözlemci, yerel kanıt ve kapanış sınırlarını içerir.
+M4g-11 ve M4g-12 · [İki inceleme turu](implementation.md) deneme izni, bağımsız gözlemci, yerel kanıt, imzalı sürüm seçimi ve kapanış sınırlarını içerir.

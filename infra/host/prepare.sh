@@ -52,8 +52,14 @@ install -m 0644 infra/host/postgres.conf /etc/hc/postgres.conf
 account hc-monitor
 units=(hc-monitor.service hc-heartbeat.service hc-heartbeat.timer hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
+ for runtime in /etc/hc/runtime /opt/hc-runtime; do
+   [[ ! -L $runtime ]]
+   if [[ ! -e $runtime ]]; then install -d -o root -g root -m 0755 "$runtime"; fi
+   [[ -d $runtime && $(stat -c '%u:%g:%a' "$runtime") == 0:0:755 ]]
+ done
  getent group hc-health >/dev/null || groupadd -r hc-health
  for name in hc-release hc-trial hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
+ install -d -m 0750 -o root -g hc-inventory /etc/hc/inventory/{history,receipts}
  usermod -aG hc-health hc-monitor
  usermod -aG hc-health hc-panel
  for role in api worker intake; do
@@ -87,6 +93,7 @@ else
  done
  install -m 0640 -o root -g hc-prometheus infra/monitoring/rules.yml /etc/hc/prometheus/
  account hc-observer
+ install -d -m 0750 -o root -g hc-observer /etc/hc/observer/install
  account hc-keycloak
  units+=(hc-observer.service hc-observer.timer hc-step.service)
  install -d -m 0700 -o hc-keycloak -g hc-keycloak /opt/hc-tools/keycloak/data

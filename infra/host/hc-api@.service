@@ -8,10 +8,10 @@ StartLimitBurst=4
 [Service]
 Type=exec
 User=a-%i
-WorkingDirectory=/opt/hc-control
+WorkingDirectory=/opt/hc-runtime/current
 LoadCredential=permit:/run/hc-api/%i.json
 EnvironmentFile=/etc/hc/instances/%i/api/environment
-ExecStart=/usr/bin/node scripts/platform/supervisor-launch.mjs api %i
+ExecStart=/bin/bash /opt/hc-control/infra/host/runtime.sh api %i
 Restart=no
 TimeoutStopSec=45
 NoNewPrivileges=yes
