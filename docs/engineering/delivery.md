@@ -19,6 +19,8 @@ Pin the [required checks](https://docs.github.com/en/rest/branches/branch-protec
 
 ## Manual management publication
 
+**Planned M4g boundary.** [Independent platform publication](../roadmap/phases/04g-production/qualification.md) requires a new decision type and verified service supervisors. The commands below retain their current management-only meaning. They cannot certify an empty production platform or enable delivery.
+
 [Decision 0018](../decisions/0018-manual-management.md) permits a private transfer for a single-owner production `management` plan. This route needs read access to GitHub Actions, pull requests, main and check runs. Branch protection, GitHub environments, Actions secrets, registry publication and a GitHub deployment token are unnecessary for this path. The hosted workflow retains all its existing requirements. That management approval cannot release products. [The separate M4f installation](../runbooks/product-release.md) adds a signed inventory and network for a paused installation. Provider activation requires separate evidence.
 
 1. Review and provision the [controller](../../scripts/manual.mjs) separately. Use a trusted Node 22 installation, a locked dependency tree, matching migration bundle, a local Docker daemon, GitHub CLI and age. Disable core dumps. Keep the signing computer, build checkout and destination separate. Never run candidate scripts with access to signing material. In an isolated clean checkout of the merged SHA run `DOCKER_DEFAULT_PLATFORM=linux/amd64 pnpm release:image` and retain its final JSON object as `stage.json`. Transfer the tested image by digest to the trusted exporter. Verify the image ID and the expected source before approving its plan.

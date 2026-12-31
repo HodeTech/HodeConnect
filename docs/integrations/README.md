@@ -1,5 +1,7 @@
 # HodeConnect entegrasyon standardı
 
+[İlk bağlantıdan önce](onboarding.md) platform sürümünü, hedef ortamı ve izinli yetenekleri işletmeciyle doğrulayın. [M4g](../roadmap/phases/04g-production/README.md) bağımsız kurulum planıdır. Bir ürüne ağ veya gönderim yetkisi vermez.
+
 [İzinli ticari e-posta](subscriptions.md) için ayrı kapsamı, gönderici sınıfını, iptal ve tercih akışını birlikte kurun. Ürün izin kararını ve kitleyi yönetir.
 
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.

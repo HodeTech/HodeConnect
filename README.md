@@ -1,8 +1,10 @@
 # HodeConnect
 
+**[M4g · Bağımsız üretim işletimi](docs/roadmap/phases/04g-production/README.md) planlandı.** İki özel CX23 üzerinde önce uygulama bağlı olmadan HodeConnect’i, ardından ilk sağlayıcıyı doğrulayacağız. Ürünler ayrı ayrı bağlanacak. [Kabul ölçütleri](docs/roadmap/acceptance.md#m4g)
+
 **30 Aralık 2026 · [PR #10](docs/roadmap/acceptance.md#pr-10-merge) ile M7’nin üç e-posta görevi `main` dalına alındı.** [Birleşmiş sürüm](docs/roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) `5d57c66`, REST v2 **2.2.0** ve personel API’si **1.6.0** kullanır. [Ticari e-posta](docs/integrations/subscriptions.md) ayrı kapsamda ve varsayılan olarak kapalıdır. İzin ve alıcı tercihleri üründe kalır.
 
-[PR #9](docs/roadmap/acceptance.md#pr-9-merge) ile gelen [toplu kabul](docs/integrations/batch.md) ve [imzalı bildirimler](docs/integrations/notifications.md) ayrı izinlerle kullanılabilir. [Sıradaki işler](docs/roadmap/README.md#sıradaki-işler) ürünlerde sürüm sabitleme, gönderime kapalı kurulum ve saha doğrulamasıdır. SMS kapsam dışındadır.
+[PR #9](docs/roadmap/acceptance.md#pr-9-merge) ile gelen [toplu kabul](docs/integrations/batch.md) ve [imzalı bildirimler](docs/integrations/notifications.md) ayrı izinlerle kullanılabilir. [Sıradaki işler](docs/roadmap/README.md#sıradaki-işler) bağımsız platform kurulumu ve saha doğrulamasıyla başlar. SMS kapsam dışındadır.
 
 **[REST v2 entegrasyon standardı](docs/integrations/README.md)** · [OpenAPI 3.1](contracts/v2.openapi.json) · [Ağ ve kimlik](docs/integrations/network.md) · [Şablon yönetimi](docs/integrations/template-library.md)
 

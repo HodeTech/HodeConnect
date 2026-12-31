@@ -671,6 +671,31 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 
 | Senaryo | Deney | Beklenen sonuç |
 | --- | --- | --- |
-| T117 | İki boş CX23’ü üçüncü makine ve ortak proje erişimi olmadan kur. A ve B’yi ayrı ayrı durdur. Süreli yetkileri yenile, kesintiyi ve iki yönlü geri yüklemeyi sına. | İki bağımsız yönetim yolu, ayrı kimlik ve veri, kapalı ilk ürün, dışarıya ulaşan alarm, ölçülmüş kayıp ve kurtarma süresi. Eski yetki ve belirsiz teslimat tekrarlanamaz. |
+| T117 | İki boş CX23’ü üçüncü makine ve ortak proje erişimi olmadan kur. A ve B’yi ayrı ayrı durdur. Süreli yetkileri yenile, kesintiyi ve iki yönlü geri yüklemeyi sına. | İki bağımsız yönetim yolu, ayrı kimlik ve veri, imzalı boş envanter, kapalı ürün ağı, dışarıya ulaşan alarm, ölçülmüş kayıp ve kurtarma süresi. Eski yetki ve belirsiz teslimat tekrarlanamaz. |
 
 **Plan incelemesi · Codex.** Tek ve dört sunuculu şablonlar, ağ kuralları, ilk yayın koşulları, kapasite ve yedek sınırları karşılaştırıldı. T52 ve T60 önceki profilin kapsamını korur. T117 için uygulama, gerçek sunucu, yük, yedek, kurtarma, bağımsız karar ve gönderim kanıtı açık. Eski saha kayıtları bu deneyi karşılamaz.
+
+<a id="m4g"></a>
+
+## M4g · Ürünsüz platform ve taşıma yeterliliği
+
+31 Aralık 2026 · [M4g-01…12](phases/04g-production/README.md) · [Karar 0026](../decisions/0026-independent-operation.md) · Platform, güvenlik, veri, UX, operasyon ve yayın sahibi. **Planlandı.** Her satır aynı sıradaki görevin geçme ölçütüdür. T117 ayrıca ortak kurulum kaydıdır.
+
+| Senaryo | Deney | Beklenen sonuç |
+| --- | --- | --- |
+| T118 | İmzalı boş kayıtla aç, sonra kayıp, bozuk, eski, başka ortama ait veya bekleyen işle çelişen kayıt dene. | Yalnız doğrulanmış boş envanter sağlıklı. Çelişkide yetki ve yeni aktarım kapalı, bağımsız alarm açık. |
+| T119 | Üç rol yöneticisini 0 ve 2 kapsamla başlat. Rol kaybı, ikinci süreç, aktarımdan önce ve sonra durma, geç olay dene. | Boşta dış erişim yok. Hata kapsamla sınırlı. Tek yetkili dönem, sıfır tekrar, kalıcı kanıttan sonra kuyruk onayı. |
+| T120 | İmajı değiştirmeden 0 → 1 → 2 → 1 → 0. Aynı anda iki yönetici, eski imza, yarım ağ değişikliği ve bekleyen iptal dene. | Tek geçerli nesil, bağımsız uzlaştırma, diğer uygulamada kesinti yok. Son kapsam kapanınca ürün yolu kapanır. |
+| T121 | TR/EN boş panel, taslak, imza, bağlantı, durdurma ve toparlanmayı klavye, mobil ve ekran okuyucuyla sına. | Veri eksikliği, sıfır ve arıza ayrı. İzin ve etkiler anlaşılır. Kayıp yanıtta aynı işlem bulunur. |
+| T122 | İki temiz makineyi aynı tanımla yeniden üret. Fazladan sunucu, silme, yanlış proje ve yarım kurulum dene. | Sadece onaylı kaynaklar kurulur. İkinci plan boş. Ortak makine veya eski durum bağımlılığı yok. |
+| T123 | Yönetim, personel, bağlantı ve ürün yollarını iki IP ailesinde sına. Keycloak, WebAuthn, kasa kilidi ve iptal dene. | Yetkili yollar dışında erişim yok. Bir makine kapalıyken diğeri yönetilebilir. İptal edilmiş hak çalışmaz. |
+| T124 | İki DB, kasa ve dış kopyayı ayrı aç. Sakin trafik, eksik WAL, dolu disk ve eski iptal kararı dene. | Son geri okunabilen işlem ölçülür. Kopuk zincirde geçiş yok. Bağımsız tanıkla tek yazıcı, hak ve mesaj uzlaştırması sağlanır. |
+| T125 | İşletmeci cihazı kapalıyken en az iki yetki devri, kesik yenileme, süre bitimi, duraklatma ve soğuk açılış dene. | Taze kanıtla aynı haklar sürer. Kesinti izin genişletmez. Kilitli kasa insan müdahalesini açıkça bildirir. |
+| T126 | Sıfır envanter, beklenen tek örneğin kaybı, bütün serilerin kaybı ve iki makine kesintisi dene. | Gerçek boşluk yanlış alarm üretmez. Eksik gözlem bildirilir. Bağımsız alıcı, teyit, yedek yol ve kapanışın süreleri kayıtlı. |
+| T127 | Temiz ve ikinci imzalı yayını, bozuk makbuzu, yarım kurulumu ve eski onayı dene. | Gerçek VPN ile en az 900 saniye eksiksiz gözlem. İmza tek kullanımlı. Yalnız yönetim yazması ayrıca açılabilir. |
+| T128 | İki sentetik kapsamla 24 saat, iki kat pik, 5 ve 10 kapsam ölçümü, kesinti ve hedefte bağımsız dönüş dene. | [Hizmet ve kurtarma hedefleri](phases/04g-production/qualification.md) sağlanır. Sızıntı, açıklanamayan kayıp ve tekrar yok. Üretimde sıfır ürün doğrulanır. |
+| T129 | Platform kabulünden sonra süreli yetkili deneme kapsamıyla ilk sağlayıcı ve ayrıca onaylı tek gerçek teslimatı doğrula. | API, sağlayıcı, alıcı, olay ve maliyet eşleşir. Belirsizlikte tekrar yok. Deneme yetkisi kaldırılmış ve boş durum doğrulanmış. |
+
+**Kapanış.** T117 ve T118–128 platformun saha kabulü için birlikte gerekir. T129 ayrıca gerçekleşmeden ilk sağlayıcı ve M4g kapanmaz. Bu satırlar hiçbir ürünün canlı kullanım iznini, M3 veya M4f kabulünü devralmaz. [Kapsam ve kanıt formu](phases/04g-production/qualification.md) her sürümde yenilenir.
+
+**Plan doğrulaması · 31 Aralık 2026 · Codex · M4g-01…12.** Node 22.23.1, pnpm 12.18.0, Python 3.12 ve yerel sentetik ortamda `pnpm verify` ile mevcut 370 servis ve 10 araç testi geçti. `pnpm docs:change` ile `origin/main` ve `origin/development` karşılaştırıldı. Görev sayıları, yeni senaryoların tekil eşleşmesi, faz bağımlılıkları ve doküman bağlantıları incelendi. Bu sonuç planın ve mevcut davranışın kontrolüdür. T117–129 için yeni uygulama, sağlayıcı ve saha kanıtı henüz yok.

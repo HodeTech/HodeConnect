@@ -1,6 +1,6 @@
 # M4f · Gönderime kapalı ürün kurulumu
 
-**İlk kurulum.** [M4d-14](../roadmap/phases/04d-application-access/two-host.md) iki özel sunucu için plan aşamasında. Önce yeni yönetim yayınını tamamlayın. Aşağıdaki adımlar, aynı ortamdaki gözlenmiş yönetim kararından sonra uygulanır. Farklı ortamdan kimlik veya yayın kaydı almayın.
+**Kurulum sınırı.** [M4g](../roadmap/phases/04g-production/README.md) iki temiz makinede önce bağımsız platformu ve ilk sağlayıcıyı doğrulamayı planlar. [Yeni envanter akışı](../roadmap/phases/04g-production/runtime.md) henüz uygulanmadı. Aşağıdaki adımlar mevcut M4f araçlarında aynı ortamın gözlenmiş yönetim kararını ve tam ürün listesini gerektirir. Bu komutlarla M4g kabulü verilemez. Farklı ortamdan kimlik veya yayın kaydı almayın.
 
 [Karar 0020](../decisions/0020-product-fleet.md) · [Yayın](../engineering/delivery.md) · [Makine ve kasa](private.md) · [Kurtarma](recovery.md)
 

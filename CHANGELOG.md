@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 31 December 2026 · Independent production operation planned
+
+- M4g-01…12 · [Four delivery steps](docs/roadmap/phases/04g-production/README.md) and [T118–129](docs/roadmap/acceptance.md#m4g) separate the two-host platform, first provider verification and later product onboarding. [Decision 0026](docs/decisions/0026-independent-operation.md) proposes scoped processes and signed configuration changes on a fixed image. No runtime, contract, deployment or access change.
+
 ### 31 December 2026 · Dedicated production plan
 
 - M4d-14 · [Two new CX23 servers](docs/decisions/0025-two-cx23.md) for a clean installation with dedicated identity, secrets, monitoring and backup services. [T117](docs/roadmap/acceptance.md#iki-özel-cx23) covers recovery and service isolation. Planning only. No deployment or contract changes.
