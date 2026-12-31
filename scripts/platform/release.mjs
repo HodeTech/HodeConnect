@@ -332,18 +332,22 @@ export function verifyBuild(d, built) {
   );
 }
 function rebuild(d) {
-  const output = execFileSync(process.execPath, ["scripts/image.mjs"], {
-    timeout: 600000,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-    env: {
-      HOME: process.env.HOME,
-      PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
-      DOCKER_DEFAULT_PLATFORM: "linux/amd64",
-      HC_RELEASE_PNPM: process.env.HC_RELEASE_PNPM,
-      npm_execpath: process.env.npm_execpath,
+  const output = execFileSync(
+    process.execPath,
+    ["scripts/image.mjs", "--platform-candidate"],
+    {
+      timeout: 600000,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      env: {
+        HOME: process.env.HOME,
+        PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
+        DOCKER_DEFAULT_PLATFORM: "linux/amd64",
+        HC_RELEASE_PNPM: process.env.HC_RELEASE_PNPM,
+        npm_execpath: process.env.npm_execpath,
+      },
     },
-  });
+  );
   verifyBuild(d, JSON.parse(output.trim().split("\n").at(-1)));
 }
 async function sign(dir, keys, out) {

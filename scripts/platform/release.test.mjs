@@ -35,6 +35,10 @@ test("T127 platform approval pins two inventories, installed controller and empt
   };
   const built = { ...meta, clean: true, image: "sha256:" + meta.image };
   verifyBuild(meta, built);
+  assert.throws(
+    () => verifyBuild(meta, { ...built, image: "sha256:" + h("other") }),
+    /Rebuilt/,
+  );
   for (const key of Object.keys(built))
     assert.throws(
       () => verifyBuild(meta, { ...built, [key]: null }),

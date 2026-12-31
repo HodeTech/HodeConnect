@@ -5,6 +5,7 @@
 ### 1 January 2027 · PR 11 deployment review
 
 - M4g-01…12, M4d-14 · [Two review reports](docs/roadmap/phases/04g-production/review.md) cover the pair firewall rollback, private access, PostgreSQL archiving, isolated backups, supervision, atomic session renewal, release provenance and independent acceptance evidence. Install both control SQL files in the [documented order](docs/roadmap/phases/04g-production/qualification.md) on fresh hosts.
+- M4g-10 · Use the [dedicated local candidate build](docs/roadmap/phases/04g-production/qualification.md) for an exact AMD64 image comparison before signing. The hosted image and attestation flow is unchanged.
 - Staff 1.7.0 now reports server time and full draft counts. Install the matching collector, inventory marker, server and dashboard. Product REST v2 remains at 2.2.0. No infrastructure, provider or delivery approval.
 - [SonarCloud](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&pullRequest=11) recorded 37 fixed issues for `ac2270d`. The main branch had 63 open maintenance items at review time. A new analysis is required for subsequent revisions.
 
