@@ -1,0 +1,24 @@
+[Unit]
+Description=HodeConnect session-intake %i maintenance
+After=network-online.target
+[Service]
+Type=oneshot
+User=i-%i
+WorkingDirectory=/opt/hc-control
+Environment=HC_ROLE_DIR=/run/hc-broker/%i/intake
+ReadWritePaths=/run/hc-broker/%i/intake/sessions /run/hc-live/%i/intake
+ExecStart=/usr/bin/node scripts/platform/rotate.mjs intake
+TimeoutStartSec=25
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=160M
+TasksMax=32

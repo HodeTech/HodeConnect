@@ -248,15 +248,53 @@ async function verifyFrozenDirectory(db, plan) {
     );
 }
 export async function deploy(db, value, input, trust, supervise, products) {
+  return installRelease(
+    db,
+    value,
+    () => authorize(validatePlan(value), input, trust),
+    supervise,
+    products,
+  );
+}
+// A separate signature and host controller are required for the dedicated pair.
+export async function deployPair(db, packet, config, supervise) {
+  const { authorizePair, recordInventory } =
+    await import("./platform/release.mjs");
+  const check = () => authorizePair(packet, config, Date.now());
+  check();
+  requireState(
+    (await db.query("select pg_try_advisory_lock(42107,1) ok")).rows[0].ok,
+  );
+  try {
+    return await installRelease(
+      db,
+      config.trust.root,
+      check,
+      supervise,
+      undefined,
+      () => recordInventory(db, config, check()),
+    );
+  } finally {
+    await db.query("select pg_advisory_unlock(42107,1)");
+  }
+}
+async function installRelease(
+  db,
+  value,
+  authorizeHere,
+  supervise,
+  products,
+  record,
+) {
   const plan = validatePlan(value);
   const group = plan.products ? portfolio(plan, products) : undefined;
   requireState(!!group === (products !== undefined));
-  const d = authorize(plan, input, trust);
+  const d = authorizeHere();
   const windowAvailable = () =>
     requireState(Date.parse(d.expires) - Date.now() > 900000);
   windowAvailable();
   const check = () =>
-    requireState(fingerprint(authorize(plan, input, trust)) === fingerprint(d));
+    requireState(fingerprint(authorizeHere()) === fingerprint(d));
   await verifyOwner(db, plan);
   requireState(
     (await db.query("select pg_try_advisory_lock(78001,3) as ok")).rows[0].ok,
@@ -302,18 +340,20 @@ export async function deploy(db, value, input, trust, supervise, products) {
             );
           });
       }
+      if (phase === "inventory") await record();
       await supervise(phase, d, plan, group?.plan);
       if (pending) await pendingLock();
       check();
     };
     await verifyLedger(db);
-    await run("preflight");
+    if (!record) await run("preflight");
     windowAvailable();
     await db.query(
       "insert into hc_release.log(sequence,operation,decision,status) values($1,$2,$3,'pending')",
       [d.sequence, d.operation, d],
     );
     pending = true;
+    if (record) await run("preflight");
     await run("freeze");
     await verifyFrozenDirectory(db, plan);
     await install(db, () => {
@@ -322,8 +362,14 @@ export async function deploy(db, value, input, trust, supervise, products) {
     });
     for (const phase of [
       "verify",
-      ...(plan.route === "management" && !group ? [] : ["api"]),
-      ...(group || plan.route.startsWith("ses-") ? ["feedback"] : []),
+      ...(record
+        ? ["inventory", "api", "worker", "feedback"]
+        : plan.route === "management" && !group
+          ? []
+          : ["api"]),
+      ...(!record && (group || plan.route.startsWith("ses-"))
+        ? ["feedback"]
+        : []),
       "paused",
       "directory",
       "panel",

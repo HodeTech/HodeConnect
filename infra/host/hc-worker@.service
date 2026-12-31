@@ -11,6 +11,8 @@ User=w-%i
 WorkingDirectory=/opt/hc-control
 LoadCredential=permit:/run/hc-worker/%i.json
 EnvironmentFile=/etc/hc/instances/%i/worker/environment
+InaccessiblePaths=-/run/hc-broker
+Environment=HC_LIVE_DIR=/run/hc-live/%i/worker/
 ExecStart=/usr/bin/node scripts/platform/supervisor-launch.mjs worker %i
 Restart=no
 TimeoutStopSec=45

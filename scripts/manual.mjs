@@ -97,7 +97,7 @@ function run(tool, args, extra = {}) {
     },
   );
 }
-const github = (path) =>
+export const github = (path) =>
   decode(
     run("gh", [
       "api",
@@ -199,7 +199,7 @@ function preflight(archive, pullRequest, product) {
     provider: false,
   };
 }
-function digest(dir) {
+export function digest(dir) {
   const fd = openSync(
     join(dir, "app.tar.gz"),
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,

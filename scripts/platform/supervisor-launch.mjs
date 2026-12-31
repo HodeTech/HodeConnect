@@ -88,6 +88,12 @@ async function launch() {
     read(dir + "registry"),
     Date.now(),
   );
+  if (process.env.HC_LIVE_DIR !== undefined) {
+    const live = "/run/hc-live/" + id + "/" + role + "/";
+    requireState(role !== "api" && process.env.HC_LIVE_DIR === live);
+    values.HC_PRODUCTION_REVIEW = live + "review.json";
+    values.HC_PRODUCTION_SESSION = live + "session.json";
+  }
   for (const name of ["HC_PRODUCTION_REVIEW", "HC_PRODUCTION_SESSION"]) {
     if (process.env[name] !== undefined)
       requireState(process.env[name] === values[name]);

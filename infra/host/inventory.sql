@@ -14,8 +14,8 @@ CREATE TABLE hc_control.retired(
  PRIMARY KEY(instance,epoch));
 CREATE TABLE hc_control.removed(
  digest text PRIMARY KEY CHECK(digest ~ '^[a-f0-9]{64}$'));
-GRANT USAGE ON SCHEMA hc_control TO hc_inventory,hc_supervisor;
+GRANT USAGE ON SCHEMA hc_control TO hc_inventory,hc_supervisor,hm_platform;
 GRANT SELECT,INSERT ON hc_control.changes,hc_control.retired,hc_control.removed TO hc_inventory;
 GRANT UPDATE(phase,updated) ON hc_control.changes TO hc_inventory;
-GRANT SELECT ON hc_control.changes TO hc_supervisor;
+GRANT SELECT ON hc_control.changes TO hc_supervisor,hm_platform;
 COMMIT;

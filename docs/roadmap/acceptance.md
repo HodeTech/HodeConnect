@@ -705,3 +705,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **M4d-14 ve M4g-05…07 · 1 Ocak 2027 · Codex.** [T117, T122–124](phases/04g-production/hosts.md) için OpenTofu 1.13.13 ile yedi sahte plan ve yalıtılmış Ubuntu 24.04 üzerinde iki nftables kuralı, HAProxy kimlik yapılandırması, systemd birim söz dizimi ve şifreli örnek dosya geri okuması geçti. systemd deneyi servis başlatmaz. Temiz kurulum, gerçek kimlik ve tam geri yükleme bekliyor.
 
 **M4g-05…07, M4g-11 · 1 Ocak 2027 · Codex.** İkinci turda 13 sahte OpenTofu testi, dört ağ testi, gerçek yalıtılmış SSH deneyi, sanal WebAuthn ve PG16 zaman noktasına dönüş geçti. T128'de ayrı yük provası işletmeci kararıyla iptal edildi. T117 ve T122–124 için hedef kanıtı oluşmadı.
+
+**M4g-08…10 · 1 Ocak 2027 · Codex.** T125–127 yerel sentetik süre, boşluk, kayıp ölçüm ve yayın kararları doğrulandı. Saat, VPN, gerçek sağlayıcı, nöbet ve kurulum kabulü açık.

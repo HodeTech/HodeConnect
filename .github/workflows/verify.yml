@@ -108,6 +108,7 @@ jobs:
         run: |
           pnpm bench:load
           pnpm observe:rules
+          pnpm observe:pair
           pnpm observe:check
       - name: Verify a clean synthetic release
         run: |

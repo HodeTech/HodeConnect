@@ -49,23 +49,28 @@ sed -e "s/@LOCAL@/$local_ip/g" -e "s/@PEER@/$peer_ip/g" infra/host/sshd.conf >/e
 runuser -u hc-incoming -- test -x /opt/hc-control/infra/host/receive.sh
 runuser -u postgres -- test -x /opt/hc-control/infra/host/archive.sh
 install -m 0644 infra/host/postgres.conf /etc/hc/postgres.conf
-units=(hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
+account hc-monitor
+units=(hc-monitor.service hc-heartbeat.service hc-heartbeat.timer hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
  getent group hc-health >/dev/null || groupadd -r hc-health
  for name in hc-panel hc-sync hc-archive hc-inventory hc-supervisor-api hc-supervisor-worker hc-supervisor-intake; do account "$name"; done
+ usermod -aG hc-health hc-monitor
  usermod -aG hc-health hc-panel
  for role in api worker intake; do
    install -d -o root -g hc-supervisor-"$role" -m 0750 /etc/hc/"$role"
  done
  install -d -m 0700 /etc/hc/health
  install -D -m 0644 infra/host/hc-supervisor.rules /etc/polkit-1/rules.d/49-hc-supervisor.rules
+ units+=(hc-{sync,audit,renew@,session-intake@,session-worker@}.{service,timer})
  units+=(hc-{api,worker,intake,supervisor}@.service hc-health.service hc-health.timer)
 else
  account hc-bao
  account hc-bao-archive
  install -d -m 0750 -o root -g hc-bao-archive /etc/hc/peer-backup/hc-bao-archive
  install -D -m 0644 infra/host/hc-backup@vault.service.d/identity.conf /etc/systemd/system/hc-backup@vault.service.d/identity.conf
+ account hc-observer
  account hc-keycloak
+ units+=(hc-observer.service hc-observer.timer)
  install -d -m 0700 -o hc-keycloak -g hc-keycloak /opt/hc-tools/keycloak/data
  install -m 0640 -o root -g hc-keycloak infra/host/keycloak.conf /etc/hc/keycloak/keycloak.conf
  install -m 0640 -o root -g hc-bao infra/host/bao.hcl /etc/hc/bao/bao.hcl

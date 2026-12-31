@@ -28,3 +28,7 @@ Node 22, yerel PostgreSQL 16 Docker, sentetik TR/EN `pnpm test:portal` ve `node 
 ## Adım 2 · M4g-05, M4g-06, M4g-07
 
 `85c07fb` ve `a83a139` için üçer otomatik inceleme. [İki tur bulguları ve geri dönüş](hosts.md) ağ ve makine kimlikleri, servis hesapları, arşiv, Keycloak ve kasa politikalarını kapsar. OpenTofu sahte sağlayıcı, yerel Linux, PG16 PITR ve sanal WebAuthn denetlendi. 1 Ocak'ta işletmeci ayrı prova ve 24 saatlik çalışmayı iptal etti. İki ayrılmış makinede herhangi bir işlem yapılmadı.
+
+## Adım 3 · M4g-08, M4g-09, M4g-10
+
+1 Ocak 2027 · [Yetki ve ölçüm](operations.md) ile [yayın](qualification.md) ayrıldı. 370 hizmet ve 35 araç testi, yerel promtool ve Ubuntu yapı denetimi geçti. Saat simülasyonu gerçek gözlem değildir. Gerçek oturum devri, iki dış kanal, hizmet kurulumu ve imza bekliyor. Geri dönüşte etkinleştirmeyi durdur, eski sağlam yapılandırmayı ve ayrı imzalı geri dönüş yolunu kullan.

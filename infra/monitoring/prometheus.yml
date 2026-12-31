@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 10s
+  scrape_timeout: 5s
+  evaluation_interval: 10s
+rule_files: [rules.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:9093"]
+scrape_configs:
+  - job_name: hc-pair
+    scheme: https
+    authorization:
+      credentials_file: /etc/hc/monitor/scrape
+    tls_config:
+      ca_file: /etc/hc/monitor/ca.pem
+      cert_file: /etc/hc/monitor/client.pem
+      key_file: /etc/hc/monitor/client.key
+    static_configs:
+      - targets: ["10.238.30.1:18447"]
+        labels: { side: a }
+      - targets: ["127.0.0.1:18447"]
+        labels: { side: b }
+    sample_limit: 20000
+    body_size_limit: 4MB
+    label_limit: 16

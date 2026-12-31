@@ -1,0 +1,24 @@
+[Unit]
+Description=HodeConnect audit maintenance
+After=network-online.target
+[Service]
+Type=oneshot
+User=hc-archive
+WorkingDirectory=/opt/hc-control
+Environment=HC_STAFF_DIR=/etc/hc/archive
+ReadWritePaths=/etc/hc/archive/archive
+ExecStart=/usr/bin/node dist/src/staff/main.js archive
+TimeoutStartSec=9
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=160M
+TasksMax=32

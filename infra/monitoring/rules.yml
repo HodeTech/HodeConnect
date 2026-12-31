@@ -1,0 +1,60 @@
+groups:
+  - name: dedicated
+    interval: 10s
+    rules:
+      - alert: PlatformInventoryMissing
+        expr: absent(hc_inventory_timestamp_seconds) or (time() - hc_inventory_timestamp_seconds >= 30) or (hc_inventory_timestamp_seconds > time() + 2) or absent(hc_inventory_scopes)
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Inventory absent or stale. Hold changes and verify the independent head.",
+          }
+      - alert: PlatformSupervisorMissing
+        expr: |
+          absent(hc_supervisor_timestamp_seconds{role="worker"})
+          or absent(hc_supervisor_timestamp_seconds{role="api"})
+          or absent(hc_supervisor_timestamp_seconds{role="intake"})
+          or (time() - hc_supervisor_timestamp_seconds >= 30)
+          or (hc_supervisor_timestamp_seconds > time() + 2)
+        labels: { severity: critical }
+        annotations:
+          { summary: "Verify all three supervisors including at zero scopes." }
+      - alert: PlatformScopeMissing
+        expr: |
+          (hc_scope_expected == 1 unless on(role,slot) hc_scope_running == 1)
+          or (hc_scope_running == 1 unless on(role,slot) hc_scope_expected == 1)
+          or (hc_inventory_scopes * 3 != scalar(count(hc_scope_expected == 1) or vector(0)))
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Hold the affected scope and compare signed inventory with systemd.",
+          }
+      - alert: PlatformDependencyStale
+        expr: |
+          absent(hc_last_success_seconds{task="alarm"})
+          or absent(hc_last_success_seconds{task="backup"})
+          or (time() - hc_last_success_seconds{task="alarm"} >= 120)
+          or (time() - hc_last_success_seconds{task="backup"} >= 300)
+          or (hc_last_success_seconds > time() + 2)
+          or ((hc_inventory_scopes > 0) unless on() (time() - hc_last_success_seconds{task="provider"} < 300))
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Check independent paging, archived WAL and provider observations.",
+          }
+      - alert: PairScrapeMissing
+        expr: absent(up{job="hc-pair",side="a"} == 1) or absent(up{job="hc-pair",side="b"} == 1)
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Check the peer over the management path. Confirm independent paging.",
+          }
+      - alert: PairResourcePressure
+        expr: (hc_host_disk_ratio >= 0.70) or (hc_host_free_ratio < 0.20)
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Check available memory and disk before admitting new scopes." }
+      - alert: PairDiskCritical
+        expr: hc_host_disk_ratio >= 0.85
+        labels: { severity: critical }
+        annotations: { summary: "Protect the last recoverable backup and inspect disk growth." }

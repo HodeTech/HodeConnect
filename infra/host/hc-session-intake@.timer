@@ -1,0 +1,8 @@
+[Unit]
+Description=HodeConnect session-intake %i maintenance cadence
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=60s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

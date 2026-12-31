@@ -18,6 +18,7 @@ import { fingerprint } from "../../dist/src/platform/plan.js";
 import { privateDatabase } from "../../dist/src/access/keys.js";
 import { readTrust } from "./apply.mjs";
 import { inspect, roles, units, requireState } from "./inventory.mjs";
+import { metrics } from "./metrics.mjs";
 import { match } from "./supervisor.mjs";
 // Supervisor-owned runtimes have distinct UIDs. Never follow a link into
 // another role's files, block on a pipe, or perform an unbounded root read.
@@ -144,6 +145,11 @@ async function collect() {
     const path = "/run/hc-health/platform.json";
     writeFileSync(path + ".tmp", JSON.stringify(data), { mode: 0o640 });
     renameSync(path + ".tmp", path);
+    const target = "/run/hc-health/inventory.prom";
+    writeFileSync(target + ".tmp", metrics(current, data, beats, +row.at), {
+      mode: 0o640,
+    });
+    renameSync(target + ".tmp", target);
   } finally {
     await db.end();
   }

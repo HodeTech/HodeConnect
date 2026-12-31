@@ -79,7 +79,7 @@
 
 ## Bugün nerede duruyoruz?
 
-**18 fazdaki 144 görevin** 67’si yerelde doğrulandı (`local`), 13’ü sürüyor (`active`), 51’i dış kanıt bekliyor (`blocked`) ve 13’ü planlandı (`planned`). [Son kayıtlı kurulumda](phases/04d-application-access/production.md#imzalı-yönetim-yayını) ürün trafiği ve genel gönderim kapalıydı.
+**18 fazdaki 144 görevin** 67’si yerelde doğrulandı (`local`), 16’sı sürüyor (`active`), 51’i dış kanıt bekliyor (`blocked`) ve 10’u planlandı (`planned`). [Son kayıtlı kurulumda](phases/04d-application-access/production.md#imzalı-yönetim-yayını) ürün trafiği ve genel gönderim kapalıydı.
 
 | Faz | Yerel kabulü tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |

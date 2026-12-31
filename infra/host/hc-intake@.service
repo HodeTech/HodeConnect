@@ -11,6 +11,8 @@ User=i-%i
 WorkingDirectory=/opt/hc-control
 LoadCredential=permit:/run/hc-intake/%i.json
 EnvironmentFile=/etc/hc/instances/%i/intake/environment
+InaccessiblePaths=-/run/hc-broker
+Environment=HC_LIVE_DIR=/run/hc-live/%i/intake/
 ExecStart=/usr/bin/node scripts/platform/supervisor-launch.mjs intake %i
 Restart=no
 TimeoutStopSec=45
