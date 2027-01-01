@@ -76,6 +76,9 @@ test("T122/T123 independent management and private WireGuard on both nodes", () 
     { b: { ...pair.b, privateIf: "hc-link" } },
     { a: { ...pair.a, users: { ...pair.a.users, ntp: 13 } } },
     { staffKey: pair.b.adminKey },
+    { a: { ...pair.a, linkKey: pair.b.adminKey } },
+    { b: { ...pair.b, linkKey: pair.a.linkKey } },
+    { b: { ...pair.b, sshPin: pair.a.sshPin } },
     { a: { ...pair.a, privateIf: "eth0" } },
     { b: { ...pair.b, id: 1 } },
   ])

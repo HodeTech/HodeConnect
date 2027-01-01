@@ -13,6 +13,20 @@
 
 For M4g, [verify.yml](../../.github/workflows/verify.yml) checks the candidate on pull requests and pushes to `development` and `main`. In a clean checkout after dependency installation and `pnpm build`, run `pnpm exec node scripts/platform/check-candidate.mjs` to reproduce the two linux/amd64 builds and archive comparison on one local Docker builder. The PR checkout can be a temporary merge. Check the new main revision again after merging.
 
+Before opening a signing window, check the operator workstation without loading any key. Run the following from the reviewed checkout.
+
+```sh
+node --input-type=module <<'JS'
+import { trustedTool } from "./scripts/trusted-tool.mjs";
+for (const name of ["gh", "age", "docker"]) {
+  try { console.log(name, trustedTool(name)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+JS
+```
+
+A successful shell command can still fail the [signer's tool checks](../../scripts/trusted-tool.mjs). In particular, the launcher directory, resolved binary and its directory must belong to the operator or root and exclude group and other writes. Have the operator provision verified binaries in a supported location such as `/usr/local/bin` on the signing machine. Keep shared package manager permissions and the verifier intact. Check the local Docker endpoint and run the package comparison separately. These workstation checks grant no release authority.
+
 Only the [owner-signed two-host procedure](../roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) authorizes installation on the pair. Keep the optional [hosted image workflow](../../.github/workflows/release.yml) disabled for this route. Its production job verifies an OCI attestation after approval. It never installs the application on either host.
 
 ## Release authority

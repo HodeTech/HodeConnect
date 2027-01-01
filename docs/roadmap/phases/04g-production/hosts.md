@@ -30,6 +30,8 @@
 
 ### T123 · Kısıtlı çıkış provası
 
+1 Ocak 2027 · M4g-06 · PR 12. SonarCloud S3776 incelemesi sonrasında iki makinenin onaylı plana ve birbirinden bağımsız kimliklere sahip olduğunu doğrulayan adım, kural üretiminden ayrıldı. Beş altyapı anahtarının kümesi ürün bağlantısı için de ayrılmış kalır. Ortak SSH parmak izi, makineler arası anahtar tekrarı veya yönetim ve bağlantı anahtarlarının çakışması halinde çıktı üretme. Beklenen kural değişmemiştir. Sapmada kuralları uygulamadan dur ve son onaylı üreticiyi kullan.
+
 1 Ocak 2027 · M4g-06. [Kural üreticisi](../../../../scripts/platform/pair.mjs) ve [testleri](../../../../scripts/platform/pair.test.mjs) için derleme sonrası `node --test scripts/platform/pair.test.mjs` ve Linux konteynerinde `bash checks/pair-linux.sh` çalıştır. Tek IPv4 içeren mevcut planların biçimi korunur. Girdi değişince plan özetini yeniden doğrula. REST ve personel sözleşmeleri değişmez.
 
 İki düğümde çözümleyici ve saat servisinin fiilî hedeflerini IP ailesiyle birlikte doğrula. Tek IPv4 veya her servis için birden çok sabit IPv4 ve IPv6 hedefi tanımlanabilir. Tekrarlı, yerel, arayüz kapsamlı, ağ önekli veya belirsiz gösterimi reddet. Çözümleyici yalnız TCP ve UDP 53, saat hizmeti yalnız UDP 123 kullanır. IPv6 seçilirse komşu keşfini yalnız dış arayüzle sınırla.

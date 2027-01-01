@@ -153,6 +153,15 @@ function tunnel(own, other, port, pub, endpoint) {
     "",
   ].join("\n");
 }
+function infrastructureKeys(c) {
+  return new Set([
+    c.staffKey,
+    c.a.adminKey,
+    c.b.adminKey,
+    c.a.linkKey,
+    c.b.linkKey,
+  ]);
+}
 // The infrastructure and operational pins must originate outside this input.
 // A populated handoff re-renders only the product additions. Never substitute
 // the legacy single-host firewall returned by productNetwork().
@@ -170,13 +179,7 @@ function productWiring(c, product) {
   );
   const n = installed.decision.network;
   if (n) {
-    const forbidden = new Set([
-      c.staffKey,
-      c.a.adminKey,
-      c.b.adminKey,
-      c.a.linkKey,
-      c.b.linkKey,
-    ]);
+    const forbidden = infrastructureKeys(c);
     requireState(
       !forbidden.has(n.publicKey) &&
         !n.peers.some((p) => forbidden.has(p.publicKey)),
@@ -184,15 +187,7 @@ function productWiring(c, product) {
   }
   return installed.wiring;
 }
-export function render(raw, approved, side, networkPin, product) {
-  const c = schema.parse(raw);
-  z.enum(["a", "b"]).parse(side);
-  requireState(fingerprint(c) === hash.parse(networkPin));
-  requireState(!product || (side === "a" && c.relay !== null));
-  const wiring = productWiring(c, product);
-  const a = side === "a",
-    x = c[side],
-    other = a ? c.b : c.a;
+function verifyPair(c, approved) {
   const nodes = Object.fromEntries(
     ["a", "b"].map((k) => [k, { id: c[k].id, name: c[k].name, ip: c[k].ip }]),
   );
@@ -215,14 +210,22 @@ export function render(raw, approved, side, networkPin, product) {
           new Set(Object.values(m.users)).size === Object.keys(m.users).length,
       ),
   );
-  requireState(
-    new Set([x.adminKey, x.linkKey, other.adminKey, other.linkKey, c.staffKey])
-      .size === 5,
-  );
+  requireState(infrastructureKeys(c).size === 5);
   requireState(
     /^10[.](?!238[.])\d+[.]1[.]2$/.test(c.a.ip) &&
       c.b.ip === c.a.ip.slice(0, -1) + "3",
   );
+}
+export function render(raw, approved, side, networkPin, product) {
+  const c = schema.parse(raw);
+  z.enum(["a", "b"]).parse(side);
+  requireState(fingerprint(c) === hash.parse(networkPin));
+  requireState(!product || (side === "a" && c.relay !== null));
+  verifyPair(c, approved);
+  const wiring = productWiring(c, product);
+  const a = side === "a",
+    x = c[side],
+    other = a ? c.b : c.a;
   const own = a ? vpn.app : vpn.operations,
     peer = a ? vpn.operations : vpn.app,
     admin = a ? vpn.adminA : vpn.adminB;
