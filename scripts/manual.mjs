@@ -97,7 +97,7 @@ function run(tool, args, extra = {}) {
     },
   );
 }
-const github = (path) =>
+export const github = (path) =>
   decode(
     run("gh", [
       "api",
@@ -137,7 +137,22 @@ export async function checkCI(api, d, solo, pr) {
     );
   }
   await verificationEvidence(api, d);
-  requireProof((await api("branches/main")).commit?.sha === d.revision);
+  await verifyMain(api, d);
+}
+export async function verifyMain(api, d) {
+  const tip = decision.shape.revision.parse(
+    (await api("branches/main")).commit?.sha,
+  );
+  if (tip === d.revision) return;
+  if (d.type === "hc.platform.release.1" && d.kind === "rollback") {
+    // Only a recorded, previously observed image can pass the target ledger
+    // check. Require that its reviewed revision is still in main's ancestry.
+    const comparison = await api("compare/" + d.revision + "..." + tip);
+    requireProof(
+      comparison.merge_base_commit?.sha === d.revision &&
+        comparison.status === "ahead",
+    );
+  } else requireProof(false);
 }
 function inspect(root, work) {
   privateDir(root);
@@ -199,7 +214,7 @@ function preflight(archive, pullRequest, product) {
     provider: false,
   };
 }
-function digest(dir) {
+export function digest(dir) {
   const fd = openSync(
     join(dir, "app.tar.gz"),
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -230,7 +245,7 @@ function digest(dir) {
   }
 }
 // Only export the pinned, smoke-tested image. No checkout, keys or host volumes are mounted.
-export function exportImage(stage, work) {
+export function exportImage(stage, work, panel) {
   const s = stageSchema.parse(stage);
   privateDir(work);
   const info = decode(
@@ -263,6 +278,19 @@ export function exportImage(stage, work) {
       record.revision === s.revision &&
       record.sql === s.sql,
   );
+  if (panel !== undefined)
+    requireProof(
+      createHash("sha256")
+        .update(
+          run("docker", [
+            ...options,
+            "/bin/cat",
+            s.image,
+            "/srv/staff/index.html",
+          ]),
+        )
+        .digest("hex") === panel,
+    );
   const fd = openSync(join(work, "app.tar.gz"), "wx", 0o600);
   try {
     run(

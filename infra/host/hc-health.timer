@@ -1,0 +1,8 @@
+[Unit]
+Description=Collect fresh local platform evidence
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=5s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

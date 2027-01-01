@@ -10,7 +10,7 @@
   "scripts": {
     "docs:check": "python3 checks/roadmap.py && python3 checks/contract.py && python3 checks/observability.py",
     "docs:change": "python3 checks/contract.py && python3 checks/observability.py && python3 checks/roadmap.py",
-    "verify": "prettier --check src test staff scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node scripts/v2-contract.mjs && node scripts/staff-contract.mjs && node --test scripts/observe-receiver.test.mjs scripts/machine.test.mjs scripts/manual.test.mjs scripts/product-network.test.mjs",
+    "verify": "prettier --check src test staff scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node scripts/v2-contract.mjs && node scripts/staff-contract.mjs && node --test scripts/platform/*.test.mjs scripts/observe-receiver.test.mjs scripts/machine.test.mjs scripts/manual.test.mjs scripts/product-network.test.mjs",
     "build": "tsc",
     "ses:drill": "pnpm build && node scripts/local.mjs ses",
     "ses:example": "node dist/scripts/ses/cli.js example",
@@ -51,6 +51,8 @@
     "drill:restore": "pnpm build && node scripts/local.mjs restore",
     "bench:load": "pnpm build && node scripts/local.mjs load",
     "bench:review": "pnpm build && node scripts/local.mjs review",
+    "test:pair": "bash checks/platform.sh",
+    "observe:pair": "bash infra/monitoring/check.sh",
     "observe:rules": "docker run --rm --network none --entrypoint /bin/promtool -v \"$PWD/observability/prometheus:/etc/hc:ro\" -w /etc/hc prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd test rules rules.test.yml",
     "bench:fleet": "pnpm build && node scripts/local.mjs fleet",
     "bench:messaging": "pnpm build && node scripts/local.mjs messaging",

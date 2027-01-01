@@ -58,6 +58,7 @@ export interface Tx {
   now: Date;
   floor: string;
   epoch?: number;
+  singleUse?: boolean;
   committed: Transition[];
   replay: boolean;
   commercialUntil?: number;
@@ -237,7 +238,11 @@ export class Transactions {
       | "sweep"
       | "feedback"
     >,
-    readonly deployment?: { role: Exclude<Runtime, "combined">; epoch: number },
+    readonly deployment?: {
+      role: Exclude<Runtime, "combined">;
+      epoch: number;
+      trial?: import("../platform/trial.js").Experiment;
+    },
   ) {}
   private primary?: string;
   private changed: "access" | "primary" | undefined;
@@ -383,6 +388,11 @@ export class Transactions {
     if (finishing && this.changed === "primary") this.reconcile(app);
     return db.query("commit");
   }
+  private transactionTime(db: PoolClient) {
+    return this.deployment
+      ? primaryTime(db, this.clock)
+      : new Date(this.clock());
+  }
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
     app: App,
@@ -423,14 +433,13 @@ export class Transactions {
       );
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
+        ...(this.deployment?.trial && { singleUse: true }),
         catalog,
         committed: [],
         replay: false,
         db,
         s,
-        now: this.deployment
-          ? await primaryTime(db, this.clock)
-          : new Date(this.clock()),
+        now: await this.transactionTime(db),
         floor: catalog.floor,
       };
       const result = await action(tx);
@@ -568,9 +577,7 @@ export class Transactions {
           credentialId(key.sha256),
           caller.peer ? certificateId(caller.peer) : undefined,
         );
-        t.now = this.deployment
-          ? await primaryTime(t.db, this.clock)
-          : new Date(this.clock());
+        t.now = await this.transactionTime(t.db);
         if (
           !app.credentials.includes(key) ||
           state.stopped ||

@@ -223,7 +223,8 @@ async function applicationStatus(
   const rows = admin
     ? (
         await db.query(
-          `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.phase saved_phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
+          `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.phase saved_phase,a.revision,a.updated,p.spec,p.digest,
+ count(*) filter(where p.generation=$9 and a.phase='draft') over()::int as drafts from application a join proposal p using(scope,revision)
  where (a.scope=$1 or (a.creator=$2 and a.anchor=$1 and $3 and not a.scope=any($8::text[]))) and ($4::text is null or a.scope>$4)
  and ($5::text is null or a.phase=$5) and ($6::text is null or p.spec->>'route'=$6)
  and (strpos(lower(a.scope),lower($7))>0 or strpos(lower(translate(p.spec->>'name','İı','ii')),lower(translate($7,'İı','ii')))>0)
@@ -264,7 +265,8 @@ async function applicationStatus(
     inventory: work
       ? inventory(work.app, access ?? { live: [], rights: [] }, admin)
       : emptyInventory(b.onboarding!),
-    items: rows.slice(0, 20),
+    drafts: rows[0]?.drafts ?? 0,
+    items: rows.slice(0, 20).map(({ drafts: _total, ...item }) => item),
     more: rows.length > 20,
   };
 }

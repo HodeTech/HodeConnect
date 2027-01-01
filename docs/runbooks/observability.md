@@ -1,5 +1,9 @@
 # Gözlemlenebilirlik işletim rehberi
 
+## M4g rol denetleyicisinin kapanışı
+
+Planlı duruşta önce yeni işi kesin ve bekleyen aktarım sonuçlarını uzlaştırın. [Denetleyici](../../scripts/platform/supervisor.mjs) SIGTERM aldığında bekleme zamanlayıcısını iptal eder ve yeni örnek başlatmaz. Devam eden işlemler için birimlerin gerçek kapanışını ve sağlayıcı kayıtlarını kontrol edin. Eski bir sağlık kaydı teslimat sonucu vermez. Yeniden açmadan önce [güncel nesli, çalışan örnekleri ve bağımsız tanığı](../roadmap/phases/04g-production/runtime.md) karşılaştırın.
+
 ## Sentetik laboratuvar
 
 [Kurulum](../engineering/delivery.md) tamamlandıktan sonra depo kökünde Node 22.18+, pnpm, Docker Compose ve çalışan Docker gereklidir. İlk çalıştırmada sabitlenmiş imajlar indirilebilir. Gerçek alıcı, AWS erişimi ve üretim verisi kullanmayın.
@@ -94,3 +98,13 @@ Etkin SES üretim bağını izleyen API veya işçinin bellekte tuttuğu kaydın
 ### Ticari erişim ve gecikme
 
 Yalnız taze işçi gözlemini kullanın. `hodeconnect_commercial_expected` etkin hizmet için 1, kapalı veya denetim aşamasındaki kurulum için 0 olur. Duraklatma bunu değiştirmez. Eksik veya 20 saniyelik ölçümü hazır saymayın. Çok kapsamlı yerel gözlem sıralıdır. Tarama gecikmesinde kapsamları bölün ve bağımsız veritabanı sağlık kontrolünü izleyin. `hodeconnect_commercial_ready` ticari kapsamda etkin yapılandırma, duraklatma, üretim tanığı ve durum, iptal, olay kimliklerinin kullanılabilirliğini gösterir. Tek başına teslimat yetkisi vermez. `HodeConnectCommercialHold` planlı duraklatma olmadan bir dakika kapalı kalan erişimi bildirir. `reason="commercial"` ile dönen 503’ler ayrı izlenir ve genel sunucu hata oranına girmez. Aynı birincilde değişen ticari tanık da API uyarısı oluşturabilir. `validate` ve `submit` dahil her işlemde ilk ölçümden sonraki tek ticari 503 izlenir. İlk taramadan önceki artışı görmek için istek kayıtlarını da kontrol edin. Doğrulama hatasını kuyrukta bekleyen ileti olarak saymayın. Birincil değişimi ve genel veritabanı hataları olağan bekleme sayılmaz. [Kurtarma sırasında](commercial.md#tanığı-uzlaştırma) kapsam kimliğiyle kuyruk yaşı, bekleyen tutar, iptal olayları ve son aktarımı karşılaştırın. `423 publication` sürmekte olan bir bağın ayar kilididir. SES’in kesin 429 reddinde geçerli `Retry-After` ile geri çekilmenin uzun olanı uygulanır. Süre yetmezse veya üç deneme tükenirse denemeler sonlanır.
+
+## M4g
+
+Özel çiftte [platform toplayıcısını ve bağımsız dış kalp atışını](../roadmap/phases/04g-production/operations.md) birlikte izleyin. `pnpm observe:rules` ve `pnpm observe:pair` çalıştırın. Eksik ölçümde önce toplayıcı, zaman eşitlemesi, üç gözetmen ve B gözlemcisini doğrulayın. İmzalı boş envanterde de gözetmenler çalışır. Eksik ölçümü sıfır uygulama olarak yorumlamayın.
+
+T126 için [Grafana üyeliği, hedef kimlikleri ve dış bildirim](../roadmap/phases/04g-production/operations.md) ayrı ayrı doğrulanır. `pnpm observe:pair` sekiz panel ifadesini ve alarm yapılandırmasını yalıtılmış ortamda denetler. 7. panelde [PromQL karşılaştırması](https://prometheus.io/docs/prometheus/latest/querying/operators/) `bool` olmadan zaman damgasını korur. Dış alıcı kendi varış zamanıyla kesintiyi saptamalıdır. Alertmanager kapalıyken de nöbetçiye ulaşmayı gerçek alıcıda ayrıca sınayın.
+
+Kritik alarmda ilk iki dakikada sorumluya ulaşın. Ölçüm kaybı, eski yetki veya yedek boşluğu sürüyorsa yeni aktivasyonları durdurun ve son bağımsız kaydı doğrulayın. Disk uyarısında beş dakika içinde büyüme hızını, geçici alanı ve son arşiv makbuzunu inceleyin. Kritik dolulukta geri yükleme zincirini silmeden yazma yükünü azaltın. Alarmın düzelmesi için hem ölçümün dönüşünü hem alıcının kapanış bildirimini denetleyin.
+
+**Kurulum ve deneme.** Denetim kaydı eksikse panelde “Kanıt bekleniyor”, zaman aşılmışsa “Eski ölçüm” görünür. [Aşamaları](../../infra/host/inventory.sql) atlayarak sağlıklı görünüm üretmeyin. Gözetmen bağlantısını, envanter neslini ve onay süresini doğrulayın. [Tek deneme](../roadmap/phases/04g-production/qualification.md) başlamıyorsa işçi kimliğinin bitiş tarihini kontrol edin. Tarih eksik, geçersiz veya onay sonrasındaysa işçi bu yapılandırmayı reddeder. Hak harcanmışsa yeniden gönderim yapmadan kaydı uzlaştırın.

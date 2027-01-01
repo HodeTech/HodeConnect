@@ -31,7 +31,10 @@ export class CheckedService extends Service {
       command: { action },
     } = raw as { command: { action: string } };
     const check = responseFor(action);
-    if (!check(JSON.parse(JSON.stringify(result.body)))) {
+    // Wire semantics matter here. Dates become strings and absent fields
+    // disappear, unlike an in-memory clone.
+    const wire = JSON.stringify(result.body);
+    if (!check(JSON.parse(wire))) {
       const error = check.errors?.[0];
       CheckedService.failures.add(
         action + " " + error?.instancePath + " " + error?.message,

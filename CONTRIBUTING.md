@@ -6,6 +6,14 @@ Start from [the active phase](docs/roadmap/README.md) and [engineering handbook]
 
 Use Node 22.23.1, pnpm 12.18, Python 3.12, OpenSSL, a local Docker daemon and Chrome or Brave. Follow the [installation and local checks](docs/engineering/delivery.md) including `python3.12 -m venv .venv` and the hash-pinned Python dependencies. Activate the environment in each shell. Use `pnpm demo:portal` for synthetic delivery.
 
+## Operations record
+
+For server, network, DNS, firewall, VPN, identity, certificate, provider, deployment, monitoring or recovery work, start with `products/hodeconnect/operations.md` in the separate IT-Devops repository. This also applies to console changes, temporary access, revocation and rollback.
+
+1. Read that repository's security rules and current environment inventory. Record scope, approval and rollback under `records/changes/` before a live change.
+2. Keep executable configuration here. Update the operating procedure and planned dependencies there when the design changes. After an operation, read back the actual state, record the UTC result and outstanding checks, and update `products/hodeconnect/environments/<environment>/inventory.yaml` and its evidence reference. Preserve prior history.
+3. Run `make index`, `make check`, `make status` and `git diff --check` in IT-Devops. Report both repositories' results. Keep private identifiers and operational evidence out of the public repository. A code merge alone cannot establish a live state.
+
 ## Required documentation for a change
 
 | Change | Update together |

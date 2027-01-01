@@ -1,5 +1,7 @@
 # M2 · Service hardening
 
+**1 January 2027 · M2-09.** [PR 11 maintenance](operations.md#pr-11-maintenance) preserves the migration checksums.
+
 **27 Aralık 2026 · M4e-01.** Bu fazdaki özgün API ve katalog senaryoları regresyon geçmişidir. Ürün entegrasyonu için [tek geçerli sözleşme](../../../integrations/README.md) kullanılır.
 
 [Application recovery and retry decisions](../../../integrations/operations.md) · [Application telemetry](../../../integrations/observability.md) · [Provider qualification](../../../runbooks/ses-qualification.md).

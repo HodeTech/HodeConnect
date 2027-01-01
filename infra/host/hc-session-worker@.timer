@@ -1,0 +1,7 @@
+[Unit]
+Description=HodeConnect session-worker %i maintenance cadence
+PartOf=hc-worker@%i.service
+[Timer]
+OnActiveSec=5s
+OnUnitActiveSec=60s
+AccuracySec=1s

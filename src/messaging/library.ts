@@ -274,6 +274,14 @@ async function checkStoredSize(t: Tx, draft: Design) {
   )
     throw new Problem(413, "oversized", "/definition");
 }
+async function editIdentity(t: Tx, c: Caller, op: z.output<typeof actions>) {
+  const actor = credentialId(c.key.sha256);
+  const operation = "operation" in op ? op.operation : undefined;
+  if (!operation) return { actor };
+  const hash = digest(canonicalize(op));
+  const receipt = await previousEdit(t, operation, actor, hash);
+  return { actor, operation, hash, receipt };
+}
 export async function edit(t: Tx, c: Caller, raw: unknown) {
   if (!access(c).managed) throw new Problem(403, "forbidden");
   const op = parse(actions, raw);
@@ -289,10 +297,7 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
       exactLocale: op.exactLocale,
     });
   }
-  const actor = credentialId(c.key.sha256);
-  const operation = "operation" in op ? op.operation : undefined;
-  const hash = operation ? digest(canonicalize(op)) : undefined;
-  const receipt = operation && (await previousEdit(t, operation, actor, hash!));
+  const { actor, operation, hash, receipt } = await editIdentity(t, c, op);
   if (receipt) return receipt;
   const draft = op.action === "draft" ? design(op.definition) : null;
   const { key, contractVersion } = op.action === "draft" ? draft! : op;

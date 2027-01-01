@@ -1,0 +1,26 @@
+route:
+  receiver: independent
+  group_by: [alertname, side, role, slot, task, instance]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 5m
+  routes:
+    - matchers: ['alertname="PairWatchdog"']
+      receiver: independent
+      group_wait: 0s
+      repeat_interval: 1m
+inhibit_rules:
+  - source_matchers: ['alertname="PairDiskCritical"']
+    target_matchers: ['alertname="PairResourcePressure"', 'resource="disk"']
+    equal: [job, side, instance]
+receivers:
+  - name: independent
+    webhook_configs:
+      - url_file: /etc/hc/alertmanager/dispatch-url
+        send_resolved: true
+        http_config:
+          follow_redirects: false
+          authorization:
+            credentials_file: /etc/hc/alertmanager/dispatch-token
+          tls_config:
+            min_version: TLS13

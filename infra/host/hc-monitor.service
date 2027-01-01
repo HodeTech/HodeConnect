@@ -1,0 +1,21 @@
+[Unit]
+Description=HodeConnect independent monitor
+After=network-online.target
+[Service]
+User=hc-monitor
+WorkingDirectory=/opt/hc-control
+ExecStart=/usr/bin/node scripts/platform/monitor.mjs serve
+Restart=on-failure
+RestartSec=10s
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=128M
+TasksMax=32
+[Install]
+WantedBy=multi-user.target

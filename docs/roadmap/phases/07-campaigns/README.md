@@ -2,19 +2,24 @@
 
 **27 Aralık 2026 · PR #7 sonrası plan incelemesi · Platform, operasyon ve ürün sahibi.** [Karar 0021](../../../decisions/0021-transport-boundary.md) gereği ürün veya onun seçtiği kampanya sistemi hedef kitleyi, izni ve içeriği yönetir. HodeConnect yalnız yetkilendirilmiş ticari trafiği taşır, teknik durdurma kararını uygular ve alıcı bazında sonuç verir.
 
-**PR #9 birleştiğinde.** [Tek tıkla abonelikten çıkış başlıkları](../../../integrations/subscriptions.md) belirli koşullarda taşınabilir. Başlık desteği ticari gönderim izni sağlamaz. [Gönderen sınıfları](../../../../src/messaging/settings.ts) ve [sağlayıcı özellikleri](../../../../src/delivery/features.ts) o sürümde ticari taşımayı açmaz. İşlemsel gönderim profili bunun yerine kullanılamaz.
+**30 Aralık 2026 · [PR #10 birleşti](../../acceptance.md#pr-10-merge).** Üç görevin geliştirmesi ve sentetik doğrulaması tamamlandı. [Birleşmiş sürüm](implementation.md#birleşmiş-sürüm) `5d57c66` için durum `local` kalır. Saha kabulü ve canlı gönderim kararı açıktır.
+
+- [x] **M7-01 · T111** Ticari kapsam, gönderici sınıfı, profil keşfi ve panelde kurulum ile etkin erişimin ayrımı.
+- [x] **M7-02 · T112** Alıcı başına tek niyet, tek tıkla ayrılma başlıkları, kayıp yanıttan kurtarma, iptal ve devam eden aktarımın sonucunu kaydetme.
+- [x] **M7-03 · T113** Ticari akışın bağımsız duraklatılması, kapasite ve maliyet takibi, işlemsel trafiğin korunması ve ayrı alarmlar.
+- [ ] **Saha kabulü** Aynı sürüm ve ortamda aşağıdaki başlangıç ve çıkış kanıtlarını tamamlayın. [Ürün provaları](../04f-fleet/step6.md#pr-10-uyumluluğu) işlemsel akışları kapsar.
 
 **Saha başlangıcı.** M4 kabulü, [M4f-10 başlık kanıtı](../04f-fleet/step3.md), [M6-06 iptal ve uzlaştırma kanıtı](../06-service-mail/README.md), uygun sağlayıcı ve yetkili ürün sahibinin veri, alıcı izni ve kullanım amacı kararı gerekir. Kapsamda toplu öğe veya olay bildirimi kullanılıyorsa ilgili M6 yeteneği de doğrulanır. İptal ve uzlaştırma her vazgeçmede gerektiği için M6-06 zorunludur. Tekil gönderim ve çekilen olaylarla çalışabilen bir ürün toplu işlem, olay bildirimi veya SMS değerlendirmesini beklemez.
 
 **29 Aralık · [Karar 0024](../../../decisions/0024-commercial.md).** Yetki, iptal ve bağımsız duraklatma tek teslim adımıdır. [İlk](implementation.md#birinci-inceleme) ve [ikinci](implementation.md#son-inceleme) inceleme turları sonrasında imzalı yenileme, tekil aktarım ve [planlı bakım](../../../runbooks/commercial.md#planlı-bakım) sentetik olarak sınandı. Aynı sürümle saha kanıtı aranır.
 
-| Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
+| Görev | Kabul durumu | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M7-01 | local | Varsayılan kapalı ticari taşıma yetkisini uygulama, ortam, profil ve uygun rota bazında tanımla. Erişim değişikliğini denetle. Kullanılabilirliği keşifte, yetki ve eksikleri panelde göster. | T09, T19, T20, T111 | [Uygulama kaydı](implementation.md) |
-| M7-02 | local | [M4f-10](../04f-fleet/step3.md) başlıklarını ticari rotada doğrula. İzin geri çekildiğinde ürünün gönderdiği iptali, kayıp yanıtı ve geç sağlayıcı sonucunu uzlaştır. | T05, T20, T94, T95, T112 | [Uygulama kaydı](implementation.md) |
-| M7-03 | local | Trafik, kuyruk, gönderen itibarı, maliyet ve durdurma etki alanını ayır. Ticari trafik yoğunken kısa ömürlü işlemsel iletileri ve bağımsız durdurmayı ölç. | T11, T16, T72, T79, T97, T113 | [Uygulama kaydı](implementation.md) |
+| M7-01 | local | Varsayılan kapalı ticari taşıma yetkisi uygulama, ortam, profil ve rotaya bağlandı. Keşif kullanılabilir göndericileri, panel yetkileri ve eksikleri gösteriyor. | T09, T19, T20, T111 | [Uygulama kaydı](implementation.md) |
+| M7-02 | local | [M4f-10](../04f-fleet/step3.md) başlıkları ticari rotada denetleniyor. Ürünün ilettiği iptal, kayıp yanıt ve geç sağlayıcı sonucu uzlaştırıldı. | T05, T20, T94, T95, T112 | [Uygulama kaydı](implementation.md) |
+| M7-03 | local | Kuyruk, maliyet, sağlayıcı kanıtı ve durdurma kapsamı ayrıldı. Ticari yük altında kısa ömürlü işlemsel iletilerin seçimi ve bağımsız durdurma ölçüldü. | T11, T16, T72, T79, T97, T113 | [Uygulama kaydı](implementation.md) |
 
-[PR #10 inceleme sonucu ve senaryo eşlemesi](implementation.md#pr-10-incelemesi) · [SonarCloud ve paket doğrulaması](implementation.md#aday-doğrulaması). Ticari trafik saha kabulüne kadar kapalı kalır. [Duraklatma sırasında sonuç kaydı](implementation.md#duraklatma-sırasında-sonuç-kaydı) yeni aktarım yetkisinden ayrı sınanır.
+[PR #10 inceleme sonucu ve senaryo eşlemesi](implementation.md#pr-10-incelemesi) · [Birleşme sonrası doğrulama](implementation.md#birleşmiş-sürüm). Ticari trafik saha kabulüne kadar kapalı kalır. [Duraklatma sırasında sonuç kaydı](implementation.md#duraklatma-sırasında-sonuç-kaydı) yeni aktarım yetkisinden ayrı sınanır.
 
 ## Kim hangi anda karar verir?
 

@@ -562,221 +562,230 @@ export async function applications(ui, user, controls, navigate, appView) {
       "card",
       h(t("Son erişim işlemleri", "Recent access changes")),
     );
-    if (!current)
-      checks.append(
-        el(
-          "p",
-          !head
-            ? t(
-                "Önce operatörün imzalı kontrol yapılandırmasını yüklemesi gerekir.",
-                "An operator must install a signed check configuration first.",
-              )
-            : publication,
-          "attention",
-        ),
-      );
-    let eligible = false;
-    const seen = new Set();
-    for (const peer of status.peers) {
-      const key = status.keys.find((k) => k.id === peer.key);
-      function addCertificate() {
-        if (seen.has(peer.certificate)) return;
-        seen.add(peer.certificate);
-        const card = box(
-          "stack",
-          el("code", peer.certificate.slice(0, 16)),
-          hint(
-            peer.until || head?.expires
-              ? t("Kimlik bağı bitişi · ", "Binding expiry · ") +
-                  time(peer.until ?? head.expires)
-              : t("Süre bilinmiyor", "Expiry unknown"),
-          ),
-        );
-        if (peer.validity) {
-          const v = peer.validity;
-          card.append(
-            hint(t("Başlangıç", "Issued") + " · " + time(v.issued)),
-            hint(
-              t("Yenileme hedefi", "Renewal target") + " · " + time(v.renewAt),
-            ),
-            hint(
-              t("Sertifika bitişi", "Certificate expiry") +
-                " · " +
-                time(v.expires),
-            ),
-          );
-        } else
-          card.append(
-            hint(
-              t(
-                "Sertifika kopyası doğrulanamadı. Yenileme zamanı bilinmiyor.",
-                "Certificate copy unavailable or unmatched. Renewal time unknown.",
-              ),
-            ),
-          );
-        if (peer.certificateRevoked)
-          card.append(el("strong", t("İptal edildi", "Revoked")));
-        else if (!status.stopped)
-          card.append(
-            act(
-              "certificate",
-              t("Sertifikayı iptal et", "Revoke certificate"),
-              t(
-                "Bu sertifikayı kullanan tüm anahtarların erişimi kesilir.",
-                "All keys using this certificate lose access.",
-              ) +
-                " · " +
-                peer.certificate.slice(0, 16) +
-                (user.commercial
-                  ? t(
-                      " · Son durum, iptal veya olay okuyucusu kaybolursa ticari kuyruk bekler. Tanığı uzlaştırıp API ve işçiyi yeniden başlatın.",
-                      " · Losing the last status, cancellation or event reader holds the commercial queue. Reconcile the witness and restart API and worker.",
-                    )
-                  : ""),
-              peer.certificate,
-            ),
-          );
-        card.classList.add("certificate-record");
-        const state = certificateState(peer, now);
-        const badge = {
-          revoked: t("İptal", "Revoked"),
-          unknown: t("Doğrulanmadı", "Unverified"),
-          future: t("Henüz geçerli değil", "Not yet valid"),
-          expired: t("Süresi doldu", "Expired"),
-          renew: t("Yenileme zamanı", "Renewal due"),
-          valid: t("Süresi geçerli", "In date"),
-        };
-        const linked = status.peers.filter(
-          (x) => x.certificate === peer.certificate,
-        );
-        const extra = el("details");
-        extra.append(
+    function populateChecks() {
+      if (!current)
+        checks.append(
           el(
-            "summary",
-            t("Parmak izi ve bağlı anahtarlar", "Fingerprint and linked keys") +
-              " · " +
-              linked.length,
+            "p",
+            !head
+              ? t(
+                  "Önce operatörün imzalı kontrol yapılandırmasını yüklemesi gerekir.",
+                  "An operator must install a signed check configuration first.",
+                )
+              : publication,
+            "attention",
           ),
-          el("code", peer.certificate),
-          ...linked.map((x) =>
+        );
+      let eligible = false;
+      const seen = new Set();
+      for (const peer of status.peers) {
+        const key = status.keys.find((k) => k.id === peer.key);
+        function addCertificate() {
+          if (seen.has(peer.certificate)) return;
+          seen.add(peer.certificate);
+          const card = box(
+            "stack",
+            el("code", peer.certificate.slice(0, 16)),
             hint(
-              credentialLabel(x.key) +
-                " · " +
-                (x.revoked ? t("İptal", "Revoked") : t("Bağlı", "Linked")),
+              peer.until || head?.expires
+                ? t("Kimlik bağı bitişi · ", "Binding expiry · ") +
+                    time(peer.until ?? head.expires)
+                : t("Süre bilinmiyor", "Expiry unknown"),
             ),
-          ),
-        );
-        card.firstChild.after(
-          el(
-            "span",
-            badge[state],
-            state === "valid" ? "pill active" : "pill review",
-          ),
-          extra,
-        );
-        certificates.append(card);
-      }
-      addCertificate();
-      function addCheck() {
-        if (
-          current &&
-          !peer.until &&
-          validNow(peer, now) &&
-          !peer.revoked &&
-          key &&
-          (head.requested || !key.scopes.includes("messages.write")) &&
-          !key.revoked &&
-          Date.parse(key.expiresAt) > now
-        ) {
-          eligible = true;
-          const last = status.checks.find(
-            (x) =>
-              Date.parse(x.deadline) > now &&
-              (!x.completed ||
-                x.credential === key.id ||
-                Date.parse(x.completed) + 5000 > now),
           );
-          if (last) {
-            const next =
-              last.completed && last.credential !== key.id
-                ? new Date(
-                    Math.min(
-                      Date.parse(last.deadline),
-                      Date.parse(last.completed) + 5000,
-                    ),
-                  ).toISOString()
-                : last.deadline;
-            checks.append(
+          if (peer.validity) {
+            const v = peer.validity;
+            card.append(
+              hint(t("Başlangıç", "Issued") + " · " + time(v.issued)),
               hint(
-                credentialLabel(key.id) +
+                t("Yenileme hedefi", "Renewal target") +
                   " · " +
-                  t("Sonraki denetim", "Next check") +
+                  time(v.renewAt),
+              ),
+              hint(
+                t("Sertifika bitişi", "Certificate expiry") +
                   " · " +
-                  time(next),
+                  time(v.expires),
               ),
             );
-            return;
-          }
-          checks.append(
-            act(
-              "probe",
-              t("Bağlantıyı denetle", "Check connection") +
-                " · " +
-                "v" +
-                (key.apiVersion ?? 1) +
-                " · " +
-                [key.scopes.join(", "), key.profiles?.join(", ")]
-                  .filter(Boolean)
-                  .join(" · ") +
-                " · " +
-                credentialLabel(key.id),
-              t(
-                "Seçili kimlik için tek kullanımlık denetim açılır. Sonucu görmek için durumu yenileyin.",
-                "Opens a single-use check for this identity. Refresh status to see the result.",
+          } else
+            card.append(
+              hint(
+                t(
+                  "Sertifika kopyası doğrulanamadı. Yenileme zamanı bilinmiyor.",
+                  "Certificate copy unavailable or unmatched. Renewal time unknown.",
+                ),
               ),
-              key.id,
+            );
+          if (peer.certificateRevoked)
+            card.append(el("strong", t("İptal edildi", "Revoked")));
+          else if (!status.stopped)
+            card.append(
+              act(
+                "certificate",
+                t("Sertifikayı iptal et", "Revoke certificate"),
+                t(
+                  "Bu sertifikayı kullanan tüm anahtarların erişimi kesilir.",
+                  "All keys using this certificate lose access.",
+                ) +
+                  " · " +
+                  peer.certificate.slice(0, 16) +
+                  (user.commercial
+                    ? t(
+                        " · Son durum, iptal veya olay okuyucusu kaybolursa ticari kuyruk bekler. Tanığı uzlaştırıp API ve işçiyi yeniden başlatın.",
+                        " · Losing the last status, cancellation or event reader holds the commercial queue. Reconcile the witness and restart API and worker.",
+                      )
+                    : ""),
+                peer.certificate,
+              ),
+            );
+          card.classList.add("certificate-record");
+          const state = certificateState(peer, now);
+          const badge = {
+            revoked: t("İptal", "Revoked"),
+            unknown: t("Doğrulanmadı", "Unverified"),
+            future: t("Henüz geçerli değil", "Not yet valid"),
+            expired: t("Süresi doldu", "Expired"),
+            renew: t("Yenileme zamanı", "Renewal due"),
+            valid: t("Süresi geçerli", "In date"),
+          };
+          const linked = status.peers.filter(
+            (x) => x.certificate === peer.certificate,
+          );
+          const extra = el("details");
+          extra.append(
+            el(
+              "summary",
+              t(
+                "Parmak izi ve bağlı anahtarlar",
+                "Fingerprint and linked keys",
+              ) +
+                " · " +
+                linked.length,
+            ),
+            el("code", peer.certificate),
+            ...linked.map((x) =>
+              hint(
+                credentialLabel(x.key) +
+                  " · " +
+                  (x.revoked ? t("İptal", "Revoked") : t("Bağlı", "Linked")),
+              ),
             ),
           );
+          card.firstChild.after(
+            el(
+              "span",
+              badge[state],
+              state === "valid" ? "pill active" : "pill review",
+            ),
+            extra,
+          );
+          certificates.append(card);
         }
-      }
-      addCheck();
-    }
-    if (!seen.size)
-      certificates.append(
-        hint(t("Kayıtlı sertifika yok.", "No registered certificate.")),
-        hint(
-          user.provider === "sink"
-            ? t(
-                "Yerel denemede ürün sertifikası gerekmez.",
-                "Local rehearsal needs no product certificate.",
-              )
-            : t(
-                "Bağlantı kurmadan önce istemci sertifikasını ve API anahtarını kurulum talebinde eşleştirin.",
-                "Bind the client certificate and API key in the setup request before connecting.",
+        addCertificate();
+        function addCheck() {
+          if (
+            current &&
+            !peer.until &&
+            validNow(peer, now) &&
+            !peer.revoked &&
+            key &&
+            (head.requested || !key.scopes.includes("messages.write")) &&
+            !key.revoked &&
+            Date.parse(key.expiresAt) > now
+          ) {
+            eligible = true;
+            const last = status.checks.find(
+              (x) =>
+                Date.parse(x.deadline) > now &&
+                (!x.completed ||
+                  x.credential === key.id ||
+                  Date.parse(x.completed) + 5000 > now),
+            );
+            if (last) {
+              const next =
+                last.completed && last.credential !== key.id
+                  ? new Date(
+                      Math.min(
+                        Date.parse(last.deadline),
+                        Date.parse(last.completed) + 5000,
+                      ),
+                    ).toISOString()
+                  : last.deadline;
+              checks.append(
+                hint(
+                  credentialLabel(key.id) +
+                    " · " +
+                    t("Sonraki denetim", "Next check") +
+                    " · " +
+                    time(next),
+                ),
+              );
+              return;
+            }
+            checks.append(
+              act(
+                "probe",
+                t("Bağlantıyı denetle", "Check connection") +
+                  " · " +
+                  "v" +
+                  (key.apiVersion ?? 1) +
+                  " · " +
+                  [key.scopes.join(", "), key.profiles?.join(", ")]
+                    .filter(Boolean)
+                    .join(" · ") +
+                  " · " +
+                  credentialLabel(key.id),
+                t(
+                  "Seçili kimlik için tek kullanımlık denetim açılır. Sonucu görmek için durumu yenileyin.",
+                  "Opens a single-use check for this identity. Refresh status to see the result.",
+                ),
+                key.id,
               ),
-        ),
-      );
-    if (current && !eligible)
-      checks.append(
-        hint(
-          t(
-            "Uygun kimlik bulunamadı. Sertifika, yetki ve yayın talebini inceleyin.",
-            "No eligible identity. Review the certificate, rights and release request.",
+            );
+          }
+        }
+        addCheck();
+      }
+      if (!seen.size)
+        certificates.append(
+          hint(t("Kayıtlı sertifika yok.", "No registered certificate.")),
+          hint(
+            user.provider === "sink"
+              ? t(
+                  "Yerel denemede ürün sertifikası gerekmez.",
+                  "Local rehearsal needs no product certificate.",
+                )
+              : t(
+                  "Bağlantı kurmadan önce istemci sertifikasını ve API anahtarını kurulum talebinde eşleştirin.",
+                  "Bind the client certificate and API key in the setup request before connecting.",
+                ),
           ),
-        ),
-      );
-    if (current) checks.append(probeHelp);
-    else {
-      const guide = el("details");
-      guide.append(
-        el(
-          "summary",
-          t("Kurulumdan sonra nasıl denetlenir?", "How to check after setup"),
-        ),
-        probeHelp,
-      );
-      checks.append(guide);
+        );
+      if (current && !eligible)
+        checks.append(
+          hint(
+            t(
+              "Uygun kimlik bulunamadı. Sertifika, yetki ve yayın talebini inceleyin.",
+              "No eligible identity. Review the certificate, rights and release request.",
+            ),
+          ),
+        );
+      if (current) checks.append(probeHelp);
+      else {
+        const guide = el("details");
+        guide.append(
+          el(
+            "summary",
+            t("Kurulumdan sonra nasıl denetlenir?", "How to check after setup"),
+          ),
+          probeHelp,
+        );
+        checks.append(guide);
+      }
+      return seen.size;
     }
+    const certificateCount = populateChecks();
     function recentChecks() {
       const seenChecks = new Set();
       let latestCheck;
@@ -1264,26 +1273,30 @@ export async function applications(ui, user, controls, navigate, appView) {
       return senders;
     }
     const senders = senderDetails();
-    const senderRows = [...senders.querySelectorAll(".profile-record")];
-    if (senderRows.length > 1)
-      searchRows(
-        senderRows,
-        t("Profil veya adres ara", "Find profile or address"),
-        Object.entries(deliveryClasses).filter(([key]) =>
-          senderRows.some((row) => row.dataset.group === key),
-        ),
-        t("Gönderici sınıfı", "Sender class"),
-      );
-    const providers =
-      user.role === "admin" && inv.messaging && user.providerManagement
-        ? providerWorkspace(ui, time, user.commercial)
-        : null;
-    if (providers)
-      senders.append(
-        button(t("Sağlayıcıları yönet", "Manage providers"), () =>
-          tab("providers", true),
-        ),
-      );
+    function senderTools() {
+      const senderRows = [...senders.querySelectorAll(".profile-record")];
+      if (senderRows.length > 1)
+        searchRows(
+          senderRows,
+          t("Profil veya adres ara", "Find profile or address"),
+          Object.entries(deliveryClasses).filter(([key]) =>
+            senderRows.some((row) => row.dataset.group === key),
+          ),
+          t("Gönderici sınıfı", "Sender class"),
+        );
+      const providers =
+        user.role === "admin" && inv.messaging && user.providerManagement
+          ? providerWorkspace(ui, time, user.commercial)
+          : null;
+      if (providers)
+        senders.append(
+          button(t("Sağlayıcıları yönet", "Manage providers"), () =>
+            tab("providers", true),
+          ),
+        );
+      return providers;
+    }
+    const providers = senderTools();
     const pause = panel.querySelector("[data-pause]");
     const lastCheck = fact(
       t("Son bağlantı denetimi", "Last connection check"),
@@ -1352,57 +1365,60 @@ export async function applications(ui, user, controls, navigate, appView) {
               ),
             ]
           : []),
-        fact(t("Sertifika", "Certificates"), seen.size),
+        fact(t("Sertifika", "Certificates"), certificateCount),
       ),
     );
     const verification = el("p", "", "caption");
-    if (data.endpoint) {
-      if (current && head.mode === "check") {
-        const pairs = status.peers.filter((p) => !p.until);
-        const verified = pairs.filter(
-          (p) =>
-            !p.revoked &&
-            validNow(p, now) &&
-            status.keys.some(
-              (k) =>
-                k.id === p.key && !k.revoked && Date.parse(k.expiresAt) > now,
-            ) &&
-            status.checks.some(
-              (x) =>
-                x.credential === p.key &&
-                x.certificate === p.certificate &&
-                x.generation === head.generation &&
-                x.completed &&
-                Date.parse(x.completed) <= now &&
-                Date.parse(x.completed) > now - 600000,
-            ),
-        );
-        verification.textContent =
-          t(
-            "Son 10 denetimde doğrulanan kimlikler · 10 dakika",
-            "Verified identities in the last 10 checks · 10 minutes",
-          ) +
-          " · " +
-          verified.length +
-          " / " +
-          pairs.length;
-        nextStep.append(verification);
-      }
-      nextStep.append(
-        fact(t("Özel API", "Private API"), data.endpoint + "/v2"),
-        fact("X-HodeConnect-Expected-Scope", user.scope),
-        fact(
-          t("Mesaj politikası", "Messaging policy"),
-          inv.messaging?.revision ?? "—",
-        ),
-        hint(
-          t(
-            "Önce VPN ve mTLS ile her kimliği denetleyin. Etkinleştirme ve kimlik yenileme için ayrı imzalı yayın gerekir.",
-            "Check each identity over VPN and mTLS. Activation and rotation require a separate signed release.",
+    function appendEndpoint() {
+      if (data.endpoint) {
+        if (current && head.mode === "check") {
+          const pairs = status.peers.filter((p) => !p.until);
+          const verified = pairs.filter(
+            (p) =>
+              !p.revoked &&
+              validNow(p, now) &&
+              status.keys.some(
+                (k) =>
+                  k.id === p.key && !k.revoked && Date.parse(k.expiresAt) > now,
+              ) &&
+              status.checks.some(
+                (x) =>
+                  x.credential === p.key &&
+                  x.certificate === p.certificate &&
+                  x.generation === head.generation &&
+                  x.completed &&
+                  Date.parse(x.completed) <= now &&
+                  Date.parse(x.completed) > now - 600000,
+              ),
+          );
+          verification.textContent =
+            t(
+              "Son 10 denetimde doğrulanan kimlikler · 10 dakika",
+              "Verified identities in the last 10 checks · 10 minutes",
+            ) +
+            " · " +
+            verified.length +
+            " / " +
+            pairs.length;
+          nextStep.append(verification);
+        }
+        nextStep.append(
+          fact(t("Özel API", "Private API"), data.endpoint + "/v2"),
+          fact("X-HodeConnect-Expected-Scope", user.scope),
+          fact(
+            t("Mesaj politikası", "Messaging policy"),
+            inv.messaging?.revision ?? "—",
           ),
-        ),
-      );
+          hint(
+            t(
+              "Önce VPN ve mTLS ile her kimliği denetleyin. Etkinleştirme ve kimlik yenileme için ayrı imzalı yayın gerekir.",
+              "Check each identity over VPN and mTLS. Activation and rotation require a separate signed release.",
+            ),
+          ),
+        );
+      }
     }
+    appendEndpoint();
     function instructions() {
       if (status.stopped)
         return t(
@@ -1531,50 +1547,52 @@ export async function applications(ui, user, controls, navigate, appView) {
       ),
     };
     const intro = el("p", undefined, "section-intro");
-    if (data.endpoint && navigator.clipboard?.writeText) {
-      const copy = (name, value) =>
-        button(name, async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            notice(t("Kopyalandı", "Copied"));
-          } catch {
-            notice(
-              t(
-                "Kopyalanamadı. Değeri elle seçin.",
-                "Copy unavailable. Select the value manually.",
-              ),
-              true,
-            );
-          }
-        });
-      checks.prepend(
-        box(
-          "app-grid",
-          fact("API", data.endpoint + "/v2"),
-          fact("X-HodeConnect-Expected-Scope", user.scope),
-        ),
-        box(
-          "app-actions",
-          copy(
-            t("API adresini kopyala", "Copy API URL"),
-            data.endpoint + "/v2",
+    function addShortcuts() {
+      if (data.endpoint && navigator.clipboard?.writeText) {
+        const copy = (name, value) =>
+          button(name, async () => {
+            try {
+              await navigator.clipboard.writeText(value);
+              notice(t("Kopyalandı", "Copied"));
+            } catch {
+              notice(
+                t(
+                  "Kopyalanamadı. Değeri elle seçin.",
+                  "Copy unavailable. Select the value manually.",
+                ),
+                true,
+              );
+            }
+          });
+        checks.prepend(
+          box(
+            "app-grid",
+            fact("API", data.endpoint + "/v2"),
+            fact("X-HodeConnect-Expected-Scope", user.scope),
           ),
-          copy(t("Kapsamı kopyala", "Copy scope"), user.scope),
-        ),
-      );
-    }
-    if (user.role === "admin")
+          box(
+            "app-actions",
+            copy(
+              t("API adresini kopyala", "Copy API URL"),
+              data.endpoint + "/v2",
+            ),
+            copy(t("Kapsamı kopyala", "Copy scope"), user.scope),
+          ),
+        );
+      }
+      if (user.role !== "admin") return;
       cap.append(
         button(t("Maliyetleri incele", "Review costs"), () =>
           navigate("finance", true),
         ),
       );
-    if (user.role === "admin")
       history.append(
         button(t("Personel işlemlerini aç", "Open staff audit"), () =>
           navigate("audit", true),
         ),
       );
+    }
+    addShortcuts();
     const pages = [
       ["overview", t("Genel bakış", "Overview"), home],
       ["keys", t("API anahtarları", "API keys"), credentials],
@@ -1690,18 +1708,21 @@ export async function applications(ui, user, controls, navigate, appView) {
     const grants = user.management
       ? box(
           "card",
-          el(
-            "h2",
-            t("İlk uygulamanızı hazırlayın", "Prepare your first application"),
-          ),
+          el("h2", t("Uygulama kurulumu", "Application setup")),
           el(
             "p",
             t(
-              "Henüz bir ürün bağlı değil. Uygulama adını ve sorumlu ekibi kaydedin. Gönderici ve bağlantı izinleri kurulumda doğrulanır. v2 için şablon ve işletme kotası isteğe bağlıdır.",
-              "No product is connected yet. Save the name and owner. Setup verifies senders and connection permissions. Templates and business quotas are optional in v2.",
+              "Uygulama adını ve sorumlu ekibi kaydedin. Gönderici ve bağlantı izinleri kurulumda doğrulanır. v2 için şablon ve işletme kotası isteğe bağlıdır.",
+              "Save the name and owner. Setup verifies senders and connection permissions. Templates and business quotas are optional in v2.",
             ),
           ),
           environment(),
+          hint(
+            t(
+              "Yönetici taslağı kaydeder. İşletmeci ağ ve kimliği doğrular. Yayın sahibi kurulumu imzalar. Gönderimsiz bağlantı testinden sonra etkinleştirme ayrıca onaylanır.",
+              "An administrator saves a draft. The operator verifies network and identity. The release owner signs the installation. Activation requires separate approval after a connection check without delivery.",
+            ),
+          ),
         )
       : ui.applicationList(true);
     const choices = [...grants.querySelectorAll(".application-choice")];
@@ -1738,8 +1759,8 @@ export async function applications(ui, user, controls, navigate, appView) {
       hint(
         user.management
           ? t(
-              "Kurulum isteği erişim açmaz veya e-posta göndermez.",
-              "Setup requests do not grant access or send email.",
+              "Bu liste taslakları ve talepleri gösterir. Bağlı uygulamaları doğrulamak için Genel görünüm’de Platform sağlığına bakın. Kurulum isteği gönderimi başlatmaz.",
+              "This list contains drafts and requests. Check Platform health on the dashboard to verify connected applications. Setup requests do not start delivery.",
             )
           : t(
               "Seçili uygulamanın ayarları ve bu uygulamadan başlattığınız kurulumlar. Kurulum tamamlandığında yukarıdaki listeden yeni uygulamaya geçin.",

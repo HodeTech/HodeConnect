@@ -651,3 +651,79 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 **29 Aralık · ikinci inceleme · Codex · M7-01…03, T111–113.** Aynı makinedeki yalıtılmış PostgreSQL rollerinde imzalı etkin işçi sentetik SES adaptörüne bir çağrı yaptı. Aynı anahtar tek maliyet kaydı bıraktı. Kanıt sırası değişen yenileme ve duraklatılmış sertifika geçişi başarılı oldu. Eski çift reddedildi. Kota okumasında yetki süresi dolunca yeni kabul ve rezervasyon oluşmadı. [Panel testi](../../scripts/portal-check.mjs) kapalı ticari kayıt, etkin izinler ve iki dilde sağlayıcı yönlendirmesini doğruladı. Ticari sağlayıcı ekranı için sentetik rapor kullanıldı. [İncelenen revizyon ve ölçümler](phases/07-campaigns/implementation.md#yerel-doğrulama-kaydı) yalnız geliştirme ortamına aittir. Saha ve insan onayı açık.
 
 **30 Aralık 2026 · M7-01…03 · Codex · PR #10 ikinci inceleme.** [14 senaryonun ayrı karşılıkları](phases/07-campaigns/implementation.md#pr-10-ikinci-inceleme) T111’de imzalı kurulum ve panel kilidini, T112’de özgün denemenin sonuçlandırılmasını, T113’te ticari API ve işçi uyarılarının ayrımını kapsar. Yerel doğrulama üretim onayı sağlamaz.
+
+## PR 10 merge
+
+**30 Aralık 2026 · Codex · M7-01…03, T111–113 · M4f-03, M4f-15, M4f-16, T88, T100–101.** [PR #10](https://github.com/HodeTech/HodeConnect/pull/10) saat 01.54’te (TSİ) [`5d57c66`](https://github.com/HodeTech/HodeConnect/commit/5d57c667176f34ecc66a6bca0a05b4d7bc445f70) ile `main` dalına alındı. Son PR commit’i `bcdac96` ile dosya ağacı aynı. [M7’nin üç geliştirmesi](phases/07-campaigns/README.md) ve sentetik doğrulaması tamamlandı. Saha kabulü beklediği için durum `local` kalır.
+
+- **Kontroller.** [PR](https://github.com/HodeTech/HodeConnect/actions/runs/52629383352) ve [development](https://github.com/HodeTech/HodeConnect/actions/runs/52629374008) doğrulamaları geçti. [Ana dal doğrulaması](https://github.com/HodeTech/HodeConnect/actions/runs/52631742696) da geçti. Altyapı şablonları, tarayıcı, şifreli geri yükleme, sentetik yük, izleme ve temiz yayın paketi sınandı. Son PR commit’inde CodeRabbit istek sınırına, Sourcery değişiklik boyutu sınırına takıldı. Bu iki otomatik inceleme için onay kaydedilmedi.
+- **Kalite · M2-09, M4e-17.** [PR kalite kapısı](https://github.com/HodeTech/HodeConnect/runs/162864178758) sıfır bulguyla geçti. [Ana dal kalite kapısı](https://github.com/HodeTech/HodeConnect/runs/162872374357) geçti. [Önceki 77 kaydın](#pr-9-merge) 14’ü kapandı. [Ana dalda](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main) yeni kayıt yok. 63 bakım kaydının 50’si SQL geçişleri, altısı işlev karmaşıklığı, dördü özel ağ adresleri, ikisi klavye erişimi, biri JSON testiyle ilgili. İnceleme bekleyen güvenlik noktası yok.
+- **Yerel kontroller.** `pnpm verify` ile 370 servis testi ve 10 araç testi geçti. `pnpm docs:change` denetimi hem `origin/main` hem `origin/development` tabanıyla geçti. 17 faz, 131 görev, 116 kabul senaryosu ve 46 uygulama kaydı denetlendi.
+- **Sürüm.** [Temiz derlemeler, özetler ve geri dönüş](phases/07-campaigns/implementation.md#birleşmiş-sürüm) REST v2 2.2.0, personel 1.6.0 ve aynı SQL paketiyle doğrulandı. Ticari akış oluşturulduysa önceki çalıştırılabilir sürüme dönmeyin.
+- **Ürünler.** [Geçici kopyalarda](phases/04f-fleet/step6.md#pr-10-uyumluluğu) Relavium Portal’ın 7 testi ve UptimeFinch’in 30 örneği geçti. İki ürünün kalıcı sürüm sabitlemesi ve kendi CI sonuçları bekleniyor.
+- **Açık kabul.** [M4f kurulumu](phases/04f-fleet/README.md#üretime-geçmeden-önce), M4 saha kabulü, M4f-10 gerçek DKIM kapsamı, M6-06 iptal ve uzlaştırma, ürün izni, sağlayıcı yeterliliği, ticari kapasite ve bağımsız durdurma aynı sürüm ve ortamda kanıtlanmalı. [Ticari trafik](../runbooks/commercial.md) için yayın ya da gerçek gönderim onayı verilmedi.
+
+<a id="iki-özel-cx23"></a>
+
+## İki özel CX23
+
+31 Aralık 2026 · M4d-14, M4d-04, M4d-12, M4d-13, M4f-02, M4f-04…07, M4f-13…15 · Platform ve operasyon · [Karar 0025](../decisions/0025-two-cx23.md) · [Deney planı ve hedefler](phases/04d-application-access/two-host.md)
+
+| Senaryo | Deney | Beklenen sonuç |
+| --- | --- | --- |
+| T117 | İki boş CX23’ü üçüncü makine ve ortak proje erişimi olmadan kur. Süreli yetkileri ve iki yönlü arşivi doğrula. A ve B kaybını ve geri yüklemeyi yalıtılmış yerel örneklerde sına. | İki bağımsız yönetim yolu, ayrı kimlik ve veri, imzalı boş envanter, kapalı ürün ağı, dışarıya ulaşan alarm, ölçülen yerel sonuçlar ve hedefte ölçülmeyen kayıp ile kurtarma süresi ayrı kaydedilir. Eski yetki ve belirsiz teslimat tekrarlanamaz. |
+
+**Plan incelemesi · Codex.** Tek ve dört sunuculu şablonlar, ağ kuralları, ilk yayın koşulları, kapasite ve yedek sınırları karşılaştırıldı. T52 ve T60 önceki profilin kapsamını korur. T117 için uygulama, gerçek sunucu, yük, yedek, kurtarma, bağımsız karar ve gönderim kanıtı açık. Eski saha kayıtları bu deneyi karşılamaz.
+
+<a id="m4g"></a>
+
+## M4g · Ürünsüz platform ve taşıma yeterliliği
+
+31 Aralık 2026 · [M4g-01…12](phases/04g-production/README.md) · [Karar 0026](../decisions/0026-independent-operation.md) · Platform, güvenlik, veri, UX, operasyon ve yayın sahibi. **Yerel inceleme.** Her satır aynı sıradaki görevin geçme ölçütüdür. T117 ayrıca ortak kurulum kaydıdır.
+
+**1 Ocak 2027 · İşletmeci kararı.** T117–128 için kesinti, kaynak tükenmesi, yeniden kurulum ve hatalı durum senaryoları yalnız yalıtılmış yerel ortamda uygulanır. Ek kaynak ve 24 saatlik saha provası iptal edildi. Hedefte ayrılmış iki sunucunun kurulumunu, boş durumunu, güven zincirini, yetki yenilemelerini, alarm alıcısını ve arşiv akışını hizmet kesmeden ayrıca doğrula. Her kayıtta yerel sonuç, hedefte doğrudan gözlenen sonuç ve ölçülemeyen risk ayrı belirtilir. Yerel başarı, hedef kapasitesi veya kurtarma süresi taahhüdü vermez. T129 için ayrı onay gerekir.
+
+| Senaryo | Deney | Beklenen sonuç |
+| --- | --- | --- |
+| T118 | İmzalı boş kayıtla aç, sonra kayıp, bozuk, eski, başka ortama ait veya bekleyen işle çelişen kayıt dene. | Yalnız doğrulanmış boş envanter sağlıklı. Çelişkide yetki ve yeni aktarım kapalı, bağımsız alarm açık. |
+| T119 | Üç rol yöneticisini 0 ve 2 kapsamla başlat. Rol kaybı, ikinci süreç, aktarımdan önce ve sonra durma, geç olay dene. | Boşta dış erişim yok. Hata kapsamla sınırlı. Tek yetkili dönem, sıfır tekrar, kalıcı kanıttan sonra kuyruk onayı. |
+| T120 | İmajı değiştirmeden 0 → 1 → 2 → 1 → 0. Aynı anda iki yönetici, eski imza, yarım ağ değişikliği ve bekleyen iptal dene. | Tek geçerli nesil, bağımsız uzlaştırma, diğer uygulamada kesinti yok. Son kapsam kapanınca ürün yolu kapanır. |
+| T121 | TR/EN boş panel, taslak, imza, bağlantı, durdurma ve toparlanmayı klavye, mobil ve ekran okuyucuyla sına. | Veri eksikliği, sıfır ve arıza ayrı. İzin ve etkiler anlaşılır. Kayıp yanıtta aynı işlem bulunur. |
+| T122 | İki temiz makineyi aynı tanımla yeniden üret. Fazladan sunucu, silme, yanlış proje ve yarım kurulum dene. | Sadece onaylı kaynaklar kurulur. İkinci plan boş. Ortak makine veya eski durum bağımlılığı yok. |
+| T123 | Yönetim, personel, bağlantı ve ürün yollarını iki IP ailesinde sına. Keycloak, WebAuthn, kasa kilidi ve iptal dene. | Yetkili yollar dışında erişim yok. Bir makine kapalıyken diğeri yönetilebilir. İptal edilmiş hak çalışmaz. |
+| T124 | İki DB, kasa ve dış kopyayı ayrı aç. Sakin trafik, eksik WAL, dolu disk ve eski iptal kararı dene. | Son geri okunabilen işlem ölçülür. Kopuk zincirde geçiş yok. Bağımsız tanıkla tek yazıcı, hak ve mesaj uzlaştırması sağlanır. |
+| T125 | İşletmeci cihazı kapalıyken en az iki yetki devri, kesik yenileme, süre bitimi, duraklatma ve soğuk açılış dene. | Taze kanıtla aynı haklar sürer. Kesinti izin genişletmez. Kilitli kasa insan müdahalesini açıkça bildirir. |
+| T126 | Sıfır envanter, beklenen tek örneğin kaybı, bütün serilerin kaybı ve iki makine kesintisi dene. | Gerçek boşluk yanlış alarm üretmez. Eksik gözlem bildirilir. Bağımsız alıcı, teyit, yedek yol ve kapanışın süreleri kayıtlı. |
+| T127 | Temiz ve ikinci imzalı yayını, bozuk makbuzu, yarım kurulumu ve eski onayı dene. | Gerçek VPN ile en az 900 saniye eksiksiz gözlem. İmza tek kullanımlı. Yalnız yönetim yazması ayrıca açılabilir. |
+| T128 | Yalnız yerelde sentetik yük, kesinti ve geri okuma dene. Ayrı 24 saatlik prova iptal edildi. Hedefte kesintisiz boş platform gözlemi yap. | [Kapasite ve kurtarma hedefleri](phases/04g-production/qualification.md) ölçülmediyse açıkça kaydedilir. Sızıntı, açıklanamayan kayıp ve tekrar yok. Üretimde sıfır ürün doğrulanır. |
+| T129 | Platform kabulünden sonra süreli yetkili deneme kapsamıyla ilk sağlayıcı ve ayrıca onaylı tek gerçek teslimatı doğrula. | API, sağlayıcı, alıcı, olay ve maliyet eşleşir. Belirsizlikte tekrar yok. Deneme yetkisi kaldırılmış ve boş durum doğrulanmış. |
+
+**Kapanış.** T117 ve T118–128 platformun saha kabulü için birlikte gerekir. T129 ayrıca gerçekleşmeden ilk sağlayıcı ve M4g kapanmaz. Bu satırlar hiçbir ürünün canlı kullanım iznini, M3 veya M4f kabulünü devralmaz. [Kapsam ve kanıt formu](phases/04g-production/qualification.md) her sürümde yenilenir.
+
+**Plan doğrulaması · 31 Aralık 2026 · Codex · M4g-01…12.** Node 22.23.1, pnpm 12.18.0, Python 3.12 ve yerel sentetik ortamda `pnpm verify` ile mevcut 370 servis ve 10 araç testi geçti. `pnpm docs:change` ile `origin/main` ve `origin/development` karşılaştırıldı. Görev sayıları, yeni senaryoların tekil eşleşmesi, faz bağımlılıkları ve doküman bağlantıları incelendi. Bu sonuç planın ve mevcut davranışın kontrolüdür. T117–129 için yeni uygulama, sağlayıcı ve saha kanıtı henüz yok.
+
+**M4g-01…04 · 31 Aralık 2026 · Codex.** [T118–121 yerel deneyleri](phases/04g-production/runtime.md) imzalı envanter, rol farkları ve eksik gözlemle sınırlıdır. Hedef kurulum ve ürün gönderimi açık kalır.
+
+**M4d-14 ve M4g-05…07 · 1 Ocak 2027 · Codex.** [T117, T122–124](phases/04g-production/hosts.md) için OpenTofu 1.13.13 ile yedi sahte plan ve yalıtılmış Ubuntu 24.04 üzerinde iki nftables kuralı, HAProxy kimlik yapılandırması, systemd birim söz dizimi ve şifreli örnek dosya geri okuması geçti. systemd deneyi servis başlatmaz. Temiz kurulum, gerçek kimlik ve tam geri yükleme bekliyor.
+
+**M4g-05…07, M4g-11 · 1 Ocak 2027 · Codex.** İkinci turda 13 sahte OpenTofu testi, dört ağ testi, gerçek yalıtılmış SSH deneyi, sanal WebAuthn ve PG16 zaman noktasına dönüş geçti. T128'de ayrı yük provası işletmeci kararıyla iptal edildi. T117 ve T122–124 için hedef kanıtı oluşmadı.
+
+**M4g-08…10 · 1 Ocak 2027 · Codex.** T125–127 yerel sentetik süre, boşluk, kayıp ölçüm ve yayın kararları doğrulandı. Saat, VPN, gerçek sağlayıcı, nöbet ve kurulum kabulü açık.
+
+**M4g-08…10 · 1 Ocak 2027 · Codex ilk inceleme.** PostgreSQL 16 ile iki yetki devri, iptal ve yayın kilitleri, temiz ve yarım kalmış yayın, ikinci sürüm ve imzalı dönüş sınandı. Grafana sorguları ve alarm söz dizimi doğrulandı. Hedefte SSO, seri sürekliliği ve bağımsız kanal ölçümü bekliyor.
+
+**M4g-08…10 · 1 Ocak 2027 · Codex ikinci inceleme.** T125–127 için yalıtılmış Linux yapılandırma, kesintili dosya değişimi, Grafana başlangıç ve OAuth yönlendirme, alarm sorguları ve PostgreSQL yayın dönüşü sınandı. İki bağımsız kaynaktan gerçek süre ve üretim yetki devri bekler.
+
+**1 Ocak 2027 · M4g-11, M4g-12 · T128, T129.** Codex yerel geliştirme. [Ölçüm kaydı](phases/04g-production/implementation.md) ve [işletim adımları](phases/04g-production/qualification.md). Ayrı uzun prova iptal edildi. Kısa sentetik yük, imza, tek hakkın iki oturumda tüketimi ve kapanış olumsuz örnekleri sınandı. Gerçek izin, ileti ve sağlayıcı sonucu yok. T117–129 saha kabulü açık.
+
+**1 Ocak 2027 · M4g-03, M4g-10…12 · T120, T127–129 · Codex.** [İkinci tur](phases/04g-production/implementation.md) bağımsız kurulum makbuzunu, sınırlı devri, imzalı çalışma dizinini, süresi geçmiş denemeyi ve geç sentetik feedback ile tek borcu doğrular. Gerçek hizmet yöneticisi, insan onayı, hedefte sürekli gözlem ve sağlayıcı faturası açık.
+
+**1 Ocak 2027 · M4g-01…12 · T117–129 · Yerel kapanış.** Codex, `development` üzerinde `20b0cb1` uygulama adayı. [Sekiz otomatik inceleme turu ve komut sonuçları](phases/04g-production/implementation.md) dört adıma göre kaydedildi. 370 hizmet, 62 araç testi ve iki makine için yerel doğrulama geçti. 12 görev `local` durumunda. Hedef sistem, canlı alıcı, insan onayı ve sağlayıcı sonucu için kabul verilmedi. Her yeni saha kararında sürüme özel kanıt gerekir.
+
+**1 Ocak 2027 · M4g-02, M4g-04…10, M4g-12 · T119, T121–127, T129 · Codex.** [PR 11 yerel doğrulaması](phases/04g-production/implementation.md#pr-11) ile 370 servis testi, 63 araç testi, ardından eklenen T119 kapanış testi, 13 OpenTofu senaryosu ve Linux üzerinde yalıtılmış arşiv aktarımı geçti. Korumalı kimlik dosyaları, geçersiz özetlerin reddi ve eksik ya da fazla gözlem kanıtı sınandı. Saha kabulü ve gerçek yayın açık.
+
+### PR 11 · İki inceleme raporu
+
+1 Ocak 2027 · M4g-01…12, M4d-14 · T117–129 · Codex. [Kararlar ve sınamalar](phases/04g-production/review.md) yerel ortam içindir. Personel 1.7.0, ürün REST v2 2.2.0 ve ayrı işletim şeması birlikte incelendi. [Saha kabulünde](phases/04g-production/qualification.md) gerçek çift, bağımsız alarm ve kurtarma, imzalı yayın ve tek deneme açık kalır. Yerel kontrol durumu bu satırların saha kararını değiştirmez.
+
+**1 Ocak 2027 · Codex · M4g-02…05, M4g-10, M4g-12 · T117, T119–122, T127, T129.** [Sonar incelemesinde](phases/04g-production/review.md#sonarcloud--c3234d9) HTTPS indirme ve arşiv özeti, deneme kimliğinin süresi, PostgreSQL aşamaları ve yalıtılmış ağ kontrolleri yerelde sınandı. Üretim onayı açık kalır.

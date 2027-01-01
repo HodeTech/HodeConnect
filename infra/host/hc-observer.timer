@@ -1,0 +1,8 @@
+[Unit]
+Description=HodeConnect observer maintenance cadence
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=8s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

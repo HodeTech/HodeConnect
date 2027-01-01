@@ -1,6 +1,7 @@
 // Wire shapes after JSON serialization. PostgreSQL bigint values stay strings.
 // Several actions deliberately return the same shape. The initiating command,
 // rather than a discriminator added to the response, selects the right schema.
+import { statusResponse } from "../dist/src/platform/status.js";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { fullScope, staffRole } from "../dist/src/platform/plan.js";
@@ -273,6 +274,7 @@ const applicationStatus = object(
   {
     scope,
     create: bool,
+    drafts: count,
     preview: maybe(preview),
     inventory: ref("Inventory"),
     items: array(
@@ -545,34 +547,37 @@ const actions = {
   applicationStatus,
   controls,
   report: either(ref("OperationsReport"), ref("FinanceReport")),
-  overview: object({
-    start: time,
-    end: time,
-    apps: array(
-      either(
-        object({ scope, status: one("management", "unavailable") }),
-        object({
-          scope,
-          synthetic: bool,
-          restriction: one("none", "disabled", "paused", "stopped"),
-          profiles: count,
-          lastApi: dateOrNull,
-          lastFeed: dateOrNull,
-          daily: array(
-            object({
-              day: { type: "string", format: "date" },
-              synthetic: bool,
-              total: count,
-              delivered: count,
-              pending: count,
-              attention: count,
-            }),
-            60,
-          ),
-        }),
+  overview: object(
+    {
+      start: time,
+      end: time,
+      apps: array(
+        either(
+          object({ scope, status: one("management", "unavailable") }),
+          object({
+            scope,
+            synthetic: bool,
+            restriction: one("none", "disabled", "paused", "stopped"),
+            profiles: count,
+            lastApi: dateOrNull,
+            lastFeed: dateOrNull,
+            daily: array(
+              object({
+                day: { type: "string", format: "date" },
+                synthetic: bool,
+                total: count,
+                delivered: count,
+                pending: count,
+                attention: count,
+              }),
+              60,
+            ),
+          }),
+        ),
       ),
-    ),
-  }),
+    },
+    { platform: shape(statusResponse) },
+  ),
   trace: object({
     items: array(
       object({

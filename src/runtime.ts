@@ -1,3 +1,4 @@
+import { trialConfig } from "./platform/trial.js";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -184,9 +185,14 @@ function delivery({
       apps[0]?.route.type !== "ses-sandbox")
   )
     throw new Error("Console dispatch requires a private mailbox worker");
+  const trial = trialConfig(process.env.HC_TRIAL, isolated, HC_MODE, apps);
   const deployment =
     isolated && HC_MODE !== "all"
-      ? ({ role: HC_MODE, epoch } as const)
+      ? ({
+          role: HC_MODE,
+          epoch,
+          ...(trial && { trial }),
+        } as const)
       : undefined;
   const vault = secrets
     ? mountedVault(secrets, HC_MODE === "intake")

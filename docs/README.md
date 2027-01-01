@@ -1,8 +1,12 @@
 # HodeConnect dokümantasyonu
 
-**M7 geliştirme sürümü** · [Ticari e-posta](integrations/subscriptions.md) ayrı kapsamda ve varsayılan kapalı. REST v2 2.2.0 ve personel API’si 1.6.0 için [yerel kanıt ve saha gereksinimleri](roadmap/phases/07-campaigns/implementation.md).
+**[M4g · Bağımsız üretim işletimi](roadmap/phases/04g-production/README.md) yerelde doğrulandı.** Saha kabulü, kapasite ve kurtarma ölçümleri açık. İki özel CX23 üzerinde önce uygulama bağlı olmadan HodeConnect’i, ardından ilk sağlayıcıyı doğrulayacağız. Ürünler ayrı ayrı bağlanacak. [Kabul ölçütleri](roadmap/acceptance.md#m4g)
 
-**29 Aralık 2026 · [PR #9](roadmap/acceptance.md#pr-9-merge) ile M6’nın beş e-posta görevi `main` dalına alındı.** [Birleşmiş sürüm](roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) `b8dcfdb`, REST v2 sözleşmesi 2.1.0 ve personel API’si 1.5.0 kullanır. [Toplu kabul](integrations/batch.md) ve [imzalı olay bildirimleri](integrations/notifications.md) ayrı izinle açılır. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ürünlerin kendi CI doğrulaması, gönderime kapalı kurulum ve saha kabulüdür. SMS kapsam dışındadır.
+**31 Aralık 2026 · [İlk üretim kurulumu](roadmap/phases/04d-application-access/two-host.md)** iki özel CX23 üzerinde planlandı. [Mimari](decisions/0025-two-cx23.md) ve [saha kabulü](roadmap/acceptance.md#iki-özel-cx23) uygulamadan önce incelenir.
+
+**30 Aralık 2026 · [PR #10](roadmap/acceptance.md#pr-10-merge) ile M7’nin üç e-posta görevi `main` dalına alındı.** [Birleşmiş sürüm](roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) `5d57c66`, REST v2 **2.2.0** ve personel API’si **1.6.0** kullanır. [Ticari e-posta](integrations/subscriptions.md) ayrı kapsamda ve varsayılan olarak kapalıdır. İzin ve alıcı tercihleri üründe kalır.
+
+[PR #9](roadmap/acceptance.md#pr-9-merge) ile gelen [toplu kabul](integrations/batch.md) ve [imzalı bildirimler](integrations/notifications.md) ayrı izinlerle kullanılabilir. [Sıradaki işler](roadmap/README.md#sıradaki-işler) bağımsız platform kurulumu ve saha doğrulamasıyla başlar. SMS kapsam dışındadır.
 
 **[Uygulama entegrasyon standardı](integrations/README.md)** · [Şablon oluşturma](integrations/template-library.md) · [Hata yönetimi](integrations/operations.md) · [Gözlemlenebilirlik](integrations/observability.md) · [Özel ağ ve mTLS](integrations/network.md) · [Ürün teslim formu](integrations/template.md) · [Olaylar ve kurtarma](integrations/events.md)
 
@@ -16,7 +20,7 @@
 
 [**Güncel fazlar ve işler**](roadmap/README.md) · [**API’ye bağlan**](integration.md) · [**Operasyon müdahalesi**](runbooks/access.md)
 
-[PR #6 yönetim yayını](roadmap/acceptance.md#pr-6-merge-and-manual-management) panel ve kapalı taslakları kapsar. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ürün depolarında sürüm sabitleme, ilk ürün kararı ve gerçek ortamda yapılacak doğrulamalardır.
+[PR #6 yönetim yayını](roadmap/acceptance.md#pr-6-merge-and-manual-management) panel ve kapalı taslakları kapsar. [Sıradaki işler](roadmap/README.md#sıradaki-işler) önce sıfır ürünle çalışma ve bağımsız kurtarma kanıtını kapsar.
 
 ## Ürün ve platform sorumlulukları
 

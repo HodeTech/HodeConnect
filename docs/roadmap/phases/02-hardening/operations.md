@@ -280,3 +280,7 @@ The [local suites](#pr-3-review) passed, including Tab access at 320, 390 and 14
 26 December 2026 · M2-09 · T12, T13, T46. The owner accepted [S5332 at line 20](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main&issues=AaKuKEoh-MTZd__FjR3K&open=AaKuKEoh-MTZd__FjR3K) for the [isolated proof](../../../../scripts/observe-proof.mjs). HTTP is present. The script requires the demo network, refuses private mode, pins destinations and rejects redirects. The catalog fixture sends its generated credential only over loopback. [Network checks](../../../../checks/observability.py) require internal Compose networking. Reopen the finding before changing isolation or data classification. No rule or quality threshold changed.
 
 The SonarCloud API returned Accepted, one comment and a passing new-code security rating. The [same GitHub check](https://github.com/HodeTech/HodeConnect/runs/160312064306) changed to success. [Publication](../../acceptance.md#pr-5-merge) remains separate.
+
+## PR 11 maintenance
+
+1 January 2027 · M2-09 · [Source and verification record](../04g-production/review.md#ana-dal-bakımı). Preserve the historical SQL bundle. The two fresh host scripts are separately installed and tested against PostgreSQL.

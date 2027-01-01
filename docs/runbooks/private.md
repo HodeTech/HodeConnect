@@ -4,6 +4,8 @@
 
 **Product integration.** The [REST v2 connection guide](../integrations/network.md) defines the client files, required scope header, capability discovery and two-step check. The [messaging registry](../../src/messaging/settings.ts) accepts only `sink` and `ses-production` routes for this API. Simulator evidence below does not qualify a product route. A management-only installation has no product listener. Verify the signed binding, active rights and separate delivery approval before admitting traffic.
 
+**Dedicated production pair.** Use the [pair procedure](../roadmap/phases/04g-production/hosts.md) and [renewal procedure](../roadmap/phases/04g-production/operations.md) for M4g. Keep single-host credentials, services and test routes outside that installation.
+
 ## Provision and start
 
 1. Freeze ingress and outbound mail. Follow the [migration order](../engineering/delivery.md). Create four distinct non-owner logins without inheritance, role memberships, administrative privileges, schema creation or RLS bypass. Grant database connection and public schema usage. Apply [roles.sql](../../db/roles.sql) once under the migration owner. Keep the [operator](access.md) separate. Remove the combined development login from a private installation. Verify role isolation, forced policies and rollback with no active transport.

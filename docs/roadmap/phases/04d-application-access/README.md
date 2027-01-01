@@ -8,7 +8,7 @@
 
 [Karar 0016](../../../decisions/0016-application-access.md) yerel uygulamayı kapsar. Ürün ekibinin sağlayıcı hesabına erişmesi gerekmez. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
 
-**Üretim tercihi · M4d-04.** [Tek CX23, maliyet ve CX33’e geçiş](infrastructure.md) düşük hacimli ilk ürünün hedefidir. Önceki dört VM yerleşimi alternatif olarak kalır. Tek sunucu arızasının etkisi, saha ölçümleri ve geri yükleme süresi M4d-12’de değerlendirilir. [Tek VM profili](../../../../infra/single/main.tf) bağımsız durumda çalışır.
+**1 Ocak 2027 · M4d-14.** [İki özel CX23 ile sıfırdan kurulum](two-host.md) güncel hedeftir. A uygulama ve kendi veritabanını, B kimlik, kasa, izleme ve yedekleri çalıştırır. Ortak makine kullanılmaz. [Karar 0025](../../../decisions/0025-two-cx23.md) ve [T117](../../acceptance.md#iki-özel-cx23) planı tanımlar. Aşağıdaki önceki teslimatlar yeni hedefin saha kanıtı sayılmaz.
 
 [Mimari karar 0016](../../../decisions/0016-application-access.md) · [Panel ve API](portal.md) · [Hetzner, VPN ve kimlik](infrastructure.md) · [DNS ve sağlayıcı seçimi](providers.md) · [Bağlantı, durdurma ve kabul](qualification.md) · [T49–60](../../acceptance.md#m4d-plan)
 
@@ -25,8 +25,8 @@
 | Karar | Uygulama | Doğrulama |
 | --- | --- | --- |
 | Uygulama oluşturma | Mevcut `admin` rolüne yalnız yetkili olduğu proje ve ortamda oluşturma izni ver. Kapsam içindeki rutin işlerinde ikinci çalışan onayı arama. | 1. adımda yerel rol denetimi geçti. Gerçek dizin bekleniyor. |
-| Üretim boyutu | Bir CX23 ile başla. İhtiyaç ölçülürse CX33’e geç. Helsinki’deki mevcut CX23 korumaya alındı. | Proje ayrımı tamamlandı. Kapasite ve kurtarma provası açık. |
-| Ağ ve sır hizmeti | Mevcut kurumsal altyapı varsa koşulları karşılaştır. WireGuard aynı sunucuda. Kurumsal kimlik, kasa, bağımsız alarm ve yedek dışarıda. Ortak hizmetlerin maliyetini ayrıca doğrula. | 2. adımın saha kurulumu |
+| Üretim boyutu | İki özel CX23 ve her ikisinde Hetzner Backup önerisi. Üçüncü makine için ölçülmüş ihtiyaç gerekir. | M4d-14 için [yerel çift kontrolleri](../04g-production/review.md#sonarcloud--c3234d9) geçti. Saha kabulü açık. |
+| Ağ ve sır hizmeti | Yeni özel ağ, WireGuard, B’de HodeConnect’e özel Keycloak ve OpenBao. Ayrı yönetim girişi ve dış alarm. | M4d-14 saha kurulumu |
 | Gönderici adresi | Kök alanlardaki `info@…` isteğini korumak için gelen posta ve mevcut alt alan şartını çöz. İlk deneme için yanıta açık ayrı alt alan önerisini incele. | M3 gönderici kararı |
 | AWS hesabı ve kapsamı | Mevcut onay staging geçmişi olan hesaba ait. M4 bağımsız hesap kuralını koru. Yeni hesabın uygunluğunu ayrıca doğrula. | Üretim planını bağlamadan önce |
 | Sağlayıcı değişimi | DNS kayıtlarının yönetimi ve gönderici yetkisi ayrı. M4d’de seçim ve sentetik geçiş, M5’te gerçek Zoho CPaaS. | 3. adımda sentetik geçiş doğrulandı. Canlı kabul açık. |
@@ -48,8 +48,9 @@
 | M4d-11 | blocked | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [✓ Tamamlandı · Olay yönetimi](qualification.md) |
 | M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [✓ Tamamlandı · PR 4 incelemesi ve saha kararı](pr4-review.md) |
 | M4d-13 | blocked | Platform ve operasyon. İlk üründen önce yönetim kurulumu, [Keycloak](production.md#personel-dizini), [SES oturum yenilemesi](production.md#pr-5-oturum-yenileme-incelemesi), gönderici seçimi ve tek yetkili işletim | T09, T15, T19, T41, T42, T46, T52, T57, T60 | [Kurulum, imaj, oturum yenileme ve üretim geçişi](production.md) |
+| M4d-14 | blocked | Platform ve operasyon. İki temiz CX23, yeni kimlik ve kasa, özel bağlantılar, iki yönlü şifreli arşiv, bağımsız kurtarma ve kapalı yayın | T17, T41, T48, T52, T60, T87, T89, T100, T117 | [İki sunucunun kurulum ve test planı](two-host.md) |
 
-## Dört teslim adımı
+## İlk dört teslim adımının tarihsel kapsamı
 
 Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, geçiş, olumsuz durumlar, ölçüm ve kılavuz birlikte incelenir. Uygulama commit’inin ardından iki ayrı inceleme turu, doğrulanan bulguların düzeltmeleri ve [kanıt kaydı](../../../engineering/change-template.md) gerekir. Saha yetkisi yoksa yalnız yerel kapsam doğrulanabilir.
 
@@ -58,9 +59,9 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 | 1 | 01–03 | Yetkili yönetici iki üründen birine taslak açar, kapalı ortam oluşturur, yalnız kendi gönderici ve şablonunu seçer. Boş, eski ve çakışan kayıttan dönülür. | Yanlış kapsama erişim, sessiz yetki artışı, kayıp düzenleme |
 | 2 | 04–06 | Yetkili özel istemcilerden kimlik edinme, yeni bağlantıya geçiş ve iptal. Önce yalıtılmış laboratuvar, sonra onaylı test ağı. | Açık hizmet portu, kilitlenme halinde bağımsız kurtarma yokluğu, yeniden yetkilenen eski kimlik |
 | 3 | 07–09 | İki sentetik sağlayıcı ile seçim ve dönüş, iki ürünle eşzamanlı bütçe, SES durum değişikliği ve eksik geri bildirim provası | Çakışan DNS, tekrar teslim, paylaşılan kotanın aşılması, yetkisiz canlı yol |
-| 4 | 10–12 | Gerçek ağda iki sentetik istemci, tek CX23 ile yük ve kesinti, CX33 geçiş provası, yalıtılmış geri yükleme ve imzalı karar | Kaybolan iptal, belirsiz teslimin tekrarı, ölçülmemiş kurtarma veya kritik kullanıcı hatası |
+| 4 | 10–12 | İki sentetik istemciyle [M4g yük, kesinti ve kurtarma planı](../04g-production/qualification.md). Tek CX23 ve CX33 büyütme deneyi önceki profilin kaydıdır. | Kaybolan iptal, belirsiz teslimin tekrarı, ölçülmemiş kurtarma veya kritik kullanıcı hatası |
 
-**Saha başlangıcı.** [Envanter kaydındaki](infrastructure.md) mevcut CX23’ü yeniden oluşturma. Sunucu ayrı projeye taşındı. Proje ve makine eşleşmesini dağıtım öncesinde yeniden denetle. M0-02…04 bütçe, veri ve operasyon kararlarını, proje ayrımını, onaylı ağ uçlarını ve bağımsız kurtarma erişimini doğrulamadan ağ kurallarını uygulama veya ücretli kaynak açma.
+**Saha başlangıcı.** [M4g](../04g-production/README.md) boş platformu ve sağlayıcı deneyini ürün bağlantılarından önce ele alır. [M4d-14 planıyla](two-host.md) ayrılmış iki temiz sunucuyu hedefleyin. Ayrı 24 saatlik prova iptal edildi. T117 saha kanıtı ve kapasite kararı açık. M0-02…04 bütçe, veri ve operasyon kararlarını, proje ayrımını, onaylı ağ uçlarını ve bağımsız kurtarma erişimini doğrulayın. İlk kurulumun yetkilerini ve yedeklerini bu yeni ortamda ayrı doğrulayın.
 
 **Çıkış sırası.** M0, M2, M2b, M2c ve M3 kabulü ile [M4d-12 saha kanıtı](qualification.md) gerekir. M4c’nin kimlik, ortam ve yayın kontrolleri aynı ortamda fiilen doğrulanır. M4c’nin tüm faz olarak kapanması M4b’ye bağlı olduğundan ön koşul yapılmaz. M3 sağlayıcı testleri ve M4d provaları gerçek ürün bağlamadan, sentetik istemciyle yapılır. Ardından [M4-01…03](../04-rollout/README.md) kapsamında ilk gerçek uygulama bağlanır. M4-04 ayrı süre, alıcı ve harcama kararı gerektirir.
 

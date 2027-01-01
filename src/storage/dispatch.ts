@@ -423,6 +423,24 @@ async function checkAfterQuota(t: Tx, app: App, r: Job, clock: () => number) {
     return;
   return true;
 }
+// Only a positive quota decision can proceed to reserve. A missing result
+// after waiting means the gate or deadline must be checked on a later poll.
+async function quotaDecision(
+  t: Tx,
+  app: App,
+  r: Job,
+  cost: number,
+  limits: Capacity,
+  position: Position,
+  clock: () => number,
+) {
+  if (!app.messaging) return true;
+  const wait = await quotaDelay(t, r, cost, limits, position);
+  if (wait) return wait;
+  if (t.epoch !== undefined || t.commercialUntil !== undefined)
+    return checkAfterQuota(t, app, r, clock);
+  return true;
+}
 async function reserveMail(
   t: Tx,
   app: App,
@@ -467,19 +485,24 @@ async function reserveMail(
     return { revoked: true };
   }
   if (t.now < r.due) return capacityWait;
-  if (app.messaging) {
-    const wait = await quotaDelay(t, r, cost, limits, position);
-    if (wait) return wait;
-    if (t.epoch !== undefined || t.commercialUntil !== undefined) {
-      const decision = await checkAfterQuota(t, app, r, clock);
-      if (decision !== true) return decision;
-    }
-  }
+  const decision = await quotaDecision(
+    t,
+    app,
+    r,
+    cost,
+    limits,
+    position,
+    clock,
+  );
+  if (decision !== true) return decision;
   if (
     !(await reserve(t, limits, r.id, r.v2?.capacity ?? r.profile, mail, bytes))
   )
     return capacityWait;
   await move(t, r, "dispatching", "dispatch", { attempt });
+  return dispatchJob(r, mail);
+}
+function dispatchJob(r: Job, mail: ReturnType<typeof render>) {
   const pin = r.v2?.provider
     ? {
         provider: r.v2.provider,
@@ -511,6 +534,9 @@ async function retry(t: Tx, r: Row, due: Date) {
     ).rowCount
   )
     return move(t, r, "cancelled", "cancellation");
+  // A trial has one approved handoff. A failed final check or a throttle
+  // must not retain its payload and make another reservation on the next tick.
+  if (t.singleUse) return move(t, r, "failed", "dispatch");
   return move(t, r, "retry_wait", "dispatch", { due });
 }
 

@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+### 1 January 2027 · PR 11 quality gate
+
+- M4g-02…05, M4g-10, M4g-12 · Restrict OpenTofu downloads and redirects to HTTPS, share the inventory stage order across checks, and reject missing or malformed trial deadlines. [Verification and rollback](docs/roadmap/phases/04g-production/review.md#sonarcloud--c3234d9) include the separate main branch maintenance review.
+- M2-09, M4e-17 · Separate binding, quota, template and staff controls while retaining REST v2, keyboard access and historical migration checksums.
+
+### 1 January 2027 · PR 11 deployment review
+
+- M4g-01…12, M4d-14 · [Two review reports](docs/roadmap/phases/04g-production/review.md) cover the pair firewall rollback, private access, PostgreSQL archiving, isolated backups, supervision, atomic session renewal, release provenance and independent acceptance evidence. Install both control SQL files in the [documented order](docs/roadmap/phases/04g-production/qualification.md) on fresh hosts.
+- M4g-10 · Use the [dedicated local candidate build](docs/roadmap/phases/04g-production/qualification.md) for an exact AMD64 image comparison before signing. The hosted image and attestation flow is unchanged.
+- Staff 1.7.0 now reports server time and full draft counts. Install the matching collector, inventory marker, server and dashboard. Product REST v2 remains at 2.2.0. No infrastructure, provider or delivery approval.
+- [SonarCloud](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&pullRequest=11) recorded 37 fixed issues for `ac2270d`. The main branch had 63 open maintenance items at review time. A new analysis is required for subsequent revisions.
+
+### 1 January 2027 · M4g PR review
+
+- M4g-02, M4g-04…10 · [Review follow-up](docs/roadmap/phases/04g-production/implementation.md#pr-11) fixes Keycloak import paths, isolates the privileged local test, and checks exact release observations. SIGTERM cancels the supervisor’s pending delay and prevents new starts. Use the [updated realm staging procedure](docs/roadmap/phases/04g-production/hosts.md) on a fresh pair. Those initial follow-up commits alone did not change either contract.
+
+### 1 January 2027 · M4g local implementation
+
+- M4g-01…04 · [Signed inventories and role supervisors](docs/roadmap/phases/04g-production/runtime.md) support an explicitly empty platform and isolated scope changes. Staff 1.7.0 exposes platform health to administrators. REST v2 remains at 2.2.0.
+- M4g-05…07, M4d-14 · [Two dedicated hosts](docs/roadmap/phases/04g-production/hosts.md) have a separate OpenTofu root, guarded plans for existing resources, private service configurations and encrypted peer archives.
+- M4g-08…10 · [Renewal and monitoring](docs/roadmap/phases/04g-production/operations.md) use independent checks. A signed archive, separate observer and VPN measurements govern the [release process](docs/roadmap/phases/04g-production/qualification.md). Application units check the selected build on restart.
+- M4g-11…12 · [Local tests](docs/roadmap/phases/04g-production/implementation.md) cover inventory changes, interruption, synthetic delivery and delayed feedback. A one-use SES trial requires its own signed decision, expiring credentials, one message and receipt reconciliation. The separate 24-hour rehearsal was cancelled. Production capacity, recovery time, deployment and provider approval remain open.
+
+### 31 December 2026 · Independent production operation planned
+
+- M4g-01…12 · [Four delivery steps](docs/roadmap/phases/04g-production/README.md) and [T118–129](docs/roadmap/acceptance.md#m4g) separate the two-host platform, first provider verification and later product onboarding. [Decision 0026](docs/decisions/0026-independent-operation.md) proposes scoped processes and signed configuration changes on a fixed image. No runtime, contract, deployment or access change.
+
+### 31 December 2026 · Dedicated production plan
+
+- M4d-14 · [Two new CX23 servers](docs/decisions/0025-two-cx23.md) for a clean installation with dedicated identity, secrets, monitoring and backup services. [T117](docs/roadmap/acceptance.md#iki-özel-cx23) covers recovery and service isolation. Planning only. No deployment or contract changes.
+
+### 30 December 2026 · PR #10 merged
+
+- M7-01…03 · [All three commercial email tasks](docs/roadmap/acceptance.md#pr-10-merge) merged into `main` at `5d57c66`. [Verified digests](docs/roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) cover REST v2 2.2.0, staff 1.6.0, source, package, SQL and local images. Service schema 015 and staff schema 004 remain unchanged. Keep commercial sending disabled pending field approval.
+- M4f-03, M4f-15, M4f-16 · [Two consumer rehearsals](docs/roadmap/phases/04f-fleet/step6.md#pr-10-uyumluluğu) passed in temporary copies. Each product still needs to pin and test the selected release in its own CI.
+
 ### 30 December 2026 · M7 PR review
 
 - M7-02, M7-03 · A detected primary change stops concurrent commercial settlement, including at the final commit check. Count the first commercial 503 after a baseline scrape for each operation, including validation.

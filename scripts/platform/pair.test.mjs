@@ -1,0 +1,193 @@
+import { fixture } from "./fixture.mjs";
+import { inspect } from "./inventory.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { publishPair, render } from "./pair.mjs";
+import { fingerprint } from "../../dist/src/platform/plan.js";
+import { tmpdir } from "node:os";
+import {
+  mkdtempSync,
+  realpathSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+const key = (n) => Buffer.alloc(32, n).toString("base64");
+const node = (id) => ({ id, name: "host-" + id, ip: "10.239.1." + (id + 1) });
+const machine = (n) => ({
+  ...node(n),
+  publicIf: "eth0",
+  privateIf: "eth1",
+  adminKey: key(n),
+  linkKey: key(n + 2),
+  sshPin: fingerprint(n),
+  users: {
+    resolver: 10,
+    ntp: 11,
+    archive: 12,
+    edge: 13,
+    automation: 14,
+    monitor: 18,
+    ...(n === 1
+      ? { panel: 15, sync: 16 }
+      : { vaultArchive: 17, prometheus: 19, alertmanager: 20 }),
+  },
+});
+const common = { project: "42", environment: "staging", location: "hel1" };
+const approved = fingerprint({ ...common, nodes: { a: node(1), b: node(2) } });
+const pair = {
+  ...common,
+  a: machine(1),
+  b: machine(2),
+  admin: "192.0.2.1",
+  staff: "192.0.2.2",
+  staffKey: key(5),
+  dns: "192.0.2.3",
+  ntp: "192.0.2.4",
+  relay: "192.0.2.5",
+};
+test("T122/T123 independent management and private WireGuard on both nodes", () => {
+  for (const side of ["a", "b"]) {
+    const output = render(pair, approved, side, fingerprint(pair));
+    const rules = output["host.nft"];
+    assert.doesNotMatch(rules, /51821|hc-product/);
+    assert.equal(rules.includes("51820"), side === "a");
+    assert.match(
+      rules,
+      /iifname "eth1" ip saddr 10\.239\.1\.[23] ip daddr 10\.239\.1\.[23] udp dport 51822/,
+    );
+    assert.match(
+      rules,
+      /meta skuid \{ 0, 14, 18(, 20)? \} ip daddr 192\.0\.2\.5 tcp dport 443/,
+    );
+    if (side === "b")
+      assert.match(rules, /meta skuid \{ 19 \} tcp dport 18447/);
+    assert.equal((rules.match(/policy drop/g) ?? []).length, 3);
+    assert.match(output["hc-link.conf"], /Endpoint = 10\.239\.1\.[23]:51822/);
+    if (process.env.HC_PAIR_PARSE)
+      writeFileSync(process.env.HC_PAIR_PARSE + "/" + side + ".nft", rules, {
+        flag: "wx",
+        mode: 0o600,
+      });
+  }
+  for (const invalid of [
+    { project: "43" },
+    { staff: "127.0.0.1" },
+    { b: { ...pair.b, privateIf: "hc-link" } },
+    { a: { ...pair.a, users: { ...pair.a.users, ntp: 13 } } },
+    { staffKey: pair.b.adminKey },
+    { a: { ...pair.a, privateIf: "eth0" } },
+    { b: { ...pair.b, id: 1 } },
+  ])
+    assert.throws(() =>
+      render(
+        { ...pair, ...invalid },
+        approved,
+        "a",
+        fingerprint({ ...pair, ...invalid }),
+      ),
+    );
+});
+
+test("T123 topology and per-service rules are independently pinned", () => {
+  const pin = fingerprint(pair);
+  assert.throws(() =>
+    render({ ...pair, staffKey: key(17) }, approved, "a", pin),
+  );
+  const files = render(pair, approved, "a", pin);
+  const rules = files["host.nft"];
+  assert.match(rules, /meta skuid 10 ip daddr 192.0.2.3 udp dport 53/);
+  assert.match(rules, /ip daddr 127.0.0.2 tcp dport 443 meta skuid != .*drop/);
+  assert.match(
+    rules,
+    /ip daddr 127\.0\.0\.1 tcp dport 8443 meta skuid != \d+ drop/,
+  );
+  assert.match(files["dnsmasq.conf"], /except-interface=lo/);
+  assert.match(
+    files["dnsmasq.conf"],
+    /metrics\.hodeconnect\.internal,10\.238\.10\.1/,
+  );
+  assert.match(files["haproxy.cfg"], /use_backend metrics if staff_metrics/);
+  assert.match(
+    files["haproxy.cfg"],
+    /server private_dashboard 10\.238\.30\.2:18449/,
+  );
+  assert.match(
+    rules,
+    /meta skuid \{ 13 \} tcp dport \{ 18443, 18444, 18449 \} accept/,
+  );
+  assert.doesNotMatch(files["haproxy.cfg"], /hc_products/);
+});
+test("T123 closed product handoff keeps dedicated management routes", () => {
+  const f = fixture(),
+    trust = f.trust;
+  trust.root.domain = "panel.hodeconnect.internal";
+  trust.root.issuer = "https://kimlik.hodeconnect.internal/realms/staff";
+  const initial = f.build(0);
+  trust.genesis = fingerprint(initial.decision);
+  const data = f.build(1, inspect(initial, trust)).decision;
+  data.products[0].plan.issuer = trust.root.issuer;
+  data.assignments[0].identity.plan = fingerprint(data.products[0].plan);
+  data.network.publicKey = key(23);
+  data.network.peers[0].publicKey = key(24);
+  const input = { ...pair, environment: "production" };
+  const approved = fingerprint({
+    ...common,
+    environment: "production",
+    nodes: { a: node(1), b: node(2) },
+  });
+  const product = { packet: f.signed(data), trust, digest: fingerprint(data) };
+  const output = render(input, approved, "a", fingerprint(input), product);
+  assert.match(output["host.nft"], /udp dport 51821 accept/);
+  assert.match(output["host.nft"], /18443, 18444/);
+  assert.match(output["haproxy.cfg"], /frontend hc_products/);
+  assert.match(output["haproxy.cfg"], /listen directory_local/);
+  assert.throws(() =>
+    render(input, approved, "b", fingerprint(input), product),
+  );
+  assert.throws(() =>
+    render(input, approved, "a", fingerprint(input), {
+      ...product,
+      digest: trust.genesis,
+    }),
+  );
+  if (process.env.HC_PAIR_PARSE) {
+    for (const [name, bytes] of Object.entries(output))
+      writeFileSync(process.env.HC_PAIR_PARSE + "/pair-" + name, bytes, {
+        flag: "wx",
+        mode: 0o600,
+      });
+  }
+});
+
+test("T122 network input must preserve the reserved A and B addresses", () => {
+  const nodes = { a: node(2), b: node(1) };
+  const swapped = {
+    ...pair,
+    a: { ...pair.a, ...nodes.a },
+    b: { ...pair.b, ...nodes.b },
+  };
+  assert.throws(() =>
+    render(
+      swapped,
+      fingerprint({ ...common, nodes }),
+      "a",
+      fingerprint(swapped),
+    ),
+  );
+});
+
+test("T117 failed network rendering leaves no partially published files", (t) => {
+  const root = realpathSync(mkdtempSync(tmpdir() + "/hc-render-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = root + "/network";
+  const files = render(pair, approved, "a", fingerprint(pair));
+  assert.throws(
+    () => publishPair(target, { ...files, "../invalid": "refused" }),
+    /Platform evidence/,
+  );
+  assert.deepEqual(readdirSync(root), []);
+  publishPair(target, files);
+  assert.throws(() => publishPair(target, files), /Platform evidence/);
+  assert.deepEqual(readdirSync(target).sort(), Object.keys(files).sort());
+});

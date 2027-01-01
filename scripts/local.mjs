@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-  existsSync,
-  mkdtempSync,
-  writeFileSync,
-  rmSync,
-  readFileSync,
-} from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -17,11 +11,8 @@ import { digest, randomToken } from "../dist/src/access/registry.js";
 import { v1Namespace } from "../dist/src/shared/protocol.js";
 import { startKeycloak } from "./keycloak/fixture.mjs";
 import { verifyLab } from "./upgrade-check.mjs";
+import { localDocker } from "./trusted-tool.mjs";
 
-const dockerEnv = {
-  HOME: process.env.HOME,
-  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
-};
 const ses = process.argv[2] === "ses";
 const keycloak = process.argv[2] === "keycloak";
 const web =
@@ -110,24 +101,14 @@ if (
     !preview.catalog)
 )
   throw new Error("Expected a synthetic catalog product");
-const dockerBinary = [
-  "/usr/bin/docker",
-  "/bin/docker",
-  "/usr/local/bin/docker",
-  "/opt/homebrew/bin/docker",
-].find(existsSync);
-if (!dockerBinary) throw new Error("Docker required");
+// Keep the pair checks, disposable DB and cleanup on the same local daemon.
+const { file: dockerBinary, env: dockerEnv } = localDocker();
+const dockerOptions = { argv0: "docker", env: dockerEnv };
 const docker = (...args) =>
-  execFileSync(dockerBinary, args, { env: dockerEnv, encoding: "utf8" }).trim();
-if (
-  !docker(
-    "context",
-    "inspect",
-    "--format",
-    "{{.Endpoints.docker.Host}}",
-  ).startsWith("unix://")
-)
-  throw new Error("Local Docker required");
+  execFileSync(dockerBinary, args, {
+    ...dockerOptions,
+    encoding: "utf8",
+  }).trim();
 const dir = mkdtempSync(join(tmpdir(), "hodeconnect-pilot-"));
 const nonce = randomBytes(32).toString("hex");
 const abort = new AbortController();
@@ -163,8 +144,11 @@ function stop(signal) {
   closeExplorer();
   if (child?.exitCode === null && child.signalCode === null && !child.killed) {
     child.kill("SIGTERM");
-    if (consoleDemo)
-      forceExit = setTimeout(() => child.kill("SIGKILL"), 5000).unref();
+    const stoppingChild = child;
+    forceExit = setTimeout(() => {
+      if (stoppingChild.exitCode === null && stoppingChild.signalCode === null)
+        stoppingChild.kill("SIGKILL");
+    }, 5000).unref();
   }
 }
 process.on("SIGINT", stop);
@@ -369,6 +353,7 @@ try {
       "hodeconnect.lab_nonce=" + nonce,
     ],
     {
+      ...dockerOptions,
       encoding: "utf8",
       env: { ...dockerEnv, POSTGRES_PASSWORD: adminPassword },
     },
@@ -401,7 +386,22 @@ try {
       for (const { name, password } of staffRoles)
         env[name.toUpperCase() + "_DB"] =
           `postgres://${name}:${password}@127.0.0.1:${port}/postgres`;
+    if (process.argv[2] === "test" || process.argv[2] === "platform") {
+      const admin = new Pool({
+        connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
+      });
+      try {
+        await (
+          await import("./platform/journal-check.mjs")
+        ).checkJournal(admin);
+      } finally {
+        await admin.end();
+      }
+    }
     if (restore) {
+      // The restore helper also invokes Docker as a subprocess.
+      process.env.DOCKER_HOST = dockerEnv.DOCKER_HOST;
+      delete process.env.DOCKER_CONTEXT;
       const { restoreDrill } = await import("./restore.mjs");
       const admin = new Pool({
         connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
@@ -611,7 +611,7 @@ try {
               "staff",
               "postgres",
             ],
-            { env: dockerEnv, maxBuffer: 16777216 },
+            { ...dockerOptions, maxBuffer: 16777216 },
           );
           const start = performance.now();
           await admin.query("create database recovered");
@@ -629,7 +629,7 @@ try {
               "-d",
               "recovered",
             ],
-            { env: dockerEnv, input: backup },
+            { ...dockerOptions, input: backup },
           );
           assert.equal(
             (

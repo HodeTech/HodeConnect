@@ -1,0 +1,27 @@
+[Unit]
+Description=HodeConnect inventory change receipt
+After=network-online.target
+[Service]
+Type=oneshot
+User=hc-observer
+WorkingDirectory=/opt/hc-control
+RuntimeDirectory=hc-step
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+LoadCredentialEncrypted=observer:/etc/hc/observer/signing.cred
+ExecStartPre=/usr/bin/grep -qx b /etc/hc/side
+ExecStart=/usr/bin/node scripts/platform/observer.mjs step
+TimeoutStartSec=7
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=160M
+TasksMax=32

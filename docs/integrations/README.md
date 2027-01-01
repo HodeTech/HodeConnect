@@ -1,5 +1,7 @@
 # HodeConnect entegrasyon standardı
 
+[İlk bağlantıdan önce](onboarding.md) platform sürümünü, hedef ortamı ve izinli yetenekleri işletmeciyle doğrulayın. [M4g](../roadmap/phases/04g-production/README.md) bağımsız kurulum araçları yerelde doğrulandı. Üretim kabulü, kapasite ve kurtarma ölçümleri açık. Bir ürüne ağ veya gönderim yetkisi vermez.
+
 [İzinli ticari e-posta](subscriptions.md) için ayrı kapsamı, gönderici sınıfını, iptal ve tercih akışını birlikte kurun. Ürün izin kararını ve kitleyi yönetir.
 
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
@@ -42,3 +44,9 @@ Abonelik iletileri için [tek tıklamayla ayrılma](subscriptions.md), gönderim
 ## Sağlayıcı geçişinde ürün davranışı
 
 [Sağlayıcı seçimi](../providers.md) platforma aittir. [v2](v2.md) isteğinde aynı gönderen profili, içerik, anahtar ve özgün gövdeyi koruyun. Sağlayıcı kimliği, bölgesi, API adresi veya anahtarı göndermeyin. Bunlar [operasyon ekibinin](../runbooks/zoho.md#hesap-ve-ağ) yönettiği bağlantı ayarlarıdır. Zaman aşımında yeni niyet üretmeyin. Mevcut durumu ve [olayları](events.md) uzlaştırın. Adresler v2 kurallarına göre taşınır. Operasyon ekibi adayın kapasite ve tarife değerlerini geçişten önce kontrol eder. Sağlayıcı bildirimi için üründe yeni bir uç açılmaz. [Zoho adayı](../runbooks/zoho.md) canlı gönderime açık değildir. Profil geçişi yalnız yeni niyetlere uygulanır. Aynı anahtar kabul edilmiş işi bulur. Bir profil bekletildiğinde `503` için [hata yönetimini](v2.md) izleyin. Kabul durumu belirsizse [özgün anahtarla sorgulayın](operations.md#kayıp-makbuzun-doğrulanması). Profil tekrar açıldığında da aynı niyetin anahtarını koruyun. Sağlayıcı değiştirmek için başka bir gönderenle tekrar denemeyin. Kodlanmış boyut ve tahmini maliyet sağlayıcı biçimine göre değişebilir. HodeConnect’i de başlatan yerel testlerde [şema geçişini](compatibility.md) kontrol edin.
+
+### Platform kabulü ve ürün erişimi
+
+[M4g kontrolü](../roadmap/phases/04g-production/qualification.md) işletmecinin geçici test kapsamı içindir. Ürün istemcileri aynı REST v2 sözleşmesiyle devam eder. Bakım sırasında yanıt kaybolursa yeni anahtar üretmeden [aynı niyet için kurtarma adımlarını](operations.md#kayıp-makbuzun-doğrulanması) izleyin. Deneme yetkisi, alıcı, ağ eşlemesi ve başarısı ürüne devredilmez. Bağlantı için [ürüne özel kabul kaydını](template.md) doğrulayın. Ürün koduna deneme hakkı, sağlayıcı veya yayın imzası eklemeyin. Sürüm değişiminde kendi erişiminiz ve v2 yetenekleriniz doğrulanana kadar yeni işi kapalı tutun.
+
+Deneme kapsamında belirsiz yanıt veya ret, yeniden gönderim izni vermez. Normal ürün istekleri için [kayıp makbuz rehberindeki](operations.md#kayıp-makbuzun-doğrulanması) aynı anahtarla yanıt kurtarma kuralları geçerlidir.

@@ -75,6 +75,28 @@ function requireHandoff(app: App, port: ProviderPort) {
   )
     throw new Error("Unsupported commercial handoff");
 }
+function settleDispatch(
+  store: Store,
+  app: App,
+  job: RenderedMail,
+  mail: RenderedMail,
+  port: ProviderPort,
+  result: DispatchResult,
+  rehearsal?: ReturnType<typeof rehearsalPort>,
+) {
+  if (result.outcome === "accepted") {
+    if (app.route.type === "sink" && port instanceof Sink)
+      return store.settleSink(app, mail, result.receiptId);
+    if (rehearsal)
+      return store.settleRehearsal(
+        app,
+        mail,
+        result.receiptId,
+        rehearsal.feedback(store.clock()),
+      );
+  }
+  return store.settle(app, job, result);
+}
 export async function dispatch(
   store: Store,
   app: App,
@@ -83,6 +105,10 @@ export async function dispatch(
   target?: string,
   alternative?: (revision: number) => ProviderPort,
 ) {
+  // Avoid reopening the transport session after the inventory trial expires.
+  // The database also enforces its own clock and the shorter spend window.
+  const trial = store.deployment?.trial;
+  if (trial && store.clock() >= trial.until) return false;
   // A committed reservation consumes rolling quota even when released.
   // Pin credentials first. No other work may rotate this serial worker's port.
   let port = "prepare" in source ? await source.prepare() : source;
@@ -94,6 +120,8 @@ export async function dispatch(
   let fence;
   let access: number;
   try {
+    if (trial && (pin?.provider !== "ses" || secondary))
+      throw new Error("Trial route mismatch");
     ({ port, rehearsal } = selectPort(
       store,
       app,
@@ -103,7 +131,7 @@ export async function dispatch(
       alternative,
     ));
     requireHandoff(app, port);
-    fence = await store.fence(app, mail.attemptId);
+    fence = await store.fence(app, mail.attemptId, mail);
     access = availableAccess(fence);
   } catch (error) {
     await releaseUnsent(store, app, job);
@@ -128,19 +156,6 @@ export async function dispatch(
     }
     measure?.(result);
   }
-  if (
-    app.route.type === "sink" &&
-    port instanceof Sink &&
-    result.outcome === "accepted"
-  ) {
-    await store.settleSink(app, mail, result.receiptId);
-  } else if (rehearsal && result.outcome === "accepted") {
-    await store.settleRehearsal(
-      app,
-      mail,
-      result.receiptId,
-      rehearsal.feedback(store.clock()),
-    );
-  } else await store.settle(app, job, result);
+  await settleDispatch(store, app, job, mail, port, result, rehearsal);
   return true;
 }

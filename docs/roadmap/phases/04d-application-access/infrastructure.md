@@ -1,5 +1,7 @@
 # Özel bağlantı ve iş yükü kimliği
 
+**31 Aralık 2026 · [İki özel CX23 ile ilk kurulum](two-host.md)** güncel üretim planıdır. Aşağıdaki kayıtlar kendi tarihlerindeki çalışmalar içindir. Yeni ortamda eski sunucu, veri, kimlik veya ortak servis kullanılmaz.
+
 M4d-04, M4d-05, M4d-06, M4d-12 · T01, T09, T12, T16, T19, T40, T52–54, T60. 25 Aralık 2026 · Yerel profil ve saha kurulum sırası. [M4c dağıtım sözleşmesi](../04c-platform/delivery.md), [özel çalışma kılavuzu](../../../runbooks/private.md) ve [karar 0016](../../../decisions/0016-application-access.md) birlikte uygulanır. Buradaki süreler saha için sınanacak tasarım hedefleridir.
 
 ## M4d-04 · Tek sunucuyla üretime başlangıç

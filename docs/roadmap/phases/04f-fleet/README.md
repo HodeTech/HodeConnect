@@ -30,13 +30,15 @@
 
 ## Üretime geçmeden önce
 
-29 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. [PR #9 ile birleşen sürümün](../06-service-mail/implementation.md#birleşmiş-sürüm) sahada kullanımı için şu kanıtlar gerekir.
+31 Aralık 2026 · [M4g](../04g-production/README.md) ile [iki özel CX23](../04d-application-access/two-host.md) üzerinde önce boş platform ve ilk sağlayıcı doğrulanır. Ürün bağlantıları bundan sonra ayrı yürür. Her ürün kendi adayını doğrular. İki ürünün birlikte CI kanıtı M4f’nin çoklu uygulama kabulünde aranır. İlk ürünü ikinci ürünün takvimine bağlamayın.
+
+30 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. [PR #10 ile birleşen sürümün](../07-campaigns/implementation.md#birleşmiş-sürüm) sahada kullanımı için şu kanıtlar gerekir.
 
 | Sıra | Sorumlu ve görev | Gereken kanıt |
 | --- | --- | --- |
-| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki ürün de dağıtım adayının kaynak revizyonu ve sözleşme özetini kendi deposunda sabitler, kendi CI’ında sınar ve sonucu hedef ortama bağlar. [PR #9 geçici kopyaları](step6.md#pr-9-uyumluluğu) yerel uyumu gösterir. [`c628fbf`](../05-portability/implementation.md#birleşmiş-sürüm) ve [önceki kopyalar](step6.md#pr-8-uyumluluğu) yalnız PR #8’in tarihsel kanıtıdır. |
-| 2 | Yayın sahibi · 04, 14 | Birleşmiş commit için doğrulanmış imaj, [imzalı ürün kararı](../../../runbooks/product-release.md), çalışan kurulumun yedeği ve güvenli geri dönüş. Kayıp penceresini ölç, otomatik dış yedek kapalıyken garanti verme. |
+| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. Bağlanacak her ürün dağıtım adayının kaynak revizyonu ve sözleşme özetini kendi deposunda sabitler, kendi CI’ında sınar ve sonucu hedef ortama bağlar. [PR #10 geçici kopyaları](step6.md#pr-10-uyumluluğu) yerel uyumu gösterir. [PR #9](step6.md#pr-9-uyumluluğu) önceki sürüme aittir. [`c628fbf`](../05-portability/implementation.md#birleşmiş-sürüm) ve [önceki kopyalar](step6.md#pr-8-uyumluluğu) yalnız PR #8’in tarihsel kanıtıdır. |
+| 2 | Yayın sahibi · 04, 14 | Birleşmiş commit için doğrulanmış imaj, [imzalı ürün kararı](../../../runbooks/product-release.md), çalışan kurulumun yedeği ve güvenli geri dönüş. İki sunucunun otomatik yedeklerini ve bağımsız kurtarma kopyasını geri okuyun. Kayıp penceresini ölçün. |
 | 3 | Operasyon · 05, 06, 13 | Hedefte özel ağ ayrımı, yetki iptali, kasa ve sertifika devri, bağımsız alarm teslimi. Yönetim erişimi ve diğer ürünler kesintisiz kalmalı. |
 | 4 | Operasyon ve ürün · 02, 07, 10, 15 | Hedefte 24 saat ölçüm, gerçek hesap, kimlik, DKIM ve geri bildirim hattı, iki yenileme, ayrı gönderim onayı ve kontrollü teslimat. Abonelik başlıklarını imzalı çıktıda doğrulamadan bu seçeneği açma. |
 
-[Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tek saha kaydıdır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.
+[Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tarihsel kanıt içerir. Yeni ortamda [T117](../../acceptance.md#iki-özel-cx23) ayrıca sınanır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.

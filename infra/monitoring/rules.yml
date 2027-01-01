@@ -1,0 +1,102 @@
+groups:
+  - name: dedicated
+    interval: 10s
+    rules:
+      - alert: PlatformInventoryMissing
+        expr: |
+          max (
+            absent(hc_inventory_timestamp_seconds) or (time() - hc_inventory_timestamp_seconds >= 30) or (hc_inventory_timestamp_seconds > time() + 2) or absent(hc_inventory_scopes)
+          )
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Inventory absent or stale. Hold changes and verify the independent head.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
+          }
+      - alert: PlatformSupervisorMissing
+        expr: |
+          max by (role) (
+            absent(hc_supervisor_timestamp_seconds{role="worker"})
+            or absent(hc_supervisor_timestamp_seconds{role="api"})
+            or absent(hc_supervisor_timestamp_seconds{role="intake"})
+            or (time() - hc_supervisor_timestamp_seconds >= 30)
+            or (hc_supervisor_timestamp_seconds > time() + 2)
+          )
+        labels: { severity: critical }
+        annotations:
+          { summary: "Verify all three supervisors including at zero scopes.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m" }
+      - alert: PlatformScopeMissing
+        expr: |
+          (hc_scope_expected == 1 unless on(role,slot) hc_scope_running == 1)
+          or (hc_scope_running == 1 unless on(role,slot) hc_scope_expected == 1)
+          or (hc_inventory_scopes * 3 != scalar(count(hc_scope_expected == 1) or vector(0)))
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Hold the affected scope and compare signed inventory with systemd.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
+          }
+      - alert: PlatformDependencyStale
+        expr: |
+          max by (task) (
+            absent(hc_last_success_seconds{task="alarm"})
+            or absent(hc_last_success_seconds{task="backup"})
+            or (time() - hc_last_success_seconds{task="alarm"} >= 120)
+            or (time() - hc_last_success_seconds{task="backup"} >= 300)
+            or (hc_last_success_seconds > time() + 2)
+            or label_replace(((hc_inventory_scopes > 0) unless on() (time() - hc_last_success_seconds{task="provider"} < 300)), "task","provider","","")
+          )
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Check independent paging, archived WAL and provider observations.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
+          }
+      - alert: PairScrapeMissing
+        expr: |
+          max by (job, side) (
+            absent(up{job="hc-pair",side="a"}) or absent(up{job="hc-pair",side="b"}) or (up{job="hc-pair"} != 1)
+          )
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Check the peer over the management path. Confirm independent paging.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
+          }
+      - alert: PairResourcePressure
+        expr: |
+          label_replace((hc_host_disk_ratio >= 0.70), "resource", "disk", "", "")
+          or label_replace((hc_host_free_ratio < 0.20), "resource", "memory", "", "")
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          {
+            summary: "Check available memory and disk before admitting new scopes.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "5m",
+          }
+      - alert: PairDiskCritical
+        expr: hc_host_disk_ratio >= 0.85
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Protect the last recoverable backup and inspect disk growth.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
+          }
+      - alert: PairHostSignalsMissing
+        expr: |
+          (up{job="hc-pair"} == 1 unless on(side) hc_host_disk_ratio)
+          or (up{job="hc-pair"} == 1 unless on(side) hc_host_free_ratio)
+        labels: { severity: critical }
+        annotations: { summary: "Verify host telemetry and disk access.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m" }
+      - alert: PairWatchdog
+        expr: vector(1)
+        labels: { severity: heartbeat }
+        annotations:
+          {
+            summary: "An independent receiver must detect absence of this signal within two minutes.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
+          }
+      - alert: PlatformChangePending
+        expr: |
+          max (
+            absent(hc_inventory_committed) or (hc_inventory_committed != 1)
+          )
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          {
+            summary: "Inventory is not committed. Reconcile the pending operation before continuing.", runbook_url: "https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g", respond_within: "2m",
+          }

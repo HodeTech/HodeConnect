@@ -27,7 +27,7 @@ git show "$ADAY:contracts/v2.openapi.json" | openssl dgst -sha256
 git archive --format=tar "$ADAY" | openssl dgst -sha256
 ```
 
-[Önceki birleşme](../roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) ve [M7 ölçümleri](../roadmap/phases/07-campaigns/implementation.md#yerel-doğrulama-kaydı) yalnız kendi revizyonları için geçerlidir. Aynı sürüm etiketiyle farklı sözleşme özetleri üretilebilir. Dağıtılacak adayın dosyalarını yeniden ölçüp onaylayın.
+[PR #10 birleşme kaydında](../roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) `5d57c66` için tam revizyonu, REST v2 dosyasının ve kaynak arşivinin ayrı özetlerini bulabilirsiniz. [PR #9 ölçümleri](../roadmap/phases/06-service-mail/implementation.md#birleşmiş-sürüm) yalnız önceki revizyon için geçerlidir. Aynı sürüm etiketiyle farklı sözleşme özetleri üretilebilir. Dağıtılacak adayın dosyalarını yeniden ölçüp onaylayın.
 
 Beklenen değerleri ayrı incelemede onaylayın. Testin bunları çalışırken güncellemesine izin vermeyin. Arşiv özeti seçilen dosyalara, arşivleme seçeneklerine ve Git sürümüne bağlıdır. Tüm kaynak için ölçülen değeri alt dizin arşivine uygulamayın.
 
@@ -63,4 +63,12 @@ Sanal saatle saklama deneyi yapan tek süreçli geliştirme laboratuvarında [te
 
 [TypeScript örneğini](../../scripts/integration/email.ts) kullananlar [yanıt doğrulayıcısını](../../scripts/integration/results.ts) ve [ortak sınırları](../../src/shared/batch.ts) aynı revizyondan almalıdır. Tekil çağrılar ve çekme dahil kendi CI’ınızda doğrulayın. Bildirim kurulacaksa [açık anahtarlı örneği](../../contracts/notification-vector.json) ve bozulmuş bir kopyasını da sınayın. Paket numarası değişmese bile sözleşme dosyası değiştiğinde özeti yenileyin.
 
-**M7 sözleşme sabitlemesi.** [İkinci inceleme](../roadmap/phases/07-campaigns/implementation.md#pr-10-ikinci-inceleme) sonrasında 2.2.0 ve personel 1.6.0 dosyalarının özeti değişti. İstemci kurulumunda sürüm etiketine ek olarak seçilen commit ve o dosyanın SHA-256 değerini doğrulayın. REST alanları değişmedi. Yalnız sunucu içi düzenlemelerde iki sözleşmenin özeti aynı kalsa bile yeni commit için arşiv ve paket özetlerini yeniden alın. Personel 1.6.0 istemcilerinde `controls.head` varsa veritabanı saatine göre hesaplanan `unexpired` alanını okuyun. Eski üreticiden alan eksik gelirse ayar erişimi varsaymayın. 503 için varsa `Retry-After` değerine uyun. [Ticari erişim](subscriptions.md) kesildiğinde önce mevcut niyetleri uzlaştırın.
+**M7 sözleşme sabitlemesi.** [Birleşen revizyonda](../roadmap/phases/07-campaigns/implementation.md#birleşmiş-sürüm) ilk incelemeye göre 2.2.0 ve personel 1.6.0 dosyalarının özeti değişti. İstemci kurulumunda sürüm etiketine ek olarak seçilen commit ve o dosyanın SHA-256 değerini doğrulayın. REST alanları değişmedi. Yalnız sunucu içi düzenlemelerde iki sözleşmenin özeti aynı kalsa bile yeni commit için arşiv ve paket özetlerini yeniden alın. Personel 1.6.0 istemcilerinde `controls.head` varsa veritabanı saatine göre hesaplanan `unexpired` alanını okuyun. Eski üreticiden alan eksik gelirse ayar erişimi varsaymayın. 503 için varsa `Retry-After` değerine uyun. [Ticari erişim](subscriptions.md) kesildiğinde önce mevcut niyetleri uzlaştırın.
+
+**M4g-01…04.** Ürün REST v2 2.2.0 aynı kalır. [Personel 1.7.0](../../contracts/staff.openapi.json) `overview` sonucunda yönetim yöneticisine isteğe bağlı `platform` döner. Örnek hata durumu `"platform":null`. Eksik değer, `verified:false` veya boş envanter uygulama kurma ya da gönderme yetkisi vermez. Ürünler panel uçlarına bağlanmaz.
+
+M4g-03 kurulumu kesilirse platform yöneticisi aynı kurulum kimliğini uzlaştırır. Ürün yeni bir ileti oluşturmaz. Halen kabul edilmiş isteklerin [özgün anahtarlarını koruyun](operations.md).
+
+Panelde son ölçüm görünürken bağlı portföy veya nesil doğrulanamıyorsa platform sorumlusunun incelemesini bekleyin. Hangi ürüne erişim olduğu güncel yetki denetiminden belirlenir.
+
+**M4g · İstemci regresyonu.** Yetki yayını, kota kararı ve şablon düzenleme için istek biçimleri aynı kalır. Bu bakım güncellemesi istemci üretimi gerektirmez. Sürüm denemesinde yetki yenilemesi sırasında bekleyen iletinin durumunu sorgulayın. [Olay sayfalamasında](events.md) aynı kapsamın imlecini koruyun. Paneldeki eski veya eksik ölçüme dayanarak ikinci bir gönderim başlatmayın.

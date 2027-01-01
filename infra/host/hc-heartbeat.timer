@@ -1,0 +1,8 @@
+[Unit]
+Description=Send outside platform heartbeat
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=30s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

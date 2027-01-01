@@ -253,7 +253,7 @@ async function requireCommercial(
   }
 }
 
-async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
+export async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
   if (!v.senders.includes(sender))

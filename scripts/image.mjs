@@ -21,7 +21,12 @@ const buildEnv = {
   npm_execpath: process.env.npm_execpath,
   GITHUB_ACTIONS: process.env.GITHUB_ACTIONS,
 };
+const candidate = process.argv[2] === "--platform-candidate";
 const dirty = process.argv[2] === "--allow-dirty";
+if (candidate) {
+  assert.equal(env.DOCKER_DEFAULT_PLATFORM, "linux/amd64");
+  process.umask(0o077);
+}
 const run = (cmd, args) =>
   execFileSync(cmd === "docker" ? docker : cmd, args, {
     argv0: cmd,
@@ -49,7 +54,7 @@ assert.equal(createHash("sha256").update(bytes).digest("hex"), record.artifact);
 const { files, inventory } = JSON.parse(bytes);
 const { bundle } = migrations((name) => files[name]);
 const dir = mkdtempSync(".local/image-");
-const tag = "hc-local:" + record.artifact;
+const tag = (candidate ? "hc-pair:" : "hc-local:") + record.artifact;
 try {
   for (const [file, value] of Object.entries(files)) {
     assert.ok(
@@ -73,6 +78,12 @@ try {
   );
   run("docker", [
     "build",
+    // A new BuildKit attestation changes the index on every invocation.
+    // Pin the single local manifest for the pair's exact-ID rebuild check.
+    // The hosted release keeps its normal provenance and GitHub attestation.
+    ...(candidate
+      ? ["--provenance=false", "--build-arg", "SOURCE_DATE_EPOCH=0"]
+      : []),
     "-f",
     fileURLToPath(new URL("../infra/delivery/Containerfile", import.meta.url)),
     "--label",

@@ -23,6 +23,7 @@ import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { chromium } from "playwright-core";
 import { createExplorer } from "../dist/scripts/explorer/server.js";
 import { Identity, provider } from "../dist/src/staff/oidc.js";
+import { status as platformStatus } from "../dist/src/platform/status.js";
 import { Service } from "../dist/src/staff/service.js";
 import { assets } from "../dist/src/staff/assets.js";
 import { panel } from "../dist/src/staff/http.js";
@@ -645,12 +646,15 @@ async function run() {
     process.argv[2] === "portal-check"
       ? (await import("../dist/test/staff-wire.js")).CheckedService
       : Service;
+  let health = null;
   const replica = () =>
     panel(
       tls,
       origin,
       handler,
-      new PortalService(db, boundary, services),
+      new PortalService(db, boundary, services, () =>
+        platformStatus(health, "a".repeat(64), services.size),
+      ),
       appUI,
     ).listeners("request")[0];
   const handlers = [replica(), replica()];
@@ -873,6 +877,17 @@ async function run() {
     };
     const admin = await visit("admin", 1440);
     await admin.locator(".dashboard .fleet").waitFor();
+    await admin
+      .getByRole("heading", { name: "Yönetebildiğiniz uygulamalar" })
+      .waitFor();
+    assert.equal(await admin.locator(".platform-health").count(), 0);
+    const productOverview = admin.waitForResponse(
+      (r) =>
+        r.url().endsWith("/staff/v1/command") &&
+        r.request().postDataJSON().command.action === "overview",
+    );
+    await click(admin, "Yenile");
+    assert.equal("platform" in (await (await productOverview).json()), false);
     assert.equal(
       await admin.locator(".dashboard .application-choice").count(),
       applications.length,
@@ -2204,10 +2219,87 @@ async function run() {
       );
       await update();
       const owner = await visit("admin", 320);
-      await click(owner, "Tüm kayıtları aç");
+      await owner.getByRole("heading", { name: "Platform sağlığı" }).waitFor();
+      await owner.getByText(/Envanter doğrulanamadı/).waitFor();
+      const first = (t) => owner.getByRole("button", { name: t, exact: true });
+      const create = "İlk uygulamayı hazırla";
+      assert.equal(await first(create).count(), 0);
+      const observation = {
+        healthy: true,
+        expected: 0,
+        running: 0,
+        observed: new Date(Date.now() - 31000).toISOString(),
+      };
+      health = {
+        generation: 1,
+        operation: "8900cae7-3c08-4858-90aa-e09900bbdd5b",
+        phase: "committed",
+        image: "a".repeat(64),
+        environment: "production",
+        api: observation,
+        worker: observation,
+        intake: observation,
+        alarm: null,
+        backup: null,
+        provider: null,
+      };
+      await click(owner, "Yenile");
+      await owner.getByText(/Ölçüm güncel değil/).waitFor();
+      assert.equal(await first(create).count(), 0);
+      observation.observed = new Date().toISOString();
+      health.phase = "witness";
+      await click(owner, "Yenile");
+      await owner.getByText(/Bağımsız doğrulama bekleniyor/).waitFor();
+      assert.equal(await first(create).count(), 0);
+      assert.equal(await owner.getByText(/· Boşta/).count(), 0);
+      for (const [phase, text] of [
+        ["prepare", "Ön kontroller sürüyor"],
+        ["close", "Etkilenen bağlantılar kapatılıyor"],
+        ["install", "Kapalı kurulum sürüyor"],
+        ["verify", "Gönderimsiz bağlantı kontrollerinin"],
+      ]) {
+        observation.observed = new Date().toISOString();
+        health.phase = phase;
+        await click(owner, "Yenile");
+        await owner.getByText(text, { exact: false }).waitFor();
+        assert.equal(await first(create).count(), 0);
+      }
+      health.phase = "committed";
+      observation.observed = new Date().toISOString();
+      await click(owner, "Yenile");
+      await first(create).waitFor();
+      await owner.route(
+        "**/staff/v1/command",
+        (route) => route.fulfill({ status: 503, json: {} }),
+        { times: 1 },
+      );
+      await click(owner, "Yenile");
+      await owner.getByText(/Platform özeti alınamadı/).waitFor();
+      assert.equal(await first(create).count(), 0);
+      const acceptedHealth = health;
+      health = null;
+      await click(owner, "Yenile");
+      await owner.getByText(/Envanter doğrulanamadı/).waitFor();
+      assert.equal(await first(create).count(), 0);
+      health = acceptedHealth;
+      observation.observed = new Date().toISOString();
+      await owner.locator("#language").click();
       await owner
-        .getByRole("heading", { name: "İlk uygulamanızı hazırlayın" })
+        .locator(".platform-health")
+        .getByText("No connected applications", { exact: true })
         .waitFor();
+      assert.equal(await first("Prepare first application").count(), 1);
+      assert.equal(
+        await owner.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      await owner.locator("#language").click();
+      await first(create).waitFor();
+      await first(create).focus();
+      await owner.keyboard.press("Enter");
+      await owner.getByRole("heading", { name: "Uygulama kurulumu" }).waitFor();
       assert.equal(
         await owner.locator("[data-stop],nav [data-name=report]").count(),
         0,

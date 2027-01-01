@@ -1,0 +1,19 @@
+[Unit]
+Description=HodeConnect independent heartbeat
+After=network-online.target
+[Service]
+User=hc-monitor
+WorkingDirectory=/opt/hc-control
+ExecStart=/usr/bin/node scripts/platform/monitor.mjs heartbeat
+Type=oneshot
+TimeoutStartSec=10
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=128M
+TasksMax=32

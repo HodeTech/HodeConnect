@@ -49,6 +49,8 @@ export async function dashboard(ui, user, navigate) {
     t("Uygulama filtresi", "Application filter"),
   );
   const output = box("stack");
+  const announcement = el("p", "", "dashboard-announcement");
+  announcement.setAttribute("role", "status");
   root.append(
     box(
       "overview-head",
@@ -59,6 +61,7 @@ export async function dashboard(ui, user, navigate) {
         button(t("Yenile", "Refresh"), () => load()),
       ),
     ),
+    announcement,
     output,
   );
   const review = t(
@@ -247,6 +250,9 @@ export async function dashboard(ui, user, navigate) {
   }
   function entries(apps) {
     const list = applicationList();
+    if (user.management)
+      for (const row of list.querySelectorAll(".application-choice"))
+        if (row.dataset.scope === user.scope) row.remove();
     list.classList.add("fleet");
     const items = [...list.querySelectorAll(".application-choice")];
     const count = el("small");
@@ -340,23 +346,29 @@ export async function dashboard(ui, user, navigate) {
         ),
       );
   }
+  let requestStarted;
+  let expiry;
   async function load() {
+    const focused = document.activeElement === period;
     period.disabled = true;
     try {
       await refresh();
     } finally {
       period.value = String(ui.sessionView.days ?? 7);
       period.disabled = false;
+      if (focused && document.activeElement === document.body) period.focus();
     }
   }
   async function refresh() {
     const days = Number(period.value);
     let data;
     try {
+      requestStarted = performance.now();
       data = await command("overview", { days });
     } catch (error) {
       if (error.status && error.status < 500) throw error;
       updated.textContent = "";
+      clearTimeout(expiry);
       output.replaceChildren(
         el(
           "p",
@@ -368,6 +380,8 @@ export async function dashboard(ui, user, navigate) {
         ),
         applicationList(),
       );
+      output.firstChild.setAttribute("role", "alert");
+      if (user.management) output.prepend(platform(undefined, false));
       return;
     }
     ui.sessionView.days = days;
@@ -380,6 +394,33 @@ export async function dashboard(ui, user, navigate) {
     const rows = data.apps.filter((x) => x.daily);
 
     output.replaceChildren();
+    {
+      // Count each accessible scope once, even when its historical traffic
+      // appears in both delivery groups.
+      const count = (kind) =>
+        num(rows.filter((row) => row.restriction === kind).length);
+      output.append(
+        box(
+          "card",
+          el(
+            "h2",
+            t("Yönetebildiğiniz uygulamalar", "Applications you manage"),
+          ),
+          el(
+            "p",
+            [
+              t("Kısıtlanmamış", "Unrestricted") + " · " + count("none"),
+              t("Özeti alınan", "Reporting") + " · " + num(rows.length),
+              t("Duraklatıldı", "Paused") + " · " + count("paused"),
+              t("Erişim durduruldu", "Access stopped") +
+                " · " +
+                count("stopped"),
+              t("Kapalı", "Disabled") + " · " + count("disabled"),
+            ].join("   /   "),
+          ),
+        ),
+      );
+    }
     if (data.apps.some((a) => a.status === "unavailable"))
       output.append(
         el(
@@ -401,7 +442,7 @@ export async function dashboard(ui, user, navigate) {
       if (group.length) summary(data, group, synthetic);
     }
     if (user.management) {
-      await draftsSummary().catch((error) => {
+      const create = await draftsSummary().catch((error) => {
         if (error.status && error.status < 500) throw error;
         output.append(
           el(
@@ -414,8 +455,190 @@ export async function dashboard(ui, user, navigate) {
           ),
         );
       });
+      clearTimeout(expiry);
+      output.prepend(platform(data.platform, !!data.platform, create));
     }
-    output.append(entries(data.apps));
+    if (!user.management || user.grants.some((g) => g.scope !== user.scope))
+      output.append(entries(data.apps));
+  }
+  function platformState(verified, expected) {
+    if (!verified)
+      return t(
+        "Güncel durum doğrulanamadı · son gözlem",
+        "Status unverified · last observation",
+      );
+    if (!expected) return t("Bağlı uygulama yok", "No connected applications");
+    return (
+      t("Bağlı uygulama sayısı · ", "Connected applications · ") + num(expected)
+    );
+  }
+  function instanceState(fresh, s, verified) {
+    if (!fresh) return t("Eski ölçüm", "Stale");
+    if (!verified || !s.healthy || s.expected !== s.running)
+      return t("Kontrol gerekli", "Check required");
+    return s.expected ? t("Çalışan", "Running") : t("Boşta", "Idle");
+  }
+  function platformNote(phase, fresh, verified) {
+    const guidance = {
+      prepare: t(
+        "Ön kontroller sürüyor. Ağ ve kimlik eşlemesini inceleyin.",
+        "Preflight in progress. Review network and identity assignments.",
+      ),
+      close: t(
+        "Etkilenen bağlantılar kapatılıyor. Bekleyen işlemleri uzlaştırın.",
+        "Closing affected connections. Reconcile pending operations.",
+      ),
+      install: t(
+        "Kapalı kurulum sürüyor. Yeni bir talep oluşturmayın.",
+        "Installing with delivery disabled. Do not submit another request.",
+      ),
+      verify: t(
+        "Gönderimsiz bağlantı kontrollerinin sonucunu bekleyin.",
+        "Wait for connection checks without delivery.",
+      ),
+      witness: t(
+        "Bağımsız doğrulama bekleniyor. İşlem kimliğiyle takip edin.",
+        "Awaiting independent verification. Track by operation ID.",
+      ),
+      committed: t(
+        "Kurulum kaydedildi. Gönderim için ayrı yetki gerekir.",
+        "Installation recorded. Sending requires separate approval.",
+      ),
+    };
+    const note = el("p");
+    if (!fresh)
+      note.textContent = t(
+        "Ölçüm güncel değil. Yenileyin veya platform işletmecisine başvurun.",
+        "Observation out of date. Refresh or contact the platform operator.",
+      );
+    else if (!verified && phase === "committed")
+      note.textContent = t(
+        "Beklenen servisler doğrulanamadı. İşletmeciyle kapsamı ve servis kayıtlarını inceleyin.",
+        "Expected services could not be verified. Review scope and service records with the operator.",
+      );
+    else note.textContent = guidance[phase];
+    return note;
+  }
+  function evidenceTime(value, checked, fresh, ttl) {
+    if (!value) return t("Kanıt bekleniyor", "Awaiting evidence");
+    const stale = !fresh || checked - Date.parse(value) >= ttl;
+    return utc(value) + (stale ? t(" · Eski ölçüm", " · Stale") : "");
+  }
+  function platform(p, current, create = false) {
+    const heading = el("h2", t("Platform sağlığı", "Platform health"));
+    const card = box("card platform-health", heading);
+    if (!p) {
+      announcement.textContent = "";
+      card.append(
+        el(
+          "p",
+          p === undefined
+            ? t(
+                "Platform özeti alınamadı. Yeniden deneyin.",
+                "Platform summary unavailable. Retry.",
+              )
+            : t(
+                "Envanter doğrulanamadı. Servis gözlemini kontrol edin.",
+                "Inventory unavailable. Check service monitoring.",
+              ),
+          "attention",
+        ),
+      );
+      return card;
+    }
+    const oldest = Math.min(
+      ...[p.api, p.worker, p.intake].map((s) => Date.parse(s.observed)),
+    );
+    const checked = Date.parse(p.checkedAt);
+    const remaining =
+      oldest + 30000 - checked - (performance.now() - requestStarted);
+    const fresh = current && remaining > 0 && remaining <= 30000;
+    const verified = fresh && p.verified;
+    const state =
+      fresh && !verified
+        ? t("Doğrulama bekleniyor", "Verification pending")
+        : platformState(verified, p.api.expected);
+    announcement.textContent = state;
+    const meta = el(
+      "p",
+      t("Üretim", "Production") +
+        " · " +
+        t("İmaj ", "Image ") +
+        p.image.slice(0, 12) +
+        " · " +
+        t("Nesil ", "Generation ") +
+        p.generation,
+    );
+    const callout = el("strong", state, verified ? "" : "attention");
+    card.tabIndex = -1;
+    card.append(meta, callout);
+    card.append(platformNote(p.phase, fresh, verified));
+    const grid = box("platform-grid");
+    for (const [label, s] of [
+      ["REST API", p.api],
+      [t("Gönderim işçisi", "Delivery worker"), p.worker],
+      [t("Geri bildirim", "Feedback intake"), p.intake],
+    ]) {
+      grid.append(
+        box(
+          "platform-metric",
+          el("b", label),
+          el(
+            "span",
+            s.running +
+              " / " +
+              s.expected +
+              " · " +
+              instanceState(fresh, s, verified),
+          ),
+          el(
+            "small",
+            s.observed.slice(0, 19).replace("T", " ") +
+              " UTC · " +
+              num(Math.floor((checked - Date.parse(s.observed)) / 1000)) +
+              t(" sn önce (kontrolde)", "s ago at check"),
+          ),
+        ),
+      );
+    }
+    card.append(grid);
+    const checks = box("platform-grid");
+    for (const [label, value, ttl] of [
+      [t("Son yedek", "Last backup"), p.backup, 300000],
+      [t("Son alarm kontrolü", "Last alert check"), p.alarm, 120000],
+      [t("Son sağlayıcı kontrolü", "Last provider check"), p.provider, 300000],
+    ]) {
+      checks.append(
+        box(
+          "platform-metric",
+          el("b", label),
+          el("small", evidenceTime(value, checked, fresh, ttl)),
+        ),
+      );
+    }
+    card.append(
+      el(
+        "small",
+        t("Kurulum işlemi", "Installation operation") + " · " + p.operation,
+        "mono",
+      ),
+    );
+    card.append(checks);
+    if (fresh)
+      expiry = setTimeout(() => {
+        if (!card.isConnected) return;
+        const restoreFocus = card.contains(document.activeElement);
+        const stale = platform(p, false);
+        card.replaceWith(stale);
+        if (restoreFocus) stale.focus({ preventScroll: true });
+      }, remaining);
+    if (verified && !p.api.expected && create && !user.readonly)
+      card.append(
+        button(t("İlk uygulamayı hazırla", "Prepare first application"), () =>
+          navigate("controls", true),
+        ),
+      );
+    return card;
   }
   async function draftsSummary() {
     const status = await command("applicationStatus");
@@ -433,6 +656,20 @@ export async function dashboard(ui, user, navigate) {
         ),
       ),
     );
+    const count = status.drafts;
+    drafts.append(
+      el("small", t("Güncel taslak sayısı · ", "Current drafts · ") + count),
+    );
+    if (!status.create || user.readonly)
+      drafts.append(
+        el(
+          "p",
+          t(
+            "Yeni kayıt için kurulum yetkisi olan bir yöneticiye başvurun.",
+            "Contact an administrator with setup access to create a record.",
+          ),
+        ),
+      );
     for (const x of status.items)
       drafts.append(
         box(
@@ -464,6 +701,7 @@ export async function dashboard(ui, user, navigate) {
       ),
     );
     output.append(drafts);
+    return status.create;
   }
   await load();
   return root;

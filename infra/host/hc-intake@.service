@@ -1,0 +1,32 @@
+[Unit]
+Description=HodeConnect intake instance %i
+BindsTo=hc-supervisor@intake.service
+After=hc-supervisor@intake.service
+Wants=hc-session-intake@%i.timer
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=exec
+User=i-%i
+WorkingDirectory=/opt/hc-runtime/current
+LoadCredential=permit:/run/hc-intake/%i.json
+EnvironmentFile=/etc/hc/instances/%i/intake/environment
+InaccessiblePaths=-/run/hc-broker
+Environment=HC_LIVE_DIR=/run/hc-live/%i/intake/
+ExecStart=/bin/bash /opt/hc-control/infra/host/runtime.sh intake %i
+Restart=no
+TimeoutStopSec=45
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+UMask=0077
+TasksMax=40
+LimitCORE=0

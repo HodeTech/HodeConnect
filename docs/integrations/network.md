@@ -1,5 +1,7 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
+**Yeni üretim ortamı.** [İlk kurulum](../roadmap/phases/04d-application-access/two-host.md) sonrasında yalnız ortam sorumlusunun o ürün ve ortam için teslim ettiği özel API adını, güven zincirini ve yeni işlem kimliklerini kullanın. API adresini yönetim paneli adından türetmeyin. İlk denetim gönderimsiz yapılır.
+
 [Ticari trafik](subscriptions.md) için ayrı uygulama kapsamı ve bağımsız yetkiler gerekir. Aynı projeyi ve ortamı koruyun. Ürünün herkese erişilebilir HTTPS ayrılma uç noktası, özel ağdaki HodeConnect API’sinden ve imzalı olay dinleyicisinden ayrıdır.
 
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.
@@ -214,3 +216,9 @@ Kimlik yenilemesinde [geçiş sırasını](../runbooks/private.md) izleyin. Dene
 ### Beklenen API iznini sınama
 
 Kurulum testinde her makine kimliğini kendi işiyle doğrulayın. Örneğin yazıcı için `HC_EXPECTED_RIGHT=messages.write pnpm mail:check` çalıştırın. İstemci bağlantı ayarlarını yukarıdaki gibi verin. mTLS denetimi tek hak bekler. Beklenen hak verilmişse birebir eşleşme aranır. Okuyucu için `messages.read`, olay tüketicisi için `events.read` kullanın. `--probe` bağlantı sınamasıdır. Aktif kimliğin yetkisini karşılaştırmak için aktivasyondan sonra aynı komutu bu seçenek olmadan tekrar çalıştırın. İki işlem de e-posta göndermez.
+
+Özel üretim makinelerinde [iki sunuculu erişim prosedürünü](../roadmap/phases/04g-production/hosts.md) izleyin. Yönetim bağlantısının doğrulanması ürün ağını açmaz. İmzalı kurulumdan sonra ürünün WireGuard eşini, özel DNS çözümlemesini ve karşılıklı TLS bağlantısını ayrı ayrı sınayın.
+
+[Platform yetki yenilemesi](../roadmap/phases/04g-production/operations.md) istemci protokolünü değiştirmez ve yeni kimlik vermez. Gönderim durdurulursa ilk işlem anahtarını koruyun. Devam etmeden önce [sonucu belirsiz istekleri uzlaştırın](operations.md#kayıp-makbuzun-doğrulanması).
+
+Ölçüm sunucusuna yalnız yetkili personel özel VPN üzerinden erişir. Ürün istemcileri yalnız kendilerine ayrılan REST v2 adresini ve kimlik bilgilerini kullanır.

@@ -1,0 +1,32 @@
+[Unit]
+Description=HodeConnect worker instance %i
+BindsTo=hc-supervisor@worker.service
+After=hc-supervisor@worker.service
+Wants=hc-session-worker@%i.timer
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=exec
+User=w-%i
+WorkingDirectory=/opt/hc-runtime/current
+LoadCredential=permit:/run/hc-worker/%i.json
+EnvironmentFile=/etc/hc/instances/%i/worker/environment
+InaccessiblePaths=-/run/hc-broker
+Environment=HC_LIVE_DIR=/run/hc-live/%i/worker/
+ExecStart=/bin/bash /opt/hc-control/infra/host/runtime.sh worker %i
+Restart=no
+TimeoutStopSec=45
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+UMask=0077
+TasksMax=40
+LimitCORE=0

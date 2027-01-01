@@ -32,8 +32,8 @@ const proof = review.extend({
   }),
 });
 export class ProductionReviewError extends Error {}
-function pins(app: App, path: string, epoch: number, profile: string) {
-  const parsed = proof.safeParse(decode(protectedFile(path)));
+export function pins(app: App, raw: unknown, epoch: number, profile: string) {
+  const parsed = proof.safeParse(raw);
   if (!parsed.success || app.route.type !== "ses-production")
     throw new ProductionReviewError("Missing continuous production review");
   const p = parsed.data;
@@ -53,6 +53,12 @@ function pins(app: App, path: string, epoch: number, profile: string) {
   return p.sessions;
 }
 
+// A live rotation publishes one file, so a process cannot mix generations.
+export function liveSession(dir: string) {
+  return z
+    .strictObject({ review: z.unknown(), session: z.unknown() })
+    .parse(decode(protectedFile(dir + "session-review.json", 131072)));
+}
 export function continuousStartup(
   app: App,
   mode: string,
@@ -77,17 +83,28 @@ export function continuousStartup(
     incompatible.some((k) => env[k] !== undefined)
   )
     throw new Error("Private continuous production required");
-  const current = () => pins(app, reviewPath, epoch, profile);
+  const current = () =>
+    pins(app, decode(protectedFile(reviewPath)), epoch, profile);
   if (mode === "api" && credentials === undefined) {
     current();
     return;
   }
   if ((mode !== "worker" && mode !== "intake") || !credentials?.startsWith("/"))
     throw new Error("Unexpected production session");
+  const live = env.HC_LIVE_DIR;
+  if (
+    live !== undefined &&
+    (!/^\/run\/hc-live\/hc_[a-f0-9]{20}\/(worker|intake)\/$/.test(live) ||
+      !live.endsWith("/" + mode + "/") ||
+      credentials !== live + "session-review.json" ||
+      reviewPath !== credentials)
+  )
+    throw new Error("Unexpected live session");
   const load = () => {
+    const snapshot = live ? liveSession(live) : undefined;
     const session = approvedSession(
-      decode(protectedFile(credentials)),
-      current()[mode],
+      snapshot ? snapshot.session : decode(protectedFile(credentials)),
+      (snapshot ? pins(app, snapshot.review, epoch, profile) : current())[mode],
     );
     const remaining = +session.expiration - Date.now();
     if (!validSessionLifetime(remaining))
@@ -98,7 +115,7 @@ export function continuousStartup(
     try {
       return load();
     } catch {
-      // A rotation can straddle two atomic renames. Reread both files once.
+      // Retry a transient mount error once, always reading a complete generation.
       await pause(100);
       try {
         return load();
