@@ -18,7 +18,7 @@
 ### 1 January 2027 · M4g-06 restricted network rehearsal
 
 - T123 · Declare separate OpenBao file and syslog audit devices in the host configuration. [Validate both sinks](docs/roadmap/phases/04g-production/hosts.md#t123--kasa-denetimi) before issuing certificates. Existing hosts require a separately approved configuration change.
-- T123 · Check IPv6 DNS and clock routes against the expected service, interface and source before loading the firewall. Fresh IPv4-only hosts require IPv4 destinations.
+- T123 · Check IPv6 DNS and clock routes against the expected service, interface and source before loading the firewall. Fresh IPv4-only hosts require IPv4 destinations. Test route replies are isolated from host settings.
 - T123 · Validate machine identities separately from firewall rendering and test cross-host key collisions.
 - T123 · Pin DNS and time destinations for both IP families. A setup plan with an explicit null relay excludes outbound HTTPS and product wiring. [Rehearsal and rollback](docs/roadmap/phases/04g-production/hosts.md#t123--kısıtlı-çıkış-provası) require restoring the previous rules. No API or client changes.
 

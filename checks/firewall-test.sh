@@ -13,18 +13,18 @@ run_rule(){ local action=$1; shift; bash /src/firewall.sh "$action" "$pin" "$@";
 # shellcheck disable=SC2329  # Invoked by the child bash running firewall.sh.
 ip(){
  [[ $* == "-6 -o route get 2001:db8::3 uid 10" || $* == "-6 -o route get 2001:db8::4 uid 11" ]] || return 1
- [[ $route_result != missing ]] || return 2
- printf '%s\n' "$route_result"
+ [[ $HC_TEST_ROUTE != missing ]] || return 2
+ printf '%s\n' "$HC_TEST_ROUTE"
 }
 export -f ip
-export route_result
+export HC_TEST_ROUTE
 cp /test/closed-a.nft host.nft
 pin=$(sha256sum host.nft|cut -c1-64)
-for route_result in missing "" "dev eth1 src 2001:db8::1" "dev eth0 src fe80::1"; do
+for HC_TEST_ROUTE in missing "" "dev eth1 src 2001:db8::1" "dev eth0 src fe80::1"; do
  if run_rule stage; then exit 1; fi
  [[ ! -e /run/hc-firewall/pending ]]
 done
-route_result="via fe80::1 dev eth0 src 2001:db8::1 metric 100"
+HC_TEST_ROUTE="via fe80::1 dev eth0 src 2001:db8::1 metric 100"
 run_rule check
 unset -f ip
 cp /test/a.nft host.nft
