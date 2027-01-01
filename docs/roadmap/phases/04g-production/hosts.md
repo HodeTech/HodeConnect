@@ -16,6 +16,16 @@
 
 ## M4g-06 · Ağ, insan ve makine kimliği
 
+### T123 · Kısıtlı çıkış provası
+
+1 Ocak 2027 · M4g-06. [Kural üreticisi](../../../../scripts/platform/pair.mjs) ve [testleri](../../../../scripts/platform/pair.test.mjs) için derleme sonrası `node --test scripts/platform/pair.test.mjs` ve Linux konteynerinde `bash checks/pair-linux.sh` çalıştır. Tek IPv4 içeren mevcut planların biçimi korunur. Girdi değişince plan özetini yeniden doğrula. REST ve personel sözleşmeleri değişmez.
+
+İki düğümde çözümleyici ve saat servisinin fiilî hedeflerini IP ailesiyle birlikte doğrula. Tek IPv4 veya her servis için birden çok sabit IPv4 ve IPv6 hedefi tanımlanabilir. Tekrarlı, yerel, arayüz kapsamlı, ağ önekli veya belirsiz gösterimi reddet. Çözümleyici yalnız TCP ve UDP 53, saat hizmeti yalnız UDP 123 kullanır. IPv6 seçilirse komşu keşfini yalnız dış arayüzle sınırla.
+
+Aktarıcı hazır değilse `relay: null` yalnız ürünsüz kurulum provasında kullanılır. Dış HTTPS açılmaz. Paket güncellemeleri ve dış bildirimler de durabilir. Bu profili yayına veya ürün devrine taşıma. Önce yalıtılmış ortamda dene. Makine başına geri dönüşü doğrula, prova sırasında kalıcı başlangıcı etkinleştirme ve önceki tabloya dön. Düzenli güncelleme, bağımsız alarm, yedek ve yetkili aktarım kanıtı olmadan üretim kabulü verme.
+
+Prova için [denetleyicide](../../../../infra/host/firewall.sh) önce `check`, sonra `stage` kullan. Aynı dosya özetiyle `restore` çalıştır. Bu provada `confirm` çalıştırma. Kesintide 180 saniyelik zamanlayıcının sonucunu konsoldan kontrol et. Bekleyen işlem kalmadığını, önceki kural kümesini, iki yönetim yolunu ve personel DNS’ini doğrulamadan sonraki makineye geçme. Saat eşitleme bayrağı tek başına yeni NTP yanıtının kanıtı sayılmaz.
+
 [Ağ matrisi](../04d-application-access/two-host.md) ile [ürün bağlantısı](../../../integrations/network.md) tek kaynaktan üretilir. Hetzner’ın [Cloud Firewall açıklaması](https://docs.hetzner.com/cloud/firewalls/faq/) özel ağ trafiğini kapsam dışında tutuyor. Her iki hostta [nftables](../../../../infra/host/hc.nft) ve hizmet kimliği zorunlu. Aşağıdaki işlemleri önce yalıtılmış Linux ortamında sına.
 
 | Yol | Beklenen erişim | Başarısızlık deneyi |

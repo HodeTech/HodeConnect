@@ -44,6 +44,26 @@ const publicIp = ip.refine((value) => {
     !(a === 100 && b >= 64 && b < 128)
   );
 });
+// Keep signed legacy IPv4 plans byte-for-byte stable. New lists contain
+// canonical literals only, so the pinned values are the ones nft will use.
+const globalV6 = z
+  .ipv6()
+  .pipe(
+    z
+      .string()
+      .refine(
+        (v) =>
+          /^[23][0-9a-f]{3}:[0-9a-f:]+$/.test(v) &&
+          new URL("https://[" + v + "]").hostname === "[" + v + "]",
+      ),
+  );
+const destinations = z.union([
+  publicIp,
+  z
+    .array(z.union([publicIp, globalV6]))
+    .nonempty()
+    .refine((list) => new Set(list).size === list.length),
+]);
 const uid = z.int().positive().max(65534);
 const users = z.strictObject({
   resolver: uid,
@@ -83,10 +103,40 @@ const schema = z.strictObject({
   admin: publicIp,
   staff: publicIp,
   staffKey: key,
-  dns: publicIp,
-  ntp: publicIp,
-  relay: publicIp,
+  dns: destinations,
+  ntp: destinations,
+  relay: publicIp.nullable(),
 });
+function infrastructureRules(external, c, u) {
+  const rules = [];
+  let v6 = false;
+  function allow(user, addresses, ports) {
+    for (const address of [addresses].flat()) {
+      const ipv6 = address.includes(":");
+      v6 ||= ipv6;
+      const family = ipv6 ? " ip6 daddr " : " ip daddr ";
+      for (const port of ports)
+        rules.push(
+          external +
+            "meta skuid " +
+            user +
+            family +
+            address +
+            " " +
+            port +
+            " accept",
+        );
+    }
+  }
+  allow(u.resolver, c.dns, ["udp dport 53", "tcp dport 53"]);
+  allow(u.ntp, c.ntp, ["udp dport 123"]);
+  const neighbor = v6
+    ? [
+        "ip6 hoplimit 255 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } icmpv6 code 0 accept",
+      ]
+    : [];
+  return { rules, neighbor };
+}
 function tunnel(own, other, port, pub, endpoint) {
   return [
     "[Interface]",
@@ -138,7 +188,7 @@ export function render(raw, approved, side, networkPin, product) {
   const c = schema.parse(raw);
   z.enum(["a", "b"]).parse(side);
   requireState(fingerprint(c) === hash.parse(networkPin));
-  requireState(side === "a" || !product);
+  requireState(!product || (side === "a" && c.relay !== null));
   const wiring = productWiring(c, product);
   const a = side === "a",
     x = c[side],
@@ -205,7 +255,7 @@ export function render(raw, approved, side, networkPin, product) {
         inter([u.automation], 18448),
       ];
   const external = 'oifname "' + x.publicIf + '" ';
-  const dns = external + "meta skuid " + u.resolver + " ip daddr " + c.dns;
+  const { rules, neighbor } = infrastructureRules(external, c, u);
 
   const local = 'iifname "' + x.publicIf + '" ';
   const nft = [
@@ -216,6 +266,7 @@ export function render(raw, approved, side, networkPin, product) {
     " type filter hook input priority -10; policy drop;",
     " ct state invalid drop",
     ' iifname "lo" accept',
+    ...neighbor.map((rule) => local + rule),
     ...(wiring
       ? [
           local +
@@ -281,20 +332,18 @@ export function render(raw, approved, side, networkPin, product) {
       other.ip +
       " udp sport 51822 udp dport 51822 accept",
     ...outbound,
-    dns + " udp dport 53 accept",
-    dns + " tcp dport 53 accept",
-    external +
-      "meta skuid " +
-      u.ntp +
-      " ip daddr " +
-      c.ntp +
-      " udp dport 123 accept",
-    external +
-      "meta skuid " +
-      set([0, u.automation, u.monitor, ...(a ? [] : [u.alertmanager])]) +
-      " ip daddr " +
-      c.relay +
-      " tcp dport 443 accept",
+    ...neighbor.map((rule) => external + rule),
+    ...rules,
+    ...(c.relay === null
+      ? []
+      : [
+          external +
+            "meta skuid " +
+            set([0, u.automation, u.monitor, ...(a ? [] : [u.alertmanager])]) +
+            " ip daddr " +
+            c.relay +
+            " tcp dport 443 accept",
+        ]),
     'oifname { "' +
       x.privateIf +
       '", "' +

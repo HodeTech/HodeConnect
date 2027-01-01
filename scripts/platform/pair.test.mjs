@@ -89,6 +89,71 @@ test("T122/T123 independent management and private WireGuard on both nodes", () 
     );
 });
 
+test("T123 restricted setup pins redundant DNS and time without public HTTPS", () => {
+  const setup = {
+    ...pair,
+    dns: ["192.0.2.3", "192.0.2.7", "2001:db8::3"],
+    ntp: ["192.0.2.4", "2001:db8::4"],
+    relay: null,
+  };
+  for (const side of ["a", "b"]) {
+    const rules = render(setup, approved, side, fingerprint(setup))["host.nft"];
+    const egress = rules
+      .split("chain output {")[1]
+      .split("\n")
+      .filter((line) => line.startsWith('oifname "eth0" '));
+    assert.equal(egress.length, 9);
+    for (const [list, user, ports] of [
+      [setup.dns, 10, ["udp dport 53", "tcp dport 53"]],
+      [setup.ntp, 11, ["udp dport 123"]],
+    ]) {
+      for (const ip of list)
+        for (const port of ports)
+          assert.ok(
+            egress.includes(
+              `oifname "eth0" meta skuid ${user} ${ip.includes(":") ? "ip6" : "ip"} daddr ${ip} ${port} accept`,
+            ),
+          );
+    }
+    assert.equal(
+      (
+        rules.match(/ip6 hoplimit 255 icmpv6 type .* icmpv6 code 0 accept/g) ??
+        []
+      ).length,
+      2,
+    );
+    assert.doesNotMatch(egress.join("\n"), /443/);
+    assert.doesNotMatch(rules, /hc-product|51821/);
+    if (process.env.HC_PAIR_PARSE)
+      writeFileSync(
+        process.env.HC_PAIR_PARSE + "/closed-" + side + ".nft",
+        rules,
+        { flag: "wx", mode: 0o600 },
+      );
+  }
+  const pin = fingerprint(setup);
+  assert.throws(() =>
+    render({ ...setup, dns: setup.dns.slice(1) }, approved, "a", pin),
+  );
+  for (const invalid of [
+    [],
+    ["192.0.2.3", "192.0.2.3"],
+    ["::1"],
+    ["fe80::1%eth0"],
+    ["fc00::1"],
+    ["2001:::"],
+    ["2001:db8::3/64"],
+    ["2001:db8:0::3"],
+    ["2001:db8::3\n"],
+    ["10.0.0.1"],
+    ["::ffff:192.0.2.1"],
+  ]) {
+    for (const field of ["dns", "ntp"]) {
+      const input = { ...setup, [field]: invalid };
+      assert.throws(() => render(input, approved, "b", fingerprint(input)));
+    }
+  }
+});
 test("T123 topology and per-service rules are independently pinned", () => {
   const pin = fingerprint(pair);
   assert.throws(() =>
@@ -137,6 +202,10 @@ test("T123 closed product handoff keeps dedicated management routes", () => {
     nodes: { a: node(1), b: node(2) },
   });
   const product = { packet: f.signed(data), trust, digest: fingerprint(data) };
+  const isolated = { ...input, relay: null };
+  assert.throws(() =>
+    render(isolated, approved, "a", fingerprint(isolated), product),
+  );
   const output = render(input, approved, "a", fingerprint(input), product);
   assert.match(output["host.nft"], /udp dport 51821 accept/);
   assert.match(output["host.nft"], /18443, 18444/);

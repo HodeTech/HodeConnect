@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 1 January 2027 · M4g-06 restricted network rehearsal
+
+- T123 · Pin DNS and time destinations for both IP families. A setup plan with an explicit null relay excludes outbound HTTPS and product wiring. [Rehearsal and rollback](docs/roadmap/phases/04g-production/hosts.md#t123--kısıtlı-çıkış-provası) require restoring the previous rules. No API or client changes.
+
 ### 1 January 2027 · PR 11 quality gate
 
 - M4g-02…05, M4g-10, M4g-12 · Restrict OpenTofu downloads and redirects to HTTPS, share the inventory stage order across checks, and reject missing or malformed trial deadlines. [Verification and rollback](docs/roadmap/phases/04g-production/review.md#sonarcloud--c3234d9) include the separate main branch maintenance review.
