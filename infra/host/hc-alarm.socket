@@ -1,0 +1,9 @@
+[Unit]
+Description=Local Alertmanager input on B only
+After=hc-firewall.service
+Requisite=hc-firewall.service
+[Socket]
+ListenStream=127.0.0.1:947
+Backlog=12
+[Install]
+WantedBy=sockets.target

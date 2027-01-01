@@ -1,5 +1,7 @@
 # Entegrasyonu izleme ve alarm standardı
 
+[Bağımsız platform alarmını](../runbooks/observability.md#m4g) HodeConnect işletir. Ürün bu alıcıya bağlanmaz, kimlik bilgisi almaz ve dış ağ izinlerini değiştirmez. Ürün kendi kuyruk yaşını, hata oranlarını ve son başarılı olay okumasını ayrıca izlemelidir. Platformdan alarm gelmemesi teslimat kanıtı sağlamaz.
+
 [Ticari gönderimde](subscriptions.md) iki kapsamın kuyruk yaşını, kabulden işçi alımına gecikmesini, bekleyen maliyeti, iptal ve şikâyet sonuçlarını ayrı izleyin. Üründe tercih kaynağı kesintisini, geçersiz POST ve uzlaştırılamayan iptal sayılarını izleyin. Adres, belirteç ve bağlantı kaydetmeyin.
 
 [İsteğe bağlı imzalı bildirimler](notifications.md) yalnız ayrı izinle açılır. Düzenli olay okumasını sürdürün.

@@ -26,7 +26,7 @@ while read -r digest file; do
  done
 done <"$manifest"
 sha256sum --strict --quiet -c "$manifest"
-for file in infra/host/*.{sh,sql,conf,service,timer,rules,hcl,cfg} infra/host/hc-backup@vault.service.d/identity.conf infra/host/hc-backup@vault.timer.d/schedule.conf scripts/platform/*.mjs; do
+for file in infra/host/*.{sh,sql,conf,service,socket,timer,rules,hcl,cfg} infra/host/hc-alarm.service.d/dispatch.conf infra/host/hc-backup@vault.service.d/identity.conf infra/host/hc-backup@vault.timer.d/schedule.conf scripts/platform/*.mjs; do
   grep -Fqx "$(sha256sum "$file")" "$manifest"
 done
 timedatectl show -p NTPSynchronized --value | grep -qx yes
@@ -101,7 +101,8 @@ else
  for name in db.kimlik kimlik vault; do local_name 127.0.0.1 "$name.hodeconnect.internal"; done
 fi
 account hc-monitor
-units=(hc-monitor.service hc-heartbeat.service hc-heartbeat.timer hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
+account hc-alarm
+units=(hc-alarm.service hc-monitor.service hc-heartbeat.service hc-heartbeat.timer hc-firewall.service hc-backup-sshd.service hc-backup@.service hc-backup@.timer)
 if [[ $1 == a ]]; then
  for runtime in /etc/hc/runtime /opt/hc-runtime; do
    [[ ! -L $runtime ]]
@@ -139,6 +140,8 @@ else
  systemd-analyze verify /etc/systemd/system/hc-grafana.service
  account hc-prometheus
  account hc-alertmanager
+ units+=(hc-alarm.socket)
+ install -D -m 0644 infra/host/hc-alarm.service.d/dispatch.conf /etc/systemd/system/hc-alarm.service.d/dispatch.conf
  for service in prometheus alertmanager; do
    [[ -x /opt/hc-tools/$service ]]
    install -m 0640 -o root -g "hc-$service" "infra/monitoring/$service.yml" "/etc/hc/$service/"

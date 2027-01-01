@@ -26,6 +26,9 @@ for exe in /usr/bin/node /opt/hc-tools/bao /opt/hc-tools/prometheus /opt/hc-tool
 done
 printf "[Service]\nExecStart=/usr/bin/true\n" >/etc/systemd/system/postgresql.service
 systemd-analyze verify /src/*.service /src/*.timer /mon/*.service
+cp /src/hc-alarm.service /src/hc-alarm.socket /src/hc-firewall.service /etc/systemd/system/
+install -D -m 0644 /src/hc-alarm.service.d/dispatch.conf /etc/systemd/system/hc-alarm.service.d/dispatch.conf
+systemd-analyze verify hc-alarm.socket hc-alarm.service
 cp /test/ca.pem /etc/hc/edge/
 cat /test/key /test/ca.pem >/etc/hc/edge/identity.pem
 haproxy -c -f /src/identity.cfg

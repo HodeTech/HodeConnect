@@ -1,5 +1,7 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
+**2 Ocak 2027 · M4g-06 ve M4g-09** · [Alarm çıkışı](phases/04g-production/hosts.md#t123--alarm-çıkışı) ve [bağımsız alıcı](phases/04g-production/operations.md#t126--bağımsız-alarm) için yeni kurulum seçeneği. Gerçek sunucu sinyalleri, hedefte teslim süresi, yedek bildirim yolu ve güncelleme erişimi açık kabul maddeleri. Ürün bağlantısı ve yayın kararı ayrı.
+
 **1 Ocak 2027 · [M4g — Production Readiness ve Bağımsız Servis İşletimi](phases/04g-production/README.md) yerel doğrulamayı geçti.** [Dört adım ve sekiz inceleme turu](phases/04g-production/implementation.md) tamamlandı. Saha kabulü açık. Ek sunucu ve ayrı 24 saatlik prova iptal edildi. Önce HodeConnect iki temiz makinede sıfır ürünle çalışacak. Sağlayıcı kanıtı ve her ürünün bağlantısı ayrı kararlar. [Karar 0026](../decisions/0026-independent-operation.md) · [T118–129](acceptance.md#m4g)
 
 **31 Aralık 2026 · [M4d-14](phases/04d-application-access/two-host.md) planlandı.** HodeConnect iki özel CX23 üzerinde sıfırdan kurulacak. [Karar 0025](../decisions/0025-two-cx23.md) görev dağılımını ve üçüncü sunucu koşullarını açıklar. [T117](acceptance.md#iki-özel-cx23) saha kabulünü izler.

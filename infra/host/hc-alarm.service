@@ -1,0 +1,26 @@
+[Unit]
+Description=HodeConnect signed external alarm signals
+After=network-online.target hc-firewall.service
+Requisite=hc-firewall.service
+Conflicts=hc-heartbeat.timer hc-heartbeat.service
+[Service]
+User=hc-alarm
+WorkingDirectory=/opt/hc-control
+ExecStart=/usr/bin/node scripts/platform/alarm.mjs
+LoadCredentialEncrypted=signing:/etc/hc/alarm/signing.cred
+Restart=on-failure
+RestartSec=5s
+MemoryMax=96M
+MemorySwapMax=0
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+LimitCORE=0
+TasksMax=24
+UMask=0077
+[Install]
+WantedBy=multi-user.target

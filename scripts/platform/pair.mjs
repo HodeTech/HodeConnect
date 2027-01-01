@@ -1,4 +1,5 @@
 // Render a pair without opening a network socket or collecting any private key.
+import { alarmPolicy, isAlarm } from "./alarm-policy.mjs";
 import { vpn, productSubnet } from "./vpn.mjs";
 import { z } from "zod";
 import { dirname, resolve } from "node:path";
@@ -72,6 +73,7 @@ const users = z.strictObject({
   edge: uid,
   automation: uid,
   monitor: uid,
+  alarm: uid.optional(),
 });
 
 const iface = z
@@ -105,7 +107,7 @@ const schema = z.strictObject({
   staffKey: key,
   dns: destinations,
   ntp: destinations,
-  relay: publicIp.nullable(),
+  relay: z.union([publicIp, alarmPolicy]).nullable(),
 });
 function infrastructureRules(external, c, u) {
   const rules = [];
@@ -130,7 +132,9 @@ function infrastructureRules(external, c, u) {
   }
   allow(u.resolver, c.dns, ["udp dport 53", "tcp dport 53"]);
   allow(u.ntp, c.ntp, ["udp dport 123"]);
-  if (c.relay !== null) {
+  if (isAlarm(c.relay)) {
+    allow(u.alarm, c.relay.ipv4, ["tcp dport 443"]);
+  } else if (c.relay !== null) {
     const ids = [0, u.automation, u.monitor];
     if (u.alertmanager !== undefined) ids.push(u.alertmanager);
     allow("{ " + ids.join(", ") + " }", c.relay, ["tcp dport 443"]);
@@ -215,7 +219,14 @@ function verifyPair(c, approved) {
           new Set(Object.values(m.users)).size === Object.keys(m.users).length,
       ),
   );
-  requireState(infrastructureKeys(c).size === 5);
+  const keys = infrastructureKeys(c);
+  requireState(keys.size === 5);
+  const alarm = isAlarm(c.relay);
+  requireState(
+    [c.a, c.b].every((m) => (m.users.alarm !== undefined) === alarm),
+  );
+  if (alarm)
+    requireState(Object.values(c.relay.keys).every((pub) => !keys.has(pub)));
   requireState(
     /^10[.](?!238[.])\d+[.]1[.]2$/.test(c.a.ip) &&
       c.b.ip === c.a.ip.slice(0, -1) + "3",
@@ -228,6 +239,8 @@ export function render(raw, approved, side, networkPin, product) {
   requireState(!product || (side === "a" && c.relay !== null));
   verifyPair(c, approved);
   const wiring = productWiring(c, product);
+  const alarm = isAlarm(c.relay);
+  requireState(!alarm || !wiring);
   const a = side === "a",
     x = c[side],
     other = a ? c.b : c.a;
@@ -330,6 +343,13 @@ export function render(raw, approved, side, networkPin, product) {
             " drop",
         ]
       : []),
+    ...(alarm && !a
+      ? [
+          'oifname "lo" ip daddr 127.0.0.1 tcp dport 947 meta skuid != ' +
+            u.alertmanager +
+            " drop",
+        ]
+      : []),
     'oifname "lo" accept',
     "ct state established,related ct direction reply accept",
     'oifname "' +
@@ -395,6 +415,9 @@ export function render(raw, approved, side, networkPin, product) {
       vpn.panel +
       "\n";
   }
+  if (alarm)
+    files["alarm.json"] =
+      JSON.stringify({ side, uid: u.alarm, relay: c.relay }) + "\n";
   return files;
 }
 // Use a new destination in a private parent. Only the unique directory

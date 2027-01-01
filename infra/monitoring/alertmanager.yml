@@ -8,6 +8,8 @@ route:
     - matchers: ['alertname="PairWatchdog"']
       receiver: independent
       group_wait: 0s
+      # Leave room for scheduling jitter before the remote 90 second deadline.
+      group_interval: 10s
       repeat_interval: 1m
 inhibit_rules:
   - source_matchers: ['alertname="PairDiskCritical"']
