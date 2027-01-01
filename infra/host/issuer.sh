@@ -20,8 +20,9 @@ bao audit list -detailed -format=json | jq -e '
 # leave all managed signers paused, including clients with existing tokens.
 roles=(panel kimlik metrics archive vault db-panel db-identity)
 signing_policies() {
+ local capability=$1 role
  for role in "${roles[@]}"; do
-  printf 'path "pki/sign/hc-%s" { capabilities = ["%s"] }\n' "$role" "$1" | bao policy write "hc-$role" - >/dev/null
+  printf 'path "pki/sign/hc-%s" { capabilities = ["%s"] }\n' "$role" "$capability" | bao policy write "hc-$role" - >/dev/null
  done
 }
 signing_policies deny

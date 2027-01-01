@@ -4,13 +4,31 @@ set -euo pipefail
 [[ -f /.dockerenv && $(ls /sys/class/net) == lo && ! -e /etc/hc/side ]]
 mkdir -p /etc/hc/network
 cd /etc/hc/network
-cp /test/a.nft host.nft
 echo a >/etc/hc/side
-pin=$(sha256sum host.nft|cut -c1-64)
 systemctl(){ local action=$1; [[ $action == stop || $action == is-active ]]; }
 systemd-run(){ local option=$1; [[ $option == --collect ]]; }
 export -f systemctl systemd-run
 run_rule(){ local action=$1; shift; bash /src/firewall.sh "$action" "$pin" "$@"; }
+# Only the local IPv6 route lookup is simulated in this loopback namespace.
+# shellcheck disable=SC2329  # Invoked by the child bash running firewall.sh.
+ip(){
+ [[ $* == "-6 -o route get 2001:db8::3 uid 10" || $* == "-6 -o route get 2001:db8::4 uid 11" ]] || return 1
+ [[ $route_result != missing ]] || return 2
+ printf '%s\n' "$route_result"
+}
+export -f ip
+export route_result
+cp /test/closed-a.nft host.nft
+pin=$(sha256sum host.nft|cut -c1-64)
+for route_result in missing "" "dev eth1 src 2001:db8::1" "dev eth0 src fe80::1"; do
+ if run_rule stage; then exit 1; fi
+ [[ ! -e /run/hc-firewall/pending ]]
+done
+route_result="via fe80::1 dev eth0 src 2001:db8::1 metric 100"
+run_rule check
+unset -f ip
+cp /test/a.nft host.nft
+pin=$(sha256sum host.nft|cut -c1-64)
 run_rule check
 echo b >/etc/hc/side
 if run_rule check; then exit 1; fi
