@@ -101,3 +101,48 @@ test("T123 PKI policy setup needs distinct non-raw audit destinations", () => {
   assert.equal(check({ type: "syslog", options: { log_raw: "true" } }), 1);
   assert.equal(check(undefined), 1);
 });
+
+test("T123 each internal TLS role covers one name and at most seven days", () => {
+  const script = readFileSync("infra/host/issuer.sh", "utf8");
+  const run = spawnSync("/bin/bash", ["-eu", "-o", "pipefail"], {
+    encoding: "utf8",
+    input: `bao() {
+      if [[ $1 == write ]]; then echo "$*" >&2; else cat >/dev/null; fi
+    }
+    ${script.slice(script.indexOf("for role in "))}`,
+  });
+  assert.equal(run.status, 0);
+  const names = new Map([
+    ["panel", "panel"],
+    ["kimlik", "kimlik"],
+    ["metrics", "metrics"],
+    ["archive", "archive"],
+    ["vault", "vault"],
+    ["db-panel", "db.panel"],
+    ["db-identity", "db.kimlik"],
+  ]);
+  for (const line of run.stderr.trim().split("\n")) {
+    const [, path, ...args] = line.split(" ");
+    const role = path.replace(/^pki\/roles\/hc-/, "");
+    const fields = Object.fromEntries(args.map((a) => a.split("=")));
+    assert.equal(
+      fields.allowed_domains,
+      names.get(role) + ".hodeconnect.internal",
+    );
+    assert.ok(names.delete(role));
+    assert.equal(fields.server_flag, "true");
+    for (const option of [
+      "client_flag",
+      "allow_any_name",
+      "allow_ip_sans",
+      "allow_subdomains",
+      "allow_glob_domains",
+      "allow_wildcard_certificates",
+    ])
+      assert.equal(fields[option], "false");
+    assert.equal(fields.not_before_duration, "30s");
+    assert.equal(fields.ttl, fields.max_ttl);
+    assert.equal(fields.max_ttl, 7 * 86400 - 30 + "s");
+  }
+  assert.equal(names.size, 0);
+});

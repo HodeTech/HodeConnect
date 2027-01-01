@@ -22,6 +22,12 @@
 
 [Yerel kontrolleri](../../../../scripts/platform/identity-host.test.mjs) çalıştır. Açılışta `bao audit list -detailed` ile iki ayrı hedef ve kapalı ham kaydı doğrula. Hassas veri içermeyen tek bir okumanın istek kimliğini hem `access.json` içinde hem `hc-audit` etiketli syslog kaydında karşılaştır. Ham kayıtları kanıt deposuna aktarma. [Yetki kurucusunu](../../../../infra/host/issuer.sh) yalnız bu kontrolden sonra çalıştır. Yerelde iki hedef, yedi TLS adı ve ilk yetki iptali sentetik kasa ile sınandı. Saha kanıtı ayrıca gerekir. Hata halinde imzalamayı durdur. Mühürlü kasayı ve mevcut kayıtları koru. Önceki onaylı yapılandırmayı iki hedefi yeniden doğrulayarak geri yükle. Yeniden ilk kurulum yapma.
 
+### T123 · Sunucu sertifikalarının süresi
+
+1 Ocak 2027 · M4g-06. [Rol kurucusunda](../../../../infra/host/issuer.sh) yedi iç hizmet adının her birini ayrı tut. Her rol tek tam DNS adı ve yalnız sunucu TLS amacı için imza versin. OpenBao 2.7.4 sertifikanın başlangıcını 30 saniye geriye alır. Geleceğe dönük süreyi 604.770 saniyeyle sınırla. İlk denemede 168 saatlik ayarla toplam 604.830 saniye ölçüldü. Kabul sınırı sertifikadaki iki tarih arasında **604.800 saniye**. Daha uzun bir istek sınırlandırılarak kabul edilebilir. [Yenileme istemcisinin](../../../../scripts/machine.mjs) talebinden bağımsız olarak sertifikanın tarihlerini kontrol et.
+
+[Yerel rol testini](../../../../scripts/platform/identity-host.test.mjs) çalıştır. Yalıtılmış Ubuntu 24.04 üzerinde sentetik kök, ara otorite ve ayrı hizmet anahtarlarıyla her rolü 168 ve 169 saat istekleriyle sına. İmzayı, tek DNS adını, anahtar eşleşmesini, sunucu amacını ve süreyi doğrula. Farklı ad, alt ad, joker ad ve IP isteği reddedilmeli. Bu prova kalıcı yetki, üretim sertifikası veya çalışan yenileme kanıtı sağlamaz. Saha kurulumu için rol tanımlarını geri oku. Erişim politikalarını ve yedekleme yetkisini ayrı onayla etkinleştir. Hata halinde imzalamayı durdur, mevcut anahtar ve zinciri koru, onaylı rol sınırlarını geri yükleyip tarihleri tekrar sına.
+
 ### T123 · Kısıtlı çıkış provası
 
 1 Ocak 2027 · M4g-06. [Kural üreticisi](../../../../scripts/platform/pair.mjs) ve [testleri](../../../../scripts/platform/pair.test.mjs) için derleme sonrası `node --test scripts/platform/pair.test.mjs` ve Linux konteynerinde `bash checks/pair-linux.sh` çalıştır. Tek IPv4 içeren mevcut planların biçimi korunur. Girdi değişince plan özetini yeniden doğrula. REST ve personel sözleşmeleri değişmez.

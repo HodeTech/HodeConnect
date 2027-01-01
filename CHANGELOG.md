@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 1 January 2027 · M4g-06 internal TLS
+
+- T123 · Include the 30-second start offset in the [seven-day certificate limit](docs/roadmap/phases/04g-production/hosts.md#t123--sunucu-sertifikalarının-süresi) for the seven internal server roles. Applying the role settings requires separate authorization. Product credentials and REST v2 are unchanged.
+
 ### 1 January 2027 · M4g-06 restricted network rehearsal
 
 - T123 · Declare separate OpenBao file and syslog audit devices in the host configuration. [Validate both sinks](docs/roadmap/phases/04g-production/hosts.md#t123--kasa-denetimi) before issuing certificates. Existing hosts require a separately approved configuration change.
