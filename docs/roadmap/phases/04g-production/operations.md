@@ -81,6 +81,14 @@ A'da [tam dizin](../../../../infra/host/hc-sync.service) 20, [denetim aktarımı
 
 A'da panel, dizin eşitleme, denetim aktarımı ve kurulu API, işçi ve intake örneklerinin [doğrulanmış uygulama dizininden](hosts.md) başladığını ayrı ayrı ölç. Çalışan süreçlerin yürütülebilir dosyası ve çalışma dizini imzalı arşivle eşleşmeli. Bağlantının değişmesi eski çalışan süreci güncellemez. Gözetmenler, gözlemci ve yayın denetleyicisi ayrı kurulumda kalır. Yanlış paket veya yarım geçişte yazmayı, girişi ve aktarımı açma. [Yeni imzalı geri dönüş](qualification.md) için de uyumlu arşivi, yeni kararı ve bağlantıyı birlikte doğrula. Sadece eski bağlantıya dönme.
 
+## T126 · Grafana görev bütçesi
+
+M4g-09 · 1 Ocak 2027. [Grafana birimi](../../../../infra/monitoring/hc-grafana.service) iki işlemciyle çalışır. Prometheus dışındaki kullanılmayan 14 paketli veri kaynağını kapatır. [Kurulum](../../../../infra/host/prepare.sh) boş sağlama dizinlerini de oluşturur. Görev ve bellek sınırları korunur. REST v2, hizmet kimlikleri ve bağlı ürünlerde değişiklik yok.
+
+Grafana 13.4.1 ile ağsız Linux amd64 provasında 64 görev sınırı ek veri kaynağı süreçlerinin başlatılmasını engelledi. Aynı sınır ve 320 MiB bellekle daraltılmış yapılandırmada HTTPS giriş sayfası açıldı. Sürüm veya eklenti değişiminde [izleme testlerini](../../../../infra/monitoring/check.sh) çalıştır. Ardından aynı sınırlarla soğuk başlat. Görev sınırına çarpma, bellek nedeniyle sonlandırma ve yeniden başlatma sayıları artmamalı. Panelin tek veri kaynağı Prometheus erişilebilir olmalı. İki hedefi, VPN üzerinden kimlik doğrulamayı ve alarm teslimini ayrı ayrı doğrula.
+
+Geri dönüşte izleme erişimini durdur, önceki doğrulanmış birim ve sağlama dosyalarını geri al, hizmet yöneticisini yeniden yükle. Görev sınırına yeniden ulaşılırsa gösterge panelini kapalı tut ve bağımsız gözlem yolunu kullan. Sınırı otomatik yükseltme.
+
 ## Süre ve görev ayrımı
 
 - İnsan hesabının iptali ile makineye verilmiş aktarım yetkisi ayrı izlenir. Personel dizininin tazeliğini panelde doğrula. Makine için en fazla bir saatlik sahip kararı, aynı envanter, etkin dönem, değişmemiş yetki, taze alım ve iki ayrı imza gerekir. Zamanlayıcı 10 saniyede bir dener. Uzatma en az 5 saniye, kalan süre 5 saniyeden fazla ve en çok 120 saniyedir. Yetkiyi durdurmak için kalıcı engel koy, `renewals` kaydını kaldır, bekleyen teyidin silindiğini ve erişimin reddedildiğini doğrula. Emekli dönemi yeniden açma.

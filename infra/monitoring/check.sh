@@ -8,6 +8,22 @@ unset DOCKER_CONTEXT BUILDX_BUILDER BUILDKIT_HOST
 run_local_docker() { (exec -a docker "$docker_bin" "$@"); }
 export DOCKER_HOST
 cd infra/monitoring
+# Verify the provisioned data source stays available within the tested task budget.
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const unit = readFileSync("hc-grafana.service", "utf8");
+const disabled = new Set(unit.match(/^Environment=GF_PLUGINS_DISABLE_PLUGINS=(.+)$/m)?.[1].split(","));
+assert.match(unit, /^TasksMax=64$/m);
+assert.match(unit, /^Environment=GOMAXPROCS=2$/m);
+for (const name of ["cloudwatch", "grafana-azure-monitor-datasource", "stackdriver"]) {
+  assert(disabled.has(name), "Unexpected bundled backend " + name);
+}
+const sources = readFileSync("provisioning/datasources/pair.yaml", "utf8");
+const types = [...sources.matchAll(/^\s+type: (\S+)$/gm)].map(m => m[1]);
+assert.deepEqual(types, ["prometheus"]);
+for (const type of types) assert(!disabled.has(type), "Disabled dashboard data source " + type);
+JS
 prom=prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd
 alerts=prom/alertmanager@sha256:690c7b525f4367aa91f73e2f91c632206d32e97c6384bdbf2fb7a861b420340d
 tool(){

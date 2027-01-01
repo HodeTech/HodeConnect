@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 1 January 2027 · M4g-09 production dashboards
+
+- T126 · [Keep Grafana within the existing task limit](docs/roadmap/phases/04g-production/operations.md#t126--grafana-görev-bütçesi) by disabling unused bundled data sources and retaining Prometheus. No application API or client changes.
+
 ### 1 January 2027 · M4g-06 internal TLS
 
 - T123 · Include the 30-second start offset in the [seven-day certificate limit](docs/roadmap/phases/04g-production/hosts.md#t123--sunucu-sertifikalarının-süresi) for the seven internal server roles. Applying the role settings requires separate authorization. Product credentials and REST v2 are unchanged.

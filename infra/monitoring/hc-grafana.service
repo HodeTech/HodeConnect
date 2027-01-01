@@ -4,6 +4,9 @@ After=network-online.target hc-prometheus.service
 Wants=hc-prometheus.service
 [Service]
 User=hc-grafana
+# The pair uses only Prometheus. Extra bundled backends exhaust the task budget.
+Environment=GOMAXPROCS=2
+Environment=GF_PLUGINS_DISABLE_PLUGINS=cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,loki,mssql,mysql,opentsdb,stackdriver,tempo,zipkin
 StateDirectory=hc-grafana
 StateDirectoryMode=0700
 LogsDirectory=hc-grafana
