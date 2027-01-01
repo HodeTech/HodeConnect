@@ -4,7 +4,7 @@
 
 ### 1 January 2027 · M4g-10 installation package verification
 
-- T127 · [Exercise the two-host build and archive export twice in CI](docs/roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) and run the short synthetic fleet workload. Signing, server installation and product access remain separate. No API or schema changes.
+- T127 · [Exercise the two-host build and archive export twice in CI](docs/roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) with the Docker layer cache disabled on the second pass. Normalize pair image timestamps, exclude pnpm install clocks from runtime images and run the short synthetic fleet workload. Signing, server installation and product access remain separate. No API or schema changes.
 
 ### 1 January 2027 · M4g-09 production dashboards
 
@@ -12,6 +12,7 @@
 
 ### 1 January 2027 · M4g-06 internal TLS
 
+- T123 · Pause all seven managed signing policies before changing roles. Keep them paused if a role write fails. [Maintenance and recovery](docs/roadmap/phases/04g-production/hosts.md#t123--sunucu-sertifikalarının-süresi) require separate control of other signing paths.
 - T123 · Include the 30-second start offset in the [seven-day certificate limit](docs/roadmap/phases/04g-production/hosts.md#t123--sunucu-sertifikalarının-süresi) for the seven internal server roles. Applying the role settings requires separate authorization. Product credentials and REST v2 are unchanged.
 
 ### 1 January 2027 · M4g-06 restricted network rehearsal

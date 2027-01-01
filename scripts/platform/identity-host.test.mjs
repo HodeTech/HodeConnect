@@ -102,15 +102,36 @@ test("T123 PKI policy setup needs distinct non-raw audit destinations", () => {
   assert.equal(check(undefined), 1);
 });
 
-test("T123 each internal TLS role covers one name and at most seven days", () => {
+function configureRoles(failure = "") {
   const script = readFileSync("infra/host/issuer.sh", "utf8");
-  const run = spawnSync("/bin/bash", ["-eu", "-o", "pipefail"], {
+  return spawnSync("/bin/bash", ["-eu", "-o", "pipefail"], {
     encoding: "utf8",
+    env: { PATH: "/usr/bin:/bin", FAIL: failure },
     input: `bao() {
-      if [[ $1 == write ]]; then echo "$*" >&2; else cat >/dev/null; fi
+      if [[ $1 == write ]]; then
+        echo "$*" >&2
+        [[ $2 != "$FAIL" ]]
+      else
+        read -r policy
+        echo "$3 $policy" >&2
+        [[ $3 != "$FAIL" ]]
+      fi
     }
-    ${script.slice(script.indexOf("for role in "))}`,
+    ${script.slice(script.indexOf("roles=("))}`,
   });
+}
+test("T123 a partial policy pause or failed role update never grants signing", () => {
+  const pause = configureRoles("hc-metrics");
+  assert.notEqual(pause.status, 0);
+  assert.doesNotMatch(pause.stderr, /write pki|update/);
+  const partial = configureRoles("pki/roles/hc-metrics");
+  assert.notEqual(partial.status, 0);
+  assert.equal(partial.stderr.match(/"deny"/g)?.length, 7);
+  assert.match(partial.stderr, /write pki\/roles\/hc-metrics/);
+  assert.doesNotMatch(partial.stderr, /"update"|hc-snapshot/);
+});
+test("T123 each internal TLS role covers one name and at most seven days", () => {
+  const run = configureRoles();
   assert.equal(run.status, 0);
   const names = new Map([
     ["panel", "panel"],
@@ -121,7 +142,20 @@ test("T123 each internal TLS role covers one name and at most seven days", () =>
     ["db-panel", "db.panel"],
     ["db-identity", "db.kimlik"],
   ]);
-  for (const line of run.stderr.trim().split("\n")) {
+  const lines = run.stderr.trim().split("\n");
+  const roles = [...names.keys()];
+  for (const [offset, capability] of [
+    [0, "deny"],
+    [14, "update"],
+  ])
+    assert.deepEqual(
+      lines.slice(offset, offset + 7),
+      roles.map(
+        (role) =>
+          `hc-${role} path "pki/sign/hc-${role}" { capabilities = ["${capability}"] }`,
+      ),
+    );
+  for (const line of lines.slice(7, 14)) {
     const [, path, ...args] = line.split(" ");
     const role = path.replace(/^pki\/roles\/hc-/, "");
     const fields = Object.fromEntries(args.map((a) => a.split("=")));

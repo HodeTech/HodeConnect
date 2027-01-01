@@ -130,6 +130,11 @@ function infrastructureRules(external, c, u) {
   }
   allow(u.resolver, c.dns, ["udp dport 53", "tcp dport 53"]);
   allow(u.ntp, c.ntp, ["udp dport 123"]);
+  if (c.relay !== null) {
+    const ids = [0, u.automation, u.monitor];
+    if (u.alertmanager !== undefined) ids.push(u.alertmanager);
+    allow("{ " + ids.join(", ") + " }", c.relay, ["tcp dport 443"]);
+  }
   const neighbor = v6
     ? [
         "ip6 hoplimit 255 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } icmpv6 code 0 accept",
@@ -337,16 +342,6 @@ export function render(raw, approved, side, networkPin, product) {
     ...outbound,
     ...neighbor.map((rule) => external + rule),
     ...rules,
-    ...(c.relay === null
-      ? []
-      : [
-          external +
-            "meta skuid " +
-            set([0, u.automation, u.monitor, ...(a ? [] : [u.alertmanager])]) +
-            " ip daddr " +
-            c.relay +
-            " tcp dport 443 accept",
-        ]),
     'oifname { "' +
       x.privateIf +
       '", "' +

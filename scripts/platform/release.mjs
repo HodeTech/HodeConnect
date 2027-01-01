@@ -331,10 +331,14 @@ export function verifyBuild(d, built) {
     "Rebuilt image does not match",
   );
 }
-export function buildCandidate() {
+export function buildCandidate({ noCache = false } = {}) {
   const output = execFileSync(
     process.execPath,
-    ["scripts/image.mjs", "--platform-candidate"],
+    [
+      "scripts/image.mjs",
+      "--platform-candidate",
+      ...(noCache ? ["--no-cache"] : []),
+    ],
     {
       timeout: 600000,
       encoding: "utf8",

@@ -101,10 +101,10 @@ test("T123 restricted setup pins redundant DNS and time without public HTTPS", (
   };
   for (const side of ["a", "b"]) {
     const rules = render(setup, approved, side, fingerprint(setup))["host.nft"];
-    const egress = rules
-      .split("chain output {")[1]
-      .split("\n")
-      .filter((line) => line.startsWith('oifname "eth0" '));
+    const output = rules.split("chain output {")[1].split("\n");
+    for (const rule of output)
+      if (rule.includes("accept")) assert.doesNotMatch(rule, /\b443\b/);
+    const egress = output.filter((line) => line.startsWith('oifname "eth0" '));
     assert.equal(egress.length, 9);
     for (const [list, user, ports] of [
       [setup.dns, 10, ["udp dport 53", "tcp dport 53"]],
@@ -125,7 +125,6 @@ test("T123 restricted setup pins redundant DNS and time without public HTTPS", (
       ).length,
       2,
     );
-    assert.doesNotMatch(egress.join("\n"), /443/);
     assert.doesNotMatch(rules, /hc-product|51821/);
     if (process.env.HC_PAIR_PARSE)
       writeFileSync(

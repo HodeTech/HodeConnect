@@ -79,10 +79,16 @@ try {
   run("docker", [
     "build",
     // A new BuildKit attestation changes the index on every invocation.
-    // Pin the single local manifest for the pair's exact-ID rebuild check.
+    // Normalize filesystem timestamps as well as the image configuration.
     // The hosted release keeps its normal provenance and GitHub attestation.
     ...(candidate
-      ? ["--provenance=false", "--build-arg", "SOURCE_DATE_EPOCH=0"]
+      ? [
+          "--provenance=false",
+          "--build-arg",
+          "SOURCE_DATE_EPOCH=0",
+          "--output=type=docker,rewrite-timestamp=true",
+          ...(process.argv[3] === "--no-cache" ? ["--no-cache"] : []),
+        ]
       : []),
     "-f",
     fileURLToPath(new URL("../infra/delivery/Containerfile", import.meta.url)),

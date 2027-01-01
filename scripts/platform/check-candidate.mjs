@@ -30,7 +30,7 @@ function archive(stage) {
 const first = buildCandidate();
 assert.equal(first.revision, revision);
 const digest = archive(first);
-const second = buildCandidate();
+const second = buildCandidate({ noCache: true });
 verifyBuild({ ...first, image: first.image.slice("sha256:".length) }, second);
 assert.equal(archive(second), digest, "Rebuilt archive does not match");
 console.log(JSON.stringify({ ...first, panel, archive: digest }));

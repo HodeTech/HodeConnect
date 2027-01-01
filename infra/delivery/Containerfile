@@ -2,6 +2,7 @@
 FROM node@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3 AS install
 WORKDIR /srv
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# pnpm records install and pruning times here. Neither file is used by Node.
 RUN set -eu; \
   case "$(uname -m)" in \
     x86_64) arch=x64; sum='OJ+X2wcraldCwj75pCIerWARQSRpdfj0eBTs/2ODyhfeW46ylOnjTIE/GKra6Mn6E72/gBmXS8igrUioa+F9fQ==' ;; \
@@ -11,7 +12,8 @@ RUN set -eu; \
   node -e 'const hash=require("crypto").createHash("sha512"); '\
 'if(hash.update(require("fs").readFileSync(process.argv[1])).digest("base64")!==process.argv[2])process.exit(1)' "$file" "$sum"; \
   tar xzf "$file" package/pnpm; chmod +x package/pnpm; \
-  package/pnpm install --prod --frozen-lockfile --ignore-scripts
+  package/pnpm install --prod --frozen-lockfile --ignore-scripts; \
+  rm -f node_modules/.modules.yaml node_modules/.pnpm-workspace-state-v1.json
 FROM node@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
 WORKDIR /srv
 COPY --from=install /srv/node_modules ./node_modules

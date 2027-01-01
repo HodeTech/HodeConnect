@@ -11,7 +11,7 @@
 
 ## Two-host release checks
 
-For M4g, [verify.yml](../../.github/workflows/verify.yml) checks the candidate on pull requests and pushes to `development` and `main`. In a clean checkout after dependency installation and `pnpm build`, run `pnpm exec node scripts/platform/check-candidate.mjs` to reproduce the two linux/amd64 builds and archive comparison on one local Docker builder. The PR checkout can be a temporary merge. Check the new main revision again after merging.
+For M4g, [verify.yml](../../.github/workflows/verify.yml) checks the candidate on pull requests and pushes to `development` and `main`. In a clean checkout after dependency installation and `pnpm build`, run `pnpm exec node scripts/platform/check-candidate.mjs` to reproduce the two linux/amd64 builds and archive comparison on one local Docker builder with BuildKit 0.13 or later and timestamp rewriting. The second build bypasses Docker layer cache. Allow access to the pinned dependency sources for that build. The PR checkout can be a temporary merge. Check the new main revision again after merging.
 
 Before opening a signing window, check the operator workstation without loading any key. Run the following from the reviewed checkout.
 
