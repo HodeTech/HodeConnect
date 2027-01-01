@@ -12,7 +12,9 @@ export const names = [
   "PairHostSignalsMissing",
   "PlatformChangePending",
 ];
-const exact = (x, keys) => Object.keys(x).sort().join(",") === keys;
+const exact = (x, keys) =>
+  Object.keys(x).length === keys.length &&
+  keys.every((key) => Object.hasOwn(x, key));
 export function validSignal(x, now) {
   if (
     !x ||
@@ -22,12 +24,14 @@ export function validSignal(x, now) {
   )
     return false;
   if (x.kind === "pulse")
-    return (x.side === "a" || x.side === "b") && exact(x, "at,kind,side");
+    return (
+      (x.side === "a" || x.side === "b") && exact(x, ["at", "kind", "side"])
+    );
   if (x.side !== "b") return false;
-  if (x.kind === "watchdog") return exact(x, "at,kind,side");
+  if (x.kind === "watchdog") return exact(x, ["at", "kind", "side"]);
   return (
     x.kind === "incident" &&
-    exact(x, "at,group,kind,name,open,side") &&
+    exact(x, ["at", "group", "kind", "name", "open", "side"]) &&
     names.includes(x.name) &&
     typeof x.open === "boolean" &&
     typeof x.group === "string" &&
@@ -44,5 +48,5 @@ export function validPublicKey(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(value))
     return false;
   const raw = atob(value);
-  return btoa(raw) === value && raw !== String.fromCharCode(0).repeat(32);
+  return btoa(raw) === value && raw !== "\0".repeat(32);
 }

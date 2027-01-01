@@ -8,7 +8,7 @@ import {
 import { createServer } from "node:http";
 import { request } from "node:https";
 import { lstatSync, readFileSync } from "node:fs";
-import { alarmPolicy } from "./alarm-policy.mjs";
+import { alarmPolicy } from "./egress.mjs";
 import { names, route, signedBytes, validSignal } from "./alarm-wire.mjs";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { requireState } from "./inventory.mjs";

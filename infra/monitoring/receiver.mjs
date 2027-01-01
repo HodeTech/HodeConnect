@@ -24,7 +24,7 @@ const disabled = (env) =>
   env.KEY_A === env.KEY_B;
 const response = (status) =>
   new Response(null, { status, headers: { "cache-control": "no-store" } });
-const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const bytes = (s) => Uint8Array.from(atob(s), (c) => c.codePointAt(0));
 
 async function verify(req, env) {
   const address = new URL(req.url);
@@ -215,10 +215,8 @@ function settle(state, settled, now) {
   }
 }
 function reserve(state, dispatch, testing, now) {
-  const batch =
-    dispatch && state.retry <= now
-      ? state.queue.slice(0, testing ? 1 : 16)
-      : [];
+  if (!dispatch || state.retry > now) return [];
+  const batch = state.queue.slice(0, testing ? 1 : 16);
   if (batch.length) state.retry = now + 30000;
   // A live probe spends its two permitted messages before the provider call.
   // Never retry an ambiguous test delivery or let a probe start a new cycle.

@@ -1,3 +1,4 @@
+import { alarmPolicy } from "./egress.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign, randomBytes } from "node:crypto";
@@ -400,4 +401,48 @@ test("T126 stale and repeated incident transitions cannot reopen a closed group"
   await f.cron();
   assert.deepEqual(f.state().groups, {});
   assert.equal(await f.post(event), 403);
+});
+test("T123 special address range boundaries stay outside alarm egress", () => {
+  for (const ip of [
+    "0.255.255.255",
+    "10.255.255.255",
+    "100.64.0.0",
+    "100.127.255.255",
+    "127.255.255.255",
+    "169.254.255.255",
+    "172.16.0.0",
+    "172.31.255.255",
+    "192.0.0.255",
+    "192.0.2.0",
+    "192.88.99.255",
+    "192.168.255.255",
+    "198.18.0.0",
+    "198.19.255.255",
+    "198.51.100.0",
+    "203.0.113.255",
+    "224.0.0.0",
+    "255.255.255.255",
+    "0x7f000001",
+    "1.2.3.4:443",
+    "01.2.3.4",
+  ])
+    assert.equal(
+      alarmPolicy.safeParse({ ...policy, ipv4: [ip] }).success,
+      false,
+      ip,
+    );
+  for (const ip of [
+    "100.63.255.255",
+    "100.128.0.0",
+    "172.15.255.255",
+    "172.32.0.0",
+    "198.17.255.255",
+    "198.20.0.0",
+  ]) {
+    assert.equal(
+      alarmPolicy.safeParse({ ...policy, ipv4: [ip] }).success,
+      true,
+      ip,
+    );
+  }
 });

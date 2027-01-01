@@ -147,7 +147,7 @@ printf '\n'
 )
 ```
 
-3. İşletmeci, kendi Worker adını sağlayıcı hesabında doğrular. İki ayrı DNS gözleminde geçerli olan IPv4 hedeflerini seçer. Paylaşılan [adres bloklarına](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) veya değişen DNS yanıtlarına otomatik izin verilmez. Her iki düğüm için ağ girdisindeki `users.alarm` alanına fiilî sayısal UID yaz. `relay` alanında aşağıdaki yapıyı kullan. Yer tutucuları değiştir. Adres değişirse onayı yenile. Geçersiz, özel, tekrarlı, aralık veya IPv6 hedefi kabul edilmez.
+3. İşletmeci, kendi Worker adını sağlayıcı hesabında doğrular. İki ayrı DNS gözleminde geçerli olan IPv4 hedeflerini seçer. Paylaşılan [adres bloklarına](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) veya değişen DNS yanıtlarına otomatik izin verilmez. Her iki düğüm için ağ girdisindeki `users.alarm` alanına fiilî sayısal UID yaz. `relay` alanında aşağıdaki yapıyı kullan. Yer tutucuları değiştir. Adres değişirse onayı yenile. [Ortak IPv4 doğrulaması](../../../../scripts/platform/egress.mjs) özel ve yerel adresleri engeller. Alarm listesi ek olarak belgeleme, kıyaslama, ayrılmış ağlar, tekrarlı adresler, ağ önekleri ve IPv6 hedeflerini reddeder. [Sınır testleri](../../../../scripts/platform/alarm.test.mjs) bu adresleri bağlantı kurmadan doğrular.
 
 ```json
 {
