@@ -281,6 +281,12 @@ test("T123 alarm-only egress pins the plan, exact IPv4 peers, signer and process
     });
     const rules = files["host.nft"];
     const output = rules.split("chain output {")[1];
+    assert.deepEqual(
+      output
+        .split("\n")
+        .filter((line) => line.includes("ct state established")),
+      ["ct state established,related ct direction reply accept"],
+    );
     const https = output
       .split("\n")
       .filter((line) => /\b443\b.* accept$/.test(line));

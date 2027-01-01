@@ -46,7 +46,10 @@ function webhook(name = "PairDiskCritical", status = "firing") {
     alerts: [
       {
         status,
-        endsAt: new Date(Date.now() + 60000).toISOString(),
+        startsAt: new Date(Date.now() - 60000).toISOString(),
+        endsAt: new Date(
+          Date.now() + (status === "firing" ? 60000 : 0),
+        ).toISOString(),
         labels: { alertname: name, instance: "private" },
         annotations: { summary: "do not forward" },
       },
@@ -239,7 +242,7 @@ test("T126 live probe permits only one alarm and one recovery with a fixed expir
   assert.equal(await f.post(pulse()), 503);
 });
 test("T126 configuration fixes sender and single recipient, only armed cron starts the clock", () => {
-  const off = workerConfig({ ...config, mode: "off" });
+  const off = workerConfig({ mode: "off" });
   assert.equal(off.workers_dev, false);
   assert.deepEqual(off.vars, { MODE: "off" });
   assert.deepEqual(off.triggers.crons, []);
@@ -253,7 +256,7 @@ test("T126 configuration fixes sender and single recipient, only armed cron star
   ]);
   assert.equal(conf.migrations[0].new_sqlite_classes[0], "PairInbox");
   assert.equal(conf.triggers.crons.length, 1);
-  assert.deepEqual(workerConfig({ ...config, mode: "off" }).send_email, []);
+  assert.deepEqual(workerConfig({ mode: "off" }).send_email, []);
   for (const change of [
     { host: "example.org" },
     { mode: "probe" },
@@ -337,6 +340,7 @@ test("T126 Alertmanager local input authenticates, bounds and minimizes payloads
   assert.equal(await post(webhook()), 204);
   assert.deepEqual(Object.keys(received).sort(), [
     "at",
+    "changed",
     "group",
     "kind",
     "name",
@@ -388,16 +392,24 @@ test("T126 notification backlog is bounded and signals the need to reconcile", a
 
 test("T126 stale and repeated incident transitions cannot reopen a closed group", async (t) => {
   const f = fixture(t);
-  const event = compact(webhook(), Date.now());
+  const old = webhook();
+  const event = compact(old, Date.now());
   await f.post(event);
   f.tick(5);
-  await f.post({ ...event, at: Date.now(), open: false });
+  await f.post(compact(webhook("PairDiskCritical", "resolved"), Date.now()));
   await f.post(event);
   assert.deepEqual(
     f.state().queue.map((x) => x.open),
     [true, false],
   );
   f.tick(61000);
+  await f.post(compact(old, Date.now()));
+  assert.equal(f.state().groups[event.group].open, false);
+  const next = webhook();
+  await f.post(compact(next, Date.now()));
+  assert.equal(f.state().groups[event.group].open, true);
+  await f.post(compact(webhook("PairDiskCritical", "resolved"), Date.now()));
+  f.tick(48 * 3600000 + 1);
   await f.cron();
   assert.deepEqual(f.state().groups, {});
   assert.equal(await f.post(event), 403);
@@ -445,4 +457,57 @@ test("T123 special address range boundaries stay outside alarm egress", () => {
       ip,
     );
   }
+});
+test("T126 reject an oversized stream before consuming the rest of the request", async (t) => {
+  const f = fixture(t);
+  const r = request(pulse());
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(513));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const oversized = new Request(r.url, {
+    method: "POST",
+    headers: r.headers,
+    body: stream,
+    duplex: "half",
+  });
+  assert.equal((await worker.fetch(oversized, f.env)).status, 403);
+  assert.equal(cancelled, true);
+  assert.equal(f.calls(), 0);
+});
+
+test("T123 a late transport failure cannot undo the next target selection", async () => {
+  const pending = [];
+  const send = (options, cb) => {
+    const emitter = new EventEmitter();
+    emitter.end = () =>
+      pending.push({
+        ip: options.hostname,
+        fail: () => emitter.emit("error", new Error("offline")),
+        ack: () => cb({ statusCode: 204, destroy() {} }),
+      });
+    return emitter;
+  };
+  const pem = ids.a.privateKey.export({ type: "pkcs8", format: "pem" });
+  const post = sender(policy, "a", pem, send);
+  const stale = assert.rejects(post(pulse()));
+  for (let index = 1; index <= 2; index++) {
+    const current = assert.rejects(post(pulse()));
+    pending[index].fail();
+    await current;
+  }
+  pending[0].fail();
+  await stale;
+  const last = post(pulse());
+  pending[3].ack();
+  await last;
+  assert.deepEqual(
+    pending.map((x) => x.ip),
+    [policy.ipv4[0], policy.ipv4[0], policy.ipv4[1], policy.ipv4[0]],
+  );
 });

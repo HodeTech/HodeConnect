@@ -8,7 +8,7 @@ import { hostPattern, validPublicKey } from "./alarm-wire.mjs";
 
 const key = z.string().refine(validPublicKey);
 const setup = z.strictObject({
-  mode: z.enum(["off", "probe", "armed"]),
+  mode: z.enum(["probe", "armed"]),
   host: z.string().regex(hostPattern),
   keys: z.strictObject({ a: key, b: key }),
   from: z.email(),
@@ -16,13 +16,18 @@ const setup = z.strictObject({
   until: z.int().positive().optional(),
 });
 export function workerConfig(input, now = Date.now()) {
-  const { mode, host, keys, from, to, until } = setup.parse(input);
-  requireState(keys.a !== keys.b && from !== to);
-  requireState(
-    mode === "probe"
-      ? until > now && until <= now + 600000
-      : until === undefined,
-  );
+  const off = input?.mode === "off";
+  const { mode, host, keys, from, to, until } = off
+    ? z.strictObject({ mode: z.literal("off") }).parse(input)
+    : setup.parse(input);
+  if (!off) {
+    requireState(keys.a !== keys.b && from !== to);
+    requireState(
+      mode === "probe"
+        ? until > now && until <= now + 600000
+        : until === undefined,
+    );
+  }
   return {
     name: "hc-pair-alerts",
     main: fileURLToPath(

@@ -9,7 +9,7 @@ import {
 } from "../../scripts/platform/alarm-wire.mjs";
 
 const deadline = 90000;
-const minute = 60000;
+const closedRetention = 48 * 60 * 60 * 1000;
 const probe = (env) => env.MODE === "probe";
 const validProbe = (env) =>
   probe(env) &&
@@ -26,6 +26,23 @@ const response = (status) =>
   new Response(null, { status, headers: { "cache-control": "no-store" } });
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.codePointAt(0));
 
+async function readSignal(req, size) {
+  const reader = req.body.getReader();
+  const buffer = new Uint8Array(size);
+  let used = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (used + value.byteLength > size) {
+      await reader.cancel();
+      return null;
+    }
+    buffer.set(value, used);
+    used += value.byteLength;
+  }
+  if (used !== size) return null;
+  return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+}
 async function verify(req, env) {
   const address = new URL(req.url);
   if (
@@ -45,8 +62,8 @@ async function verify(req, env) {
     !/^[A-Za-z0-9_-]{86}$/.test(sig)
   )
     return null;
-  const body = await req.text();
-  if (body.length !== size) return null;
+  const body = await readSignal(req, size);
+  if (body?.length !== size) return null;
   const data = JSON.parse(body);
   if (
     !(validSignal(data, Date.now()) || probeStatus(data, env)) ||
@@ -140,17 +157,29 @@ function due(state, now) {
     }
   }
   for (const [group, event] of Object.entries(state.groups)) {
-    if (!event.open && now - event.at > minute) delete state.groups[group];
+    if (!event.open && now - event.at > closedRetention)
+      delete state.groups[group];
   }
 }
 function incident(state, event, now) {
   const prior = state.groups[event.group];
-  if (prior && event.at <= prior.at) return;
+  // A delayed webhook is signed on arrival. Order by the underlying transition,
+  // with resolution winning ties at millisecond precision.
+  if (
+    prior &&
+    (event.changed < prior.changed ||
+      (event.changed === prior.changed && (!prior.open || event.open)))
+  )
+    return;
   if (!prior && Object.keys(state.groups).length >= 192) {
     state.overflow = true;
     return;
   }
-  state.groups[event.group] = { at: event.at, open: event.open };
+  state.groups[event.group] = {
+    at: now,
+    changed: event.changed,
+    open: event.open,
+  };
   if ((prior?.open ?? false) !== event.open)
     enqueue(state, event.name, event.open, now);
 }

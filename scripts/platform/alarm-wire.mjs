@@ -31,7 +31,10 @@ export function validSignal(x, now) {
   if (x.kind === "watchdog") return exact(x, ["at", "kind", "side"]);
   return (
     x.kind === "incident" &&
-    exact(x, ["at", "group", "kind", "name", "open", "side"]) &&
+    exact(x, ["at", "changed", "group", "kind", "name", "open", "side"]) &&
+    Number.isSafeInteger(x.changed) &&
+    x.changed > 0 &&
+    x.changed <= x.at + 5000 &&
     names.includes(x.name) &&
     typeof x.open === "boolean" &&
     typeof x.group === "string" &&

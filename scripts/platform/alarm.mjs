@@ -57,7 +57,7 @@ export function sender(raw, side, pem, send = request) {
   const { host, ipv4, keys } = alarmPolicy.parse(raw);
   requireState(isSide(side));
   const key = identity(pem, keys[side]);
-  let first = 0;
+  let generation = 0;
   return async function publish(signal) {
     requireState(validSignal(signal, Date.now()) && signal.side === side);
     const body = JSON.stringify(signal);
@@ -65,11 +65,12 @@ export function sender(raw, side, pem, send = request) {
       "base64url",
     );
     // One destination per invocation. Advance only on failure for the next scheduled attempt.
-    const index = first;
+    const attempt = generation;
     try {
-      await exchange(host, ipv4[index], body, signature, send);
+      await exchange(host, ipv4[attempt % ipv4.length], body, signature, send);
     } catch (e) {
-      first = (index + 1) % ipv4.length;
+      // An earlier overlapping request can fail after a full rotation.
+      if (generation === attempt) generation++;
       throw e;
     }
   };
@@ -108,11 +109,19 @@ export function compact(message, now) {
     return { kind: "watchdog", side: "b", at: now };
   }
   requireState(names.includes(name));
+  const changed = Math.max(
+    ...alerts
+      .filter((x) => x.status === status)
+      .map((x) => Date.parse(open ? x.startsAt : x.endsAt)),
+  );
+  requireState(
+    Number.isSafeInteger(changed) && changed > 0 && changed <= now + 5000,
+  );
   const group = createHash("sha256")
     .update(groupKey)
     .digest("hex")
     .slice(0, 32);
-  return { kind: "incident", side: "b", at: now, name, group, open };
+  return { kind: "incident", side: "b", at: now, changed, name, group, open };
 }
 const digest = (text) => createHash("sha256").update(text).digest();
 function permitted(req, secret) {
