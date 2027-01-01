@@ -32,7 +32,7 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 | M4g-07 | local | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
 | M4g-08 | local | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
 | M4g-09 | local | Operasyon. Üretim izleme, Grafana görev bütçesi, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
-| M4g-10 | local | Yayın sahibi. CI içinde containerd ile önbelleksiz paket karşılaştırması, imzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın denetimleri ve inceleme](review.md) |
+| M4g-10 | local | Yayın sahibi. CI içinde yalıtılmış BuildKit ile paket karşılaştırması, imzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın denetimleri ve inceleme](review.md) |
 | M4g-11 | local | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
 | M4g-12 | local | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
 

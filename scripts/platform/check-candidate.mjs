@@ -27,10 +27,11 @@ function archive(stage) {
   }
 }
 
-const first = buildCandidate();
+const isolated = process.argv[2] === "--isolated";
+const first = buildCandidate({ isolated });
 assert.equal(first.revision, revision);
 const digest = archive(first);
-const second = buildCandidate({ noCache: true });
+const second = buildCandidate({ isolated, noCache: true });
 verifyBuild({ ...first, image: first.image.slice("sha256:".length) }, second);
 assert.equal(archive(second), digest, "Rebuilt archive does not match");
 console.log(JSON.stringify({ ...first, panel, archive: digest }));

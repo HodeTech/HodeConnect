@@ -4,7 +4,7 @@
 
 ### 1 January 2027 · M4g-10 installation package verification
 
-- T127 · [Exercise the two-host build and archive export twice in CI](docs/roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) with the Docker layer cache disabled on the second pass. Verify the containerd image store on the disposable GitHub runner, normalize pair image timestamps, exclude pnpm install clocks from runtime images and run the short synthetic fleet workload. Signing, server installation and product access remain separate. No API or schema changes.
+- T127 · [Exercise the two-host build and archive export twice in CI](docs/roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) with the Docker layer cache disabled on the second pass. Run each check build in its own pinned BuildKit container on the disposable GitHub runner, normalize pair image timestamps, exclude pnpm install clocks from runtime images and run the short synthetic fleet workload. Signing, server installation and product access remain separate. No API or schema changes.
 
 ### 1 January 2027 · M4g-09 production dashboards
 
