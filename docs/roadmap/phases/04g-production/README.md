@@ -21,6 +21,8 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 
 ## İş listesi
 
+2 Ocak 2027 · M4g-06 ve M4g-09 için [bağımsız alarm ve sınırlı HTTPS](../../../decisions/0027-pair-alerts.md). Alarm hesabı, yalnız onaylı hedef, kayıp sinyal ve düzelme deneyleri T123 ile T126 kapsamında izlenir. [İnceleme sonrası kayıt](implementation.md#m4g-06-ve-m4g-09--bağımsız-alarm) gecikmeli uyarıların sırasını, eşzamanlı bağlantı hatalarını, gövde boyutu kontrolünü ve kapalı kurulumun sınırlarını kapsar. Gerçek sunucu bağlantısı ve nöbetçiye zamanında ulaşma kabulü açık.
+
 | Kimlik | Durum | Sorumlu ve teslim | Kabul | Kayıt |
 | --- | --- | --- | --- | --- |
 | M4g-01 | local | Platform ve güvenlik. Boş envanter, yayın ve yetki sınırı, bağımlılık ve risk kararı | T118 | [Durum ve yetkiler](implementation.md) |

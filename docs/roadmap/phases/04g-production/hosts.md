@@ -123,3 +123,40 @@ B'de Keycloak dağıtımını `kc.sh build --db=postgres --health-enabled=true -
 5. PostgreSQL istemci erişimi, HBA, sunucu anahtarı ve eş arşivini hazırla. `/etc/postgresql/16/main/conf.d/90-hc.conf` etkinliğini doğrula. Kontrollü yeniden başlatmadan sonra `SHOW archive_mode`, `SHOW archive_command`, TLS, SCRAM ve dinleme adresini kontrol et. [PostgreSQL 16](https://www.postgresql.org/docs/16/continuous-archiving.html) arşiv yolunu veri dizinine göre verir. WAL değiştirip `pg_stat_archiver`, karşı makine makbuzu ve ayrı geri okumayı karşılaştır.
 6. Her iki yönde `hc-backup@base.service`, yalnız B’de `hc-backup@vault.service` ile ilk kopya ve [geri okuma](../../../runbooks/recovery.md) doğrulansın. B’de `systemctl show` ile kasa hesabını ve şifreli token kaynağını doğrula. İzin verildikten sonra iki tarafta `hc-backup@base.timer`, yalnız B’de `hc-backup@vault.timer` etkinleştirilir. Pazar UTC 01.00 ve 03.00 başlangıçlarında 20 dakika rastgele gecikme vardır. Yeniden açılışta kaçan iki iş çakışırsa son makbuzu karşılaştır, eksik kopyayı ayrı çalıştır. Açık yetki olmadan kopya silme.
 7. İşletim kaydına gerçek ikili özetleri, birim doğrulaması, yeniden açılış, arşiv, dış bildirim ve geri dönüş kanıtlarını ekle. [Kontrol şeması ve yetkiler](qualification.md#kontrol-şeması-ve-kanıt-üretimi) ayrıca doğrulanır.
+### T123 · Alarm çıkışı
+
+2 Ocak 2027 · M4g-06 · Ağ sahibi. [Karar 0027](../../../decisions/0027-pair-alerts.md) ve [alıcı işlemleri](operations.md#t126--bağımsız-alarm). Yalnız iki sunuculu, ürünsüz yönetim kurulumunda kullanılır. Yeni alanlar isteğe bağlı bir profil oluşturur. Mevcut tek sabit aktarıcı ve tamamen kapalı kurulum girdileri değişmez.
+
+1. [Hazırlık](../../../../infra/host/prepare.sh) yeni kurulumda her iki tarafta oturum açamayan `hc-alarm` hesabını ve [servisi](../../../../infra/host/hc-alarm.service), yalnız B’de [soketi](../../../../infra/host/hc-alarm.socket) ve [ek ayarı](../../../../infra/host/hc-alarm.service.d/dispatch.conf) yükler. Başlatmaz. Mevcut kurulumda tüm hazırlığı tekrarlama. Onaylı paketle önce dosya özetlerini, hesap ve dizin izinlerini eşleştir. UID her sunucuda yalnız bu hizmete ait olmalı.
+2. Her düğümde yeni Ed25519 kimliğini kendi üzerinde üret. Özel kısmı yalnız sistemin şifreli kimlik deposunda, açık kısmı ağ onayında kullan. Aşağıdaki örnek root bakımında, `/etc/hc/alarm` dizini önceden doğrulanmış, root ve hc-alarm grubuna ait 0750, `/run` geçici bellek ve mevcut kimlik yokken uygulanır. Kısmi dosya veya mevcut anahtar varsa dur. Yenilemede yeni bir konum kullan.
+
+```bash
+(
+set -euo pipefail
+umask 077
+cd /etc/hc/alarm
+test ! -e signing.cred && test ! -L signing.cred || exit 1
+work=$(mktemp -d /run/hc-sign.XXXXXXXX)
+trap 'rm -f "$work/key" "$work/public.der" && rmdir "$work"' EXIT
+openssl genpkey -algorithm Ed25519 -out "$work/key"
+openssl pkey -in "$work/key" -pubout -outform DER -out "$work/public.der"
+test "$(wc -c < "$work/public.der")" -eq 44
+systemd-creds encrypt --name=signing "$work/key" signing.cred
+tail -c 32 "$work/public.der" | base64 -w0
+printf '\n'
+)
+```
+
+3. İşletmeci, kendi Worker adını sağlayıcı hesabında doğrular. İki ayrı DNS gözleminde geçerli olan IPv4 hedeflerini seçer. Paylaşılan [adres bloklarına](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) veya değişen DNS yanıtlarına otomatik izin verilmez. Her iki düğüm için ağ girdisindeki `users.alarm` alanına fiilî sayısal UID yaz. `relay` alanında aşağıdaki yapıyı kullan. Yer tutucuları değiştir. Adres değişirse onayı yenile. [Ortak IPv4 doğrulaması](../../../../scripts/platform/egress.mjs) özel ve yerel adresleri engeller. Alarm listesi ek olarak belgeleme, kıyaslama, ayrılmış ağlar, tekrarlı adresler, ağ önekleri ve IPv6 hedeflerini reddeder. [Sınır testleri](../../../../scripts/platform/alarm.test.mjs) bu adresleri bağlantı kurmadan doğrular.
+
+```json
+{
+  "profile": "alarm-v1",
+  "host": "hc-pair-alerts.example.workers.dev",
+  "ipv4": ["<onaylı IPv4>"],
+  "keys": { "a": "<A açık anahtarı, 32 bayt Base64>", "b": "<B açık anahtarı, 32 bayt Base64>" }
+}
+```
+
+4. [Üretici](../../../../scripts/platform/pair.mjs) tam plan özetini ve ayrı çift onayını doğrular. `host.nft` ve `alarm.json` aynı üretimden gelmelidir. Çıktıların özetlerini doğrula. İlkini mevcut duvar prosedürüyle, ikincisini `/etc/hc/alarm/alarm.json` olarak root sahibi, hc-alarm grubu ve 0640 ile yükle. Ürün girişi, doğrudan paket indirme ve sağlayıcı HTTPS erişimi açılmaz. B'nin yerel 947 portuna yalnız Alertmanager bağlanabilir. Dışarıya TCP 443 sadece alarm kullanıcısından listedeki adreslere açılır. Hedefin kesin adı ve yolu [istemcide](../../../../scripts/platform/alarm.mjs) korunur. Aynı IP’deki farklı adları nftables tek başına ayıramaz. Hesabı, denetleyiciyi ve çalışma dizinini başka işlere kullandırma.
+5. [Duvarı](../../../../infra/host/firewall.sh) önce dene. Yetkili konsol ve ikinci yönetim oturumu açıkken `check` ve `stage` çalıştır. Geçici tabloda otomatik geri dönüşü koru. İki VPN yönetim yolu, iç servisler, DNS, saat ve servis kimliğine göre çıkışı sına. Paket bakımı, süreklilik ve geri dönüş kanıtları tamamlanmadan kalıcılaştırma. Servis doğrulamasında `hc-firewall.service` etkin olmalı. Geçiş başarısızsa aktivasyonu durdur, adaya onay verme ve önceki tabloyu kontrol et. [Ağ testleri](../../../../scripts/platform/pair.test.mjs) ve [Linux doğrulaması](../../../../checks/pair-linux.sh) gerçek ağ erişimi kanıtı yerine geçmez.

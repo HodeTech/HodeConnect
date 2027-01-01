@@ -101,6 +101,10 @@ Yalnız taze işçi gözlemini kullanın. `hodeconnect_commercial_expected` etki
 
 ## M4g
 
+[Alarm profili](../roadmap/phases/04g-production/operations.md#t126--bağımsız-alarm) etkinse ilk iki dakikada etkilenen sinyali belirleyin. A veya B kaybında yönetim tünelinden makinenin saatini, `hc-alarm.service` durumunu, onaylı çıkış IP’lerini ve TLS adını doğrulayın. Yalnız PairWatchdog eksikse B’de Prometheus kuralını, Alertmanager yönlendirmesini, `hc-alarm.socket` birimini ve yerel kimlik bilgisinin uyumunu kontrol edin. Hepsi eksikse ortak ağ, alıcı, zamanlayıcı, posta kotası ve gereksiz posta klasörünü ayrı inceleyin. Genel HTTPS izni eklemeyin.
+
+Alarm seri numarası aynıysa yeniden teslim olasıdır. Aynı bildirimde açılış ve kapanış bulunabilir. Zaman sırasını ve yerel ölçümü kontrol edin. Kapasite uyarısında olay geçmişi eksik olabilir. Etkin grupları ve kurtarma durumunu yerelde uzlaştırın. Teyit yoksa ayrı nöbet yoluna geçin. Bu yol veya gelen kutusuna erişim doğrulanmamışsa yayını bekletin.
+
 Özel çiftte [platform toplayıcısını ve bağımsız dış kalp atışını](../roadmap/phases/04g-production/operations.md) birlikte izleyin. `pnpm observe:rules` ve `pnpm observe:pair` çalıştırın. Eksik ölçümde önce toplayıcı, zaman eşitlemesi, üç gözetmen ve B gözlemcisini doğrulayın. İmzalı boş envanterde de gözetmenler çalışır. Eksik ölçümü sıfır uygulama olarak yorumlamayın.
 
 T126 için [Grafana üyeliği, hedef kimlikleri ve dış bildirim](../roadmap/phases/04g-production/operations.md) ayrı ayrı doğrulanır. `pnpm observe:pair` sekiz panel ifadesini ve alarm yapılandırmasını yalıtılmış ortamda denetler. 7. panelde [PromQL karşılaştırması](https://prometheus.io/docs/prometheus/latest/querying/operators/) `bool` olmadan zaman damgasını korur. Dış alıcı kendi varış zamanıyla kesintiyi saptamalıdır. Alertmanager kapalıyken de nöbetçiye ulaşmayı gerçek alıcıda ayrıca sınayın.

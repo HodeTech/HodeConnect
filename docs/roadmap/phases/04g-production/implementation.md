@@ -106,3 +106,10 @@ Kurulumda [makine adımları](hosts.md), [oturum ve alarm](operations.md), [göz
 ### PR 11 · SonarCloud düzeltmeleri
 
 1 Ocak 2027 · M4g-02…05, M4g-10, M4g-12 · T117, T119–122, T127, T129. [Kaynaklar, testler ve geri dönüş](review.md#sonarcloud--c3234d9). `c3234d9` üzerindeki 21 açık kayıt ve ayrı ana dal bakımı ele alındı. İki sunucunun gerçek durumu bu incelemeyle ilerletilmez.
+## M4g-06 ve M4g-09 · Bağımsız alarm
+
+2 Ocak 2027 · Platform ve operasyon · T123, T126 · [Karar](../../../decisions/0027-pair-alerts.md) · [Kurulum ve geri dönüş](operations.md#t126--bağımsız-alarm) · [Ağ](hosts.md#t123--alarm-çıkışı)
+
+- [Üretici](../../../../scripts/platform/pair.mjs) yalnız onaylı alarm adreslerini ve süreç kimliklerini kullanır. [Gönderici](../../../../scripts/platform/alarm.mjs) yerelde Alertmanager kimliğini doğrular. [Alıcı](../../../../infra/monitoring/receiver.mjs) üç sinyali izler. Gelen olayın sırasını taşıma zamanından ayırır. Kapalı yapılandırma için aktif adres veya anahtar gerekmez.
+- Node 22 ve Linux üzerinde [sinyal ve hata senaryoları](../../../../scripts/platform/alarm.test.mjs), [ağ senaryoları](../../../../scripts/platform/pair.test.mjs), `pnpm verify`, `pnpm test:pair` ve `pnpm docs:change --base 9fc2368` ile denetle. Otomatik inceleme sonrasında kısmi gövde, geç gelen bildirim, eşzamanlı hedef değişimi ve kural yönü ayrıca sınandı. Yapılandırılmış [e-posta çağrısında](https://developers.cloudflare.com/email-service/get-started/send-emails/) sağlayıcı kimliği aranır. Kimlik gerçek posta kutusu kabulü sağlamaz.
+- [Ürün bağlantısı](../../../integrations/README.md) ve mevcut API sözleşmesi korunur. İşletim kayıtları ayrı tutulur. Gerçek düğümlerde izinli ağ geçişi, düzenli sinyaller, bağımsız bildirim, yedek yol ve nöbetçi teyidi ölçülmeden saha kabulü verilmez. Denetim durursa aktivasyonu beklet ve önceki onaylı kurallara dön.

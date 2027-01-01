@@ -1,5 +1,7 @@
 # HodeConnect entegrasyon standardı
 
+[Platformun bağımsız alarmı](observability.md) yalnız işletmeci bildirimleri için kullanılır. Bu hizmete ürün bilgisi göndermeyin veya yeni ağ izni tanımlamayın. Alıcı sorunu REST v2 yanıtlarını ve sağlayıcı seçimini değiştirmez. Olaylar gecikirse [ürün izleme ve uzlaştırma adımlarını](operations.md) uygulayın.
+
 [İlk bağlantıdan önce](onboarding.md) platform sürümünü, hedef ortamı ve izinli yetenekleri işletmeciyle doğrulayın. [M4g](../roadmap/phases/04g-production/README.md) bağımsız kurulum araçları yerelde doğrulandı. Üretim kabulü, kapasite ve kurtarma ölçümleri açık. Bir ürüne ağ veya gönderim yetkisi vermez.
 
 [İzinli ticari e-posta](subscriptions.md) için ayrı kapsamı, gönderici sınıfını, iptal ve tercih akışını birlikte kurun. Ürün izin kararını ve kitleyi yönetir.

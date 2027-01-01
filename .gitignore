@@ -46,3 +46,8 @@ before.snapshot
 stage.json
 checks.json
 wiring.sha256
+
+# Cloudflare local state and deployment inputs
+.wrangler/
+.dev.vars*
+wrangler.private.*

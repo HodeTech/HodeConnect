@@ -1,4 +1,5 @@
 // Render a pair without opening a network socket or collecting any private key.
+import { alarmPolicy, isAlarm, publicIp } from "./egress.mjs";
 import { vpn, productSubnet } from "./vpn.mjs";
 import { z } from "zod";
 import { dirname, resolve } from "node:path";
@@ -32,18 +33,6 @@ const key = z
       Buffer.from(x, "base64").some(Boolean),
   );
 const ip = z.ipv4();
-const publicIp = ip.refine((value) => {
-  const [a, b] = value.split(".").map(Number);
-  return (
-    a > 0 &&
-    a < 224 &&
-    ![10, 127].includes(a) &&
-    !(a === 169 && b === 254) &&
-    !(a === 172 && b >= 16 && b <= 31) &&
-    !(a === 192 && b === 168) &&
-    !(a === 100 && b >= 64 && b < 128)
-  );
-});
 // Keep signed legacy IPv4 plans byte-for-byte stable. New lists contain
 // canonical literals only, so the pinned values are the ones nft will use.
 const globalV6 = z
@@ -72,6 +61,7 @@ const users = z.strictObject({
   edge: uid,
   automation: uid,
   monitor: uid,
+  alarm: uid.optional(),
 });
 
 const iface = z
@@ -105,7 +95,7 @@ const schema = z.strictObject({
   staffKey: key,
   dns: destinations,
   ntp: destinations,
-  relay: publicIp.nullable(),
+  relay: z.union([publicIp, alarmPolicy]).nullable(),
 });
 function infrastructureRules(external, c, u) {
   const rules = [];
@@ -130,7 +120,9 @@ function infrastructureRules(external, c, u) {
   }
   allow(u.resolver, c.dns, ["udp dport 53", "tcp dport 53"]);
   allow(u.ntp, c.ntp, ["udp dport 123"]);
-  if (c.relay !== null) {
+  if (isAlarm(c.relay)) {
+    allow(u.alarm, c.relay.ipv4, ["tcp dport 443"]);
+  } else if (c.relay !== null) {
     const ids = [0, u.automation, u.monitor];
     if (u.alertmanager !== undefined) ids.push(u.alertmanager);
     allow("{ " + ids.join(", ") + " }", c.relay, ["tcp dport 443"]);
@@ -215,19 +207,48 @@ function verifyPair(c, approved) {
           new Set(Object.values(m.users)).size === Object.keys(m.users).length,
       ),
   );
-  requireState(infrastructureKeys(c).size === 5);
+  const keys = infrastructureKeys(c);
+  requireState(keys.size === 5);
+  const alarm = isAlarm(c.relay);
+  requireState(
+    [c.a, c.b].every((m) => (m.users.alarm !== undefined) === alarm),
+  );
+  if (alarm)
+    requireState(Object.values(c.relay.keys).every((pub) => !keys.has(pub)));
   requireState(
     /^10[.](?!238[.])\d+[.]1[.]2$/.test(c.a.ip) &&
       c.b.ip === c.a.ip.slice(0, -1) + "3",
   );
 }
+function loopbackRules(onA, users, alarm) {
+  const prefix = 'oifname "lo" ip daddr ';
+  if (onA)
+    return [
+      prefix + "127.0.0.1 tcp dport 8443 meta skuid != " + users.edge + " drop",
+      prefix +
+        "127.0.0.2 tcp dport 443 meta skuid != { " +
+        users.panel +
+        ", " +
+        users.sync +
+        " } drop",
+    ];
+  if (!alarm) return [];
+  return [
+    prefix +
+      "127.0.0.1 tcp dport 947 meta skuid != " +
+      users.alertmanager +
+      " drop",
+  ];
+}
 export function render(raw, approved, side, networkPin, product) {
   const c = schema.parse(raw);
   z.enum(["a", "b"]).parse(side);
   requireState(fingerprint(c) === hash.parse(networkPin));
-  requireState(!product || (side === "a" && c.relay !== null));
+  const alarm = isAlarm(c.relay);
+  requireState(!product || (side === "a" && c.relay !== null && !alarm));
   verifyPair(c, approved);
   const wiring = productWiring(c, product);
+
   const a = side === "a",
     x = c[side],
     other = a ? c.b : c.a;
@@ -320,16 +341,7 @@ export function render(raw, approved, side, networkPin, product) {
     "chain forward { type filter hook forward priority -10; policy drop; }",
     "chain output {",
     " type filter hook output priority -10; policy drop;",
-    ...(a
-      ? [
-          'oifname "lo" ip daddr 127.0.0.1 tcp dport 8443 meta skuid != ' +
-            u.edge +
-            " drop",
-          'oifname "lo" ip daddr 127.0.0.2 tcp dport 443 meta skuid != ' +
-            set([u.panel, u.sync]) +
-            " drop",
-        ]
-      : []),
+    ...loopbackRules(a, u, alarm),
     'oifname "lo" accept',
     "ct state established,related ct direction reply accept",
     'oifname "' +
@@ -395,6 +407,9 @@ export function render(raw, approved, side, networkPin, product) {
       vpn.panel +
       "\n";
   }
+  if (alarm)
+    files["alarm.json"] =
+      JSON.stringify({ side, uid: u.alarm, relay: c.relay }) + "\n";
   return files;
 }
 // Use a new destination in a private parent. Only the unique directory

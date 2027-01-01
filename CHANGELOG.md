@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 2 January 2027 · M4g-06 and M4g-09 independent paging
+
+- T123 and T126 · [Restrict the alarm service to approved HTTPS destinations](docs/roadmap/phases/04g-production/hosts.md#t123--alarm-çıkışı). [Detect missing signals independently](docs/roadmap/phases/04g-production/operations.md#t126--bağımsız-alarm) and deliver minimal incident and recovery notices. Off by default. Host activation, inbox placement, alternate paging and release acceptance require separate verification. No REST, provider delivery or database changes.
+- T126 · [Follow-up verification](docs/roadmap/phases/04g-production/implementation.md#m4g-06-ve-m4g-09--bağımsız-alarm) covers late incident updates, concurrent failures and bounded streaming reads. Disabling the receiver requires only the off mode. A closed group retains its transition for 48 hours.
+
 ### 1 January 2027 · M4g-10 installation package verification
 
 - T127 · [Exercise the two-host build and archive export twice in CI](docs/roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) with the Docker layer cache disabled on the second pass. Run each check build in its own pinned BuildKit container on the disposable GitHub runner, normalize pair image timestamps, exclude pnpm install clocks from runtime images and run the short synthetic fleet workload. Signing, server installation and product access remain separate. No API or schema changes.

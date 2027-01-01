@@ -262,3 +262,83 @@ test("T117 failed network rendering leaves no partially published files", (t) =>
   assert.throws(() => publishPair(target, files), /Platform evidence/);
   assert.deepEqual(readdirSync(target).sort(), Object.keys(files).sort());
 });
+test("T123 alarm-only egress pins the plan, exact IPv4 peers, signer and process", () => {
+  const input = structuredClone(pair);
+  input.relay = {
+    profile: "alarm-v1",
+    host: "hc-pair-alerts.synthetic.workers.dev",
+    ipv4: ["1.1.1.1", "1.0.0.1"],
+    keys: { a: key(9), b: key(10) },
+  };
+  for (const side of ["a", "b"]) input[side].users.alarm = 50;
+  const pin = fingerprint(input);
+  for (const side of ["a", "b"]) {
+    const files = render(input, approved, side, pin);
+    assert.deepEqual(JSON.parse(files["alarm.json"]), {
+      side,
+      uid: 50,
+      relay: input.relay,
+    });
+    const rules = files["host.nft"];
+    const output = rules.split("chain output {")[1];
+    assert.deepEqual(
+      output
+        .split("\n")
+        .filter((line) => line.includes("ct state established")),
+      ["ct state established,related ct direction reply accept"],
+    );
+    const https = output
+      .split("\n")
+      .filter((line) => /\b443\b.* accept$/.test(line));
+    assert.deepEqual(
+      https,
+      input.relay.ipv4.map(
+        (ip) =>
+          'oifname "eth0" meta skuid 50 ip daddr ' +
+          ip +
+          " tcp dport 443 accept",
+      ),
+    );
+    const local =
+      'oifname "lo" ip daddr 127.0.0.1 tcp dport 947 meta skuid != 20 drop';
+    assert.equal(output.includes(local), side === "b");
+    if (side === "b")
+      assert.ok(output.indexOf(local) < output.indexOf('oifname "lo" accept'));
+    assert.doesNotMatch(rules, /hc-product|51821/);
+    if (process.env.HC_PAIR_PARSE)
+      writeFileSync(
+        process.env.HC_PAIR_PARSE + "/alarm-" + side + ".nft",
+        rules,
+        { flag: "wx", mode: 0o600 },
+      );
+  }
+  const check = (c) => render(c, approved, "a", fingerprint(c));
+  const change = (partial) => ({
+    ...input,
+    relay: { ...input.relay, ...partial },
+  });
+  assert.throws(() =>
+    render(change({ ipv4: ["8.8.8.8"] }), approved, "a", pin),
+  );
+  for (const patch of [
+    { host: "*.workers.dev" },
+    { host: input.relay.host + "/path" },
+    { host: "hc-pair-alerts.example.org" },
+    { ipv4: [] },
+    { ipv4: ["1.1.1.1", "1.1.1.1"] },
+    { ipv4: ["::1"] },
+    { ipv4: ["1.1.1.1", "10.0.0.1"] },
+    { ipv4: ["169.254.169.254"] },
+    { ipv4: ["127.0.0.1"] },
+    { ipv4: ["224.0.0.1"] },
+    { ipv4: ["1.1.1.0/24"] },
+    { keys: { a: key(9), b: key(9) } },
+    { keys: { a: key(1), b: key(10) } },
+    { port: 444 },
+  ])
+    assert.throws(() => check(change(patch)));
+  assert.throws(() => check({ ...input, b: pair.b }));
+  assert.throws(() => check({ ...input, relay: null }));
+  input.a.users.alarm = input.a.users.automation;
+  assert.throws(() => check(input));
+});
