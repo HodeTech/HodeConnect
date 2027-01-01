@@ -61,12 +61,22 @@ export async function checkJournal(pool) {
       ),
       { code: "23514" },
     );
-    await assert.rejects(
-      db.query(
-        "insert into hc_control.changes(generation,operation,digest,phase) values(2,gen_random_uuid(),repeat('e',64),'committed')",
-      ),
-      { code: "23514" },
-    );
+    for (const phase of [
+      "unknown",
+      "close",
+      "install",
+      "verify",
+      "witness",
+      "committed",
+    ]) {
+      await assert.rejects(
+        db.query(
+          "insert into hc_control.changes(generation,operation,digest,phase) values(2,gen_random_uuid(),repeat('e',64),$1)",
+          [phase],
+        ),
+        { code: "23514" },
+      );
+    }
     for (const [index, phase] of [
       "prepare",
       "close",

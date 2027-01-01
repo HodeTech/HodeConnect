@@ -655,6 +655,24 @@ function validTemplate() {
   }
   return true;
 }
+function validEventPage() {
+  const after = el("after").value.trim();
+  return (
+    /^([1-9]\d?|100)$/.test(el("limit").value) &&
+    (!after || /^[A-Za-z0-9_-]{16,512}$/.test(after))
+  );
+}
+function validJsonBody(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    tab("inputTabs", "params");
+    el("json").focus();
+    warn("JSON geçersiz. Tırnakları ve virgülleri kontrol et.");
+    return false;
+  }
+}
 function requestOptions() {
   const options = {
     method: active.method,
@@ -669,48 +687,32 @@ function requestOptions() {
     el("messageId").focus();
     return warn("Önce bir mesaj gönder veya geçerli bir mesaj kimliği gir.");
   }
-  if (
-    events() &&
-    (!/^([1-9]\d?|100)$/.test(el("limit").value) ||
-      (el("after").value.trim() &&
-        !/^[A-Za-z0-9_-]{16,512}$/.test(el("after").value.trim())))
-  ) {
+  if (events() && !validEventPage()) {
     tab("inputTabs", "params");
     return warn(
       "Sayfa boyutu 1 ile 100 arasında olmalı. İmleç için önceki yanıttaki nextCursor değerini kullan.",
     );
   }
-  if (hasBody()) {
-    if (new Blob([el("json").value]).size > bodyLimit() * 1024)
-      return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
-    try {
-      JSON.parse(el("json").value);
-    } catch {
-      tab("inputTabs", "params");
-      el("json").focus();
-      return warn("JSON geçersiz. Tırnakları ve virgülleri kontrol et.");
-    }
-    options.body = el("json").value;
-    options.headers = {
-      ...options.headers,
-      "Content-Type": el("media").value,
-      ...(submission() && { "Idempotency-Key": el("intent").value }),
-    };
-    if (
-      active.id === "batch" &&
-      pendingBatch &&
-      options.body !== pendingBatch
-    ) {
-      el("json").value = pendingBatch;
-      return warn(
-        "Belirsiz isteğin özgün gövdesi geri yüklendi. Betiği ve öğeleri kontrol edin. Farklı gönderim için yeni istek oluşturun.",
-      );
-    }
-    if (submission()) {
-      lastSubmittedKey = el("intent").value;
-      sent = true;
-      el("requestNote").textContent = "Aynı istek aynı makbuzu döndürür";
-    }
+  if (!hasBody()) return options;
+  if (new Blob([el("json").value]).size > bodyLimit() * 1024)
+    return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
+  if (!validJsonBody(el("json").value)) return;
+  options.body = el("json").value;
+  options.headers = {
+    ...options.headers,
+    "Content-Type": el("media").value,
+    ...(submission() && { "Idempotency-Key": el("intent").value }),
+  };
+  if (active.id === "batch" && pendingBatch && options.body !== pendingBatch) {
+    el("json").value = pendingBatch;
+    return warn(
+      "Belirsiz isteğin özgün gövdesi geri yüklendi. Betiği ve öğeleri kontrol edin. Farklı gönderim için yeni istek oluşturun.",
+    );
+  }
+  if (submission()) {
+    lastSubmittedKey = el("intent").value;
+    sent = true;
+    el("requestNote").textContent = "Aynı istek aynı makbuzu döndürür";
   }
   return options;
 }
@@ -722,15 +724,7 @@ function execute(followup = false) {
 function prepareSend(followup) {
   const prior = el("json").value;
   const original = initial;
-  if (hasBody()) {
-    try {
-      JSON.parse(prior);
-    } catch {
-      tab("inputTabs", "params");
-      el("json").focus();
-      return warn("JSON geçersiz. Tırnakları ve virgülleri kontrol et.");
-    }
-  }
+  if (hasBody() && !validJsonBody(prior)) return;
   const applied = applyRules(followup);
   if (!applied) return;
   const options = requestOptions();

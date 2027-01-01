@@ -61,3 +61,31 @@
 - Kurulum arşivi · `5b7cc4ebbde71aeee6cb2cd29b807f70a4c101c613d007e04b5670ade76c3b94`
 
 Bu özetler yalnız belirtilen yerel kaynak için geçerlidir. IT-Devops kayıtları `85f7ae3` ve `eda1e62` ile güncellendi. Canlı envanter gözlemi değişmedi. Birleşecek adayda CI, Sonar, imaj, arşiv ve bağımsız saha kanıtlarını yenile. İnsan onayı, yayın imzası, sağlayıcı işlemi veya üretim kurulumu yapılmadı.
+
+## SonarCloud · c3234d9
+
+1 Ocak 2027 · Codex · M4g-02…05, M4g-10, M4g-12, M4d-14 · T117, T119–122, T127, T129. [PR 11](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&pullRequest=11) için 00.00 UTC taramasında 58 kaydın 37’si düzeltilmişti. 21 kayıt açıktı. Yalnız yeni kod güvenliği koşulu başarısızdı. Yeni kodda tekrar oranı %0,2 idi. Açık güvenlik inceleme noktası yoktu.
+
+| Kural ve sayı | Doğrulama ve işlem |
+| --- | --- |
+| githubactions S6506 · 1 | [İndirme](../../../../.github/workflows/verify.yml) ilk istekte ve her yönlendirmede [yalnız HTTPS](https://curl.se/docs/manpage.html#--proto-redir) kabul eder. Yerel curl ayarları okunmaz. OpenTofu 1.13.13 Linux AMD64 arşivi aynı seçeneklerle indirildi ve sabit SHA-256 eşleşti. |
+| shell S7679, S131 · 8 | [Kurulum](../../../../infra/host/prepare.sh) ve [duvar testi](../../../../checks/firewall-test.sh) işlevlerinde parametreler isimlendirildi. Bilinmeyen PostgreSQL ayarı işlemi durdurur. |
+| plsql S1192 · 7 | [Yeni kontrol şemasında](../../../../infra/host/inventory.sql) izinli aşamalar ve geçiş sırası aynı diziyi kullanır. Yardımcı işlevin PUBLIC çalıştırma izni yoktur. [Deneme harcamasında](../../../../infra/host/trial.sql) kilit ve kayıt aynı kapsamı kullanır. [PostgreSQL testi](../../../../scripts/platform/journal-check.mjs) kurulum rolünün yanlış aşamalardan başlamasını reddeder. |
+| javascript ve python S3776, S3358 · 4 | [Gözetmenin](../../../../scripts/platform/supervisor.mjs) bağlantı ömrü, izleme ve kalp atışı ayrıldı. [Panelde](../../../../staff/dashboard.js) kanıt zamanı ayrı hesaplanır. [Plan testinde](../../../../infra/pair/check-plan.py) yeni sunucu ve onay senaryoları ayrıldı. |
+| typescript S1940 · 1 | [İşçi denemesinde](../../../../src/platform/trial.ts) süre kontrolü hem geçerli tarih hem onay süresi ister. [Başlangıç testleri](../../../../scripts/platform/worker-trial.test.mjs) eksik, bozuk veya fazla uzun süreyi reddeder. |
+
+### Ana dal bakımı
+
+M2-09, M4e-17 · [Ana dal](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail) `5d57c66` üzerinde 63 bakım kaydı ayrıca incelendi. PR sonuçları ve ana dalın birleştirme sonrası sayıları ayrı izlenir.
+
+- Altı S3776 kaydı için [yayın aralığı](../../../../src/access/binding.ts), [kota kararı](../../../../src/storage/dispatch.ts), [şablon işlemi](../../../../src/messaging/library.ts), [uygulama ayrıntıları](../../../../staff/applications.js), [stüdyo deneme makbuzu](../../../../staff/studio.js) ve [olay sayfalaması](../../../../scripts/explorer/app.js) ayrıldı. Yetki, ücret, tekrar ve yayın sırası korunur.
+- Bir S7784 kaydı için [yanıt testinde](../../../../test/staff-wire.ts) aktarım metni ayrı üretildi. Sınanan değer tarayıcının aldığı JSON’dur. `structuredClone` tarih ve tanımsız alanları koruduğu için bu denetimi karşılamaz.
+- 49 S1192 ve bir satır sonu uyarısı [kayıtlı SQL geçişlerine](../../../../scripts/migrations.mjs) aittir. Raporun konumları tek tek kontrol edildi. `db/009.sql` içinde komut birden fazla satırdadır. Aynı değerleri kullanan sabit geçişleri yeniden yazmak kurulu geçiş özetlerini değiştirir. Şema düzeltmesi gerekmiyor.
+- Dört S1313 kaydı [örnek eş](../../../../scripts/product-fixture.mjs), [kural şablonunda değiştirilen adres](../../../../scripts/product-network.mjs), [özel ağ geçidi](../../../../src/platform/fleet.ts) ve [çakışma engeli](../../../../src/platform/plan.ts) içindir. [Ağ testi](../../../../scripts/product-network.test.mjs) eşleri ve dinleyiciyi denetler. Adres planı değişirse birlikte gözden geçir.
+- İki S6845 uyarısında [yanıt ve rehber](../../../../scripts/explorer/index.html) taşan içerik için ayrı kaydırma alanlarıdır. [Klavye testi](../../../../scripts/console-check.mjs) Tab ile her ikisine de erişimi doğrular. Odak sırası korundu.
+
+**Doğrulama ve dönüş.** `pnpm verify`, `pnpm test:pair`, `pnpm test:portal`, `pnpm test:console` ve `pnpm docs:change --base 5d57c66` kullan. Yerel kontroller uzak kalite kapısı ve işletmeci onayından ayrıdır. İlk kurulumda iki kontrol SQL dosyasını [yayın sırasıyla](qualification.md) uygula. Kurulu defteri yeniden oluşturma. Hata halinde ilerlemeyi durdur, temiz test ortamını yeniden kur. Saha için ileri düzeltme veya onaylı yalıtılmış kurtarma gerekir. REST v2, personel sözleşmesi, veri geçişleri ve ürün istemcileri değişmedi.
+
+**CI karşılaştırması.** [Önceki dal kontrolü](https://github.com/HodeTech/HodeConnect/actions/runs/53059011083) `ac2270d` sonrasında iki sunucu belgesiyle birlikte [M4d-14 faz kaydının](../04d-application-access/README.md) güncellenmediğini buldu. Kayıtları eşleştirip ana dal, bu eski taban ve son gönderim için belge etkisini ayrı sınayın. Yalnız ana dalla karşılaştırmak dal kontrolünü kapsamaz.
+
+**Yerel sonuç · 1 Ocak 2027.** Node 22.23.1 ve PostgreSQL 16.15 ile 370 hizmet ve 69 araç testi geçti. 59 platform testi araç toplamına dahildir. İki sunucu için 14 taklit OpenTofu ve beş yalıtılmış ağ testi geçti. Personel paneli altı rol ve iki dilde, API konsolu klavye erişimi dahil 1440, 390 ve 320 pikselde sınandı. Belge etkisi `ac2270d`, `c3234d9` ve `5d57c66` için doğrulandı. GitHub CI ve SonarCloud sonuçlarını gönderilen revizyonla eşleştirin.

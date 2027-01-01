@@ -519,6 +519,11 @@ export async function dashboard(ui, user, navigate) {
     else note.textContent = guidance[phase];
     return note;
   }
+  function evidenceTime(value, checked, fresh, ttl) {
+    if (!value) return t("Kanıt bekleniyor", "Awaiting evidence");
+    const stale = !fresh || checked - Date.parse(value) >= ttl;
+    return utc(value) + (stale ? t(" · Eski ölçüm", " · Stale") : "");
+  }
   function platform(p, current, create = false) {
     const heading = el("h2", t("Platform sağlığı", "Platform health"));
     const card = box("card platform-health", heading);
@@ -607,15 +612,7 @@ export async function dashboard(ui, user, navigate) {
         box(
           "platform-metric",
           el("b", label),
-          el(
-            "small",
-            value
-              ? utc(value) +
-                  (!fresh || checked - Date.parse(value) >= ttl
-                    ? t(" · Eski ölçüm", " · Stale")
-                    : "")
-              : t("Kanıt bekleniyor", "Awaiting evidence"),
-          ),
+          el("small", evidenceTime(value, checked, fresh, ttl)),
         ),
       );
     }

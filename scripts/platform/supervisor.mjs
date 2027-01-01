@@ -246,6 +246,150 @@ export async function waitForPoll(signal, until, failures) {
     throw error;
   }
 }
+function heartbeat({
+  role,
+  row,
+  current,
+  instances,
+  until,
+  switching,
+  path,
+  wake,
+  publish,
+}) {
+  const report = {
+    role,
+    generation: row.generation,
+    digest: row.digest,
+    boot: readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(),
+    observed: row.at,
+    expected: current.entries.length,
+    instances,
+  };
+  requireState(Date.now() < until);
+  if (switching) rmSync(path, { force: true });
+  else publish(path, report);
+  for (const { unit } of instances)
+    if (wake.get(unit)?.next <= Date.now()) wake.delete(unit);
+}
+
+async function monitor({
+  dir,
+  role,
+  db,
+  trust,
+  signal,
+  system,
+  path,
+  armExpiry,
+}) {
+  const list = async () =>
+    (
+      await system(
+        "list-units",
+        "--type=service",
+        "--state=active,activating",
+        "--no-legend",
+        "--plain",
+        "hc-" + role + "@*.service",
+      )
+    )
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((s) => s.trim().split(/\s+/)[0]);
+  let failures = 0,
+    last;
+  const started = new Map();
+  const invocations = new Map();
+  const observe = async (unit) =>
+    invocation(
+      await system(
+        "show",
+        "--property=InvocationID",
+        "--property=ActiveState",
+        unit,
+      ),
+    );
+
+  const wake = new Map();
+  const publish = (path, report, mode = 0o640) => {
+    publishFile(path, JSON.stringify(report), mode);
+  };
+  while (!signal.aborted) {
+    const packet = json(dir + "inventory.json");
+    const head = json(dir + "head.json");
+    const requested = Date.now();
+    const row = (
+      await db.query(
+        "select generation::int,digest,phase,clock_timestamp() as at,not pg_is_in_recovery() as primary_ok,(select digest from hc_control.changes where phase<>'committed') pending from hc_control.changes where phase='committed' order by generation desc limit 1",
+      )
+    ).rows[0];
+    requireState(row?.primary_ok && Math.abs(Date.now() - row.at) <= 2000);
+    if (signal.aborted) break;
+    const current =
+      fingerprint(packet.decision) === row.digest
+        ? history(packet, trust, row.digest)
+        : inspect(packet, trust);
+    const state = handoff(head, trust, current, row, last, requested);
+    const { until, switching } = state;
+    requireState(until > Date.now());
+    last = state.last;
+    const startUntil = startDeadline(current, role, until, +row.at, requested);
+    // A slow or stuck unit operation must not extend the last head's lifetime.
+    armExpiry(until);
+    // Even the same systemd instance name must retire on an epoch or wiring change.
+    // BindsTo tears down all managed children on lost primary, lock or signed witness.
+    const request = instanceControl({
+      system,
+      role,
+      wake,
+      invocations,
+      observe,
+      publish,
+      current,
+      startUntil,
+      signal,
+    });
+    await reconcile(
+      role,
+      current.entries,
+      await list(),
+      request,
+      started,
+      switching || !!row.pending,
+    );
+    try {
+      const instances = await observedInstances(
+        system,
+        role,
+        current.entries,
+        await list(),
+        observe,
+        started,
+        invocations,
+      );
+      if (signal.aborted) break;
+      heartbeat({
+        role,
+        row,
+        current,
+        instances,
+        until,
+        switching,
+        path,
+        wake,
+        publish,
+      });
+      failures = 0;
+    } catch {
+      console.error("Platform reconciliation unavailable", role);
+      failures++;
+    }
+    if (!(await waitForPoll(signal, until, failures))) break;
+  }
+}
+
 export async function supervise(role) {
   const index = roles.indexOf(role);
   requireState(arguments.length === 1 && index >= 0);
@@ -296,121 +440,19 @@ export async function supervise(role) {
         .rows[0].ok,
     );
     locked = true;
-    const list = async () =>
-      (
-        await system(
-          "list-units",
-          "--type=service",
-          "--state=active,activating",
-          "--no-legend",
-          "--plain",
-          "hc-" + role + "@*.service",
-        )
-      )
-        .trim()
-        .split("\n")
-        .filter(Boolean)
-        .map((s) => s.trim().split(/\s+/)[0]);
-    let failures = 0,
-      last;
-    const started = new Map();
-    const invocations = new Map();
-    const observe = async (unit) =>
-      invocation(
-        await system(
-          "show",
-          "--property=InvocationID",
-          "--property=ActiveState",
-          unit,
-        ),
-      );
-
-    const wake = new Map();
-    const publish = (path, report, mode = 0o640) => {
-      publishFile(path, JSON.stringify(report), mode);
-    };
-    while (!shutdown.signal.aborted) {
-      const packet = json(dir + "inventory.json");
-      const head = json(dir + "head.json");
-      const requested = Date.now();
-      const row = (
-        await db.query(
-          "select generation::int,digest,phase,clock_timestamp() as at,not pg_is_in_recovery() as primary_ok,(select digest from hc_control.changes where phase<>'committed') pending from hc_control.changes where phase='committed' order by generation desc limit 1",
-        )
-      ).rows[0];
-      requireState(row?.primary_ok && Math.abs(Date.now() - row.at) <= 2000);
-      if (shutdown.signal.aborted) break;
-      const current =
-        fingerprint(packet.decision) === row.digest
-          ? history(packet, trust, row.digest)
-          : inspect(packet, trust);
-      const state = handoff(head, trust, current, row, last, requested);
-      const { until, switching } = state;
-      requireState(until > Date.now());
-      last = state.last;
-      const startUntil = startDeadline(
-        current,
-        role,
-        until,
-        +row.at,
-        requested,
-      );
-      // A slow or stuck unit operation must not extend the last head's lifetime.
-      clearTimeout(expiry);
-      expiry = setTimeout(fail, Math.max(0, until - Date.now()));
-      // Even the same systemd instance name must retire on an epoch or wiring change.
-      // BindsTo tears down all managed children on lost primary, lock or signed witness.
-      const request = instanceControl({
-        system,
-        role,
-        wake,
-        invocations,
-        observe,
-        publish,
-        current,
-        startUntil,
-        signal: shutdown.signal,
-      });
-      await reconcile(
-        role,
-        current.entries,
-        await list(),
-        request,
-        started,
-        switching || !!row.pending,
-      );
-      try {
-        const instances = await observedInstances(
-          system,
-          role,
-          current.entries,
-          await list(),
-          observe,
-          started,
-          invocations,
-        );
-        if (shutdown.signal.aborted) break;
-        const report = {
-          role,
-          generation: row.generation,
-          digest: row.digest,
-          boot: readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(),
-          observed: row.at,
-          expected: current.entries.length,
-          instances,
-        };
-        requireState(Date.now() < until);
-        if (switching) rmSync(path, { force: true });
-        else publish(path, report);
-        for (const { unit } of instances)
-          if (wake.get(unit)?.next <= Date.now()) wake.delete(unit);
-        failures = 0;
-      } catch {
-        console.error("Platform reconciliation unavailable", role);
-        failures++;
-      }
-      if (!(await waitForPoll(shutdown.signal, until, failures))) break;
-    }
+    await monitor({
+      dir,
+      role,
+      db,
+      trust,
+      signal: shutdown.signal,
+      system,
+      path,
+      armExpiry(until) {
+        clearTimeout(expiry);
+        expiry = setTimeout(fail, Math.max(0, until - Date.now()));
+      },
+    });
   } catch (error) {
     if (!shutdown.signal.aborted || error.name !== "AbortError") throw error;
   } finally {

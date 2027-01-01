@@ -725,3 +725,5 @@ M4 ve ilgili M4f kabulü aynı sürüm ve ortamla aranır. [İşletim adımları
 ### PR 11 · İki inceleme raporu
 
 1 Ocak 2027 · M4g-01…12, M4d-14 · T117–129 · Codex. [Kararlar ve sınamalar](phases/04g-production/review.md) yerel ortam içindir. Personel 1.7.0, ürün REST v2 2.2.0 ve ayrı işletim şeması birlikte incelendi. [Saha kabulünde](phases/04g-production/qualification.md) gerçek çift, bağımsız alarm ve kurtarma, imzalı yayın ve tek deneme açık kalır. Yerel kontrol durumu bu satırların saha kararını değiştirmez.
+
+**1 Ocak 2027 · Codex · M4g-02…05, M4g-10, M4g-12 · T117, T119–122, T127, T129.** [Sonar incelemesinde](phases/04g-production/review.md#sonarcloud--c3234d9) HTTPS indirme ve arşiv özeti, deneme kimliğinin süresi, PostgreSQL aşamaları ve yalıtılmış ağ kontrolleri yerelde sınandı. Üretim onayı açık kalır.

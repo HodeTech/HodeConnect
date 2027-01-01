@@ -51,7 +51,7 @@ account(){
  [[ $(id -u "$name") -gt 0 && $(id -u "$name") -lt 1000 && $(id -gn "$name") == "$name" ]]
  [[ $(getent passwd "$name" | cut -d: -f6-7) == /nonexistent:/usr/sbin/nologin ]]
  for group in $(id -Gn "$name"); do
-   [[ $group == "$name" || ( $group == hc-health && $1 =~ ^hc-(panel|monitor)$ ) ]]
+   [[ $group == "$name" || ( $group == hc-health && $name =~ ^hc-(panel|monitor)$ ) ]]
  done
  install -d -m 0750 -o root -g "$name" "/etc/hc/${name#hc-}"
 }
@@ -85,13 +85,14 @@ for setting in archive_mode archive_command; do
   case $setting in
     archive_mode) [[ $value == on ]] ;;
     archive_command) [[ $value == '/opt/hc-control/infra/host/archive.sh wal "%p" "%f"' ]] ;;
+    *) exit 1 ;;
   esac
 done
 local_name(){
- local existing
- existing=$(getent -s files ahostsv4 "$2" | awk '{print $1}' | sort -u) || true
- if [[ -z $existing ]]; then printf '%s %s\n' "$1" "$2" >>/etc/hosts; fi
- [[ $(getent ahostsv4 "$2" | awk '{print $1}' | sort -u) == "$1" ]]
+ local address=$1 hostname=$2 existing
+ existing=$(getent -s files ahostsv4 "$hostname" | awk '{print $1}' | sort -u) || true
+ if [[ -z $existing ]]; then printf '%s %s\n' "$address" "$hostname" >>/etc/hosts; fi
+ [[ $(getent ahostsv4 "$hostname" | awk '{print $1}' | sort -u) == "$address" ]]
 }
 if [[ $1 == a ]]; then
  local_name 127.0.0.1 db.panel.hodeconnect.internal

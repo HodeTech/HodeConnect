@@ -70,3 +70,5 @@ Sanal saatle saklama deneyi yapan tek süreçli geliştirme laboratuvarında [te
 M4g-03 kurulumu kesilirse platform yöneticisi aynı kurulum kimliğini uzlaştırır. Ürün yeni bir ileti oluşturmaz. Halen kabul edilmiş isteklerin [özgün anahtarlarını koruyun](operations.md).
 
 Panelde son ölçüm görünürken bağlı portföy veya nesil doğrulanamıyorsa platform sorumlusunun incelemesini bekleyin. Hangi ürüne erişim olduğu güncel yetki denetiminden belirlenir.
+
+**M4g · İstemci regresyonu.** Yetki yayını, kota kararı ve şablon düzenleme için istek biçimleri aynı kalır. Bu bakım güncellemesi istemci üretimi gerektirmez. Sürüm denemesinde yetki yenilemesi sırasında bekleyen iletinin durumunu sorgulayın. [Olay sayfalamasında](events.md) aynı kapsamın imlecini koruyun. Paneldeki eski veya eksik ölçüme dayanarak ikinci bir gönderim başlatmayın.

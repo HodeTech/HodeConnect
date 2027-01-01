@@ -102,3 +102,7 @@ Doğrulama ortamı yukarıdaki yerel kurulumdur. `pnpm verify`, `pnpm test:pair`
 1 Ocak 2027 · M4g-01…12, M4d-14 · T117–129 · [Bulgu, karar ve test eşlemesi](review.md). Karşılaştırma tabanı `5d57c66`, incelenen dal `ac2270d` ve işletim kuralı `c9f7a4a`. İlk 36 Sonar kaydına sonraki düzeltmenin taraması da dahil olduğunda [PR 11](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&pullRequest=11) için 37 kayıt kapalı. Bu bilgi yalnız yayımlanmış `ac2270d` sürümüne aittir. Yeni yerel adayın CI ve Sonar doğrulaması ayrıdır.
 
 Kurulumda [makine adımları](hosts.md), [oturum ve alarm](operations.md), [gözetmen ve panel](runtime.md), [kabul ve kurulum sırası](qualification.md) birlikte değişti. Sahaya uygulanmadan önce geri çekilirse aday, kontrol SQL dosyaları, birimler ve belgeler birlikte geri alınır. Kalıcı şema ilerlediyse otomatik geri dönüş uygulanmaz. Kurulum, kurtarma ve gerçek teslimat kanıtları ayrı kalır.
+
+### PR 11 · SonarCloud düzeltmeleri
+
+1 Ocak 2027 · M4g-02…05, M4g-10, M4g-12 · T117, T119–122, T127, T129. [Kaynaklar, testler ve geri dönüş](review.md#sonarcloud--c3234d9). `c3234d9` üzerindeki 21 açık kayıt ve ayrı ana dal bakımı ele alındı. İki sunucunun gerçek durumu bu incelemeyle ilerletilmez.

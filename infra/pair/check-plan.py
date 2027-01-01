@@ -81,6 +81,45 @@ def rejected(plan, mode, settled):
     raise AssertionError("Unsafe plan accepted")
 
 
+def test_fresh_servers(plan, pair):
+    mode = "fresh"
+    servers = [r for r in plan["resource_changes"]
+               if r["address"].startswith("hcloud_server.fresh[")]
+    for resource in servers:
+        resource["change"]["actions"] = ["create"]
+    verify(plan, mode, False)
+    pair["fresh_ids"] = {"a": 91, "b": 92}
+    rejected(plan, mode, False)
+    for resource, (node, machine) in zip(servers, pair["fresh_ids"].items()):
+        resource["index"] = node
+        resource["change"] = {"actions": ["no-op"], "after": {"id": str(machine)}}
+    pair["fresh_ids"]["a"] = 99
+    rejected(plan, mode, True)
+    pair["fresh_ids"]["a"] = 91
+
+
+def test_approval(plan, pair, mode):
+    pin = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    approved_plan(plan, mode, True, pin)
+    pair["same_host_risk"] = True
+    exception = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    try:
+        approved_plan(plan, mode, True, exception)
+    except ValueError:
+        approved_plan(plan, mode, True, exception, True)
+    else:
+        raise AssertionError("Placement exception not confirmed")
+    del pair["same_host_risk"]
+    for obj, key in [(pair, "admin"), (pair, "network"), (pair, "image_id"), (plan["resource_changes"][0], "unexpected")]:
+        obj[key] = "changed"
+        try:
+            approved_plan(plan, mode, True, pin)
+        except ValueError:
+            del obj[key]
+        else:
+            raise AssertionError("Changed plan accepted")
+
+
 def test():
     for mode in ("fresh", "retain"):
         pair = {"mode": mode}
@@ -90,39 +129,9 @@ def test():
                                       "change": {"actions": ["no-op"]}}
                                      for address in sorted(expected(mode))]}
         if mode == "fresh":
-            servers = [r for r in plan["resource_changes"]
-                       if r["address"].startswith("hcloud_server.fresh[")]
-            for resource in servers:
-                resource["change"]["actions"] = ["create"]
-            verify(plan, mode, False)
-            pair["fresh_ids"] = {"a": 91, "b": 92}
-            rejected(plan, mode, False)
-            for resource, (node, machine) in zip(servers, pair["fresh_ids"].items()):
-                resource["index"] = node
-                resource["change"] = {"actions": ["no-op"], "after": {"id": str(machine)}}
-            pair["fresh_ids"]["a"] = 99
-            rejected(plan, mode, True)
-            pair["fresh_ids"]["a"] = 91
+            test_fresh_servers(plan, pair)
         verify(plan, mode, True)
-        pin = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-        approved_plan(plan, mode, True, pin)
-        pair["same_host_risk"] = True
-        exception = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-        try:
-            approved_plan(plan, mode, True, exception)
-        except ValueError:
-            approved_plan(plan, mode, True, exception, True)
-        else:
-            raise AssertionError("Placement exception not confirmed")
-        del pair["same_host_risk"]
-        for obj, key in [(pair, "admin"), (pair, "network"), (pair, "image_id"), (plan["resource_changes"][0], "unexpected")]:
-            obj[key] = "changed"
-            try:
-                approved_plan(plan, mode, True, pin)
-            except ValueError:
-                del obj[key]
-            else:
-                raise AssertionError("Changed plan accepted")
+        test_approval(plan, pair, mode)
         plan["output_changes"]["pair_inventory"]["actions"] = ["update"]
         rejected(plan, mode, True)
         plan["output_changes"]["pair_inventory"]["actions"] = ["no-op"]

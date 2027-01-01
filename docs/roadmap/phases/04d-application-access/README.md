@@ -8,7 +8,7 @@
 
 [Karar 0016](../../../decisions/0016-application-access.md) yerel uygulamayı kapsar. Ürün ekibinin sağlayıcı hesabına erişmesi gerekmez. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
 
-**31 Aralık 2026 · M4d-14.** [İki özel CX23 ile sıfırdan kurulum](two-host.md) güncel hedeftir. A uygulama ve kendi veritabanını, B kimlik, kasa, izleme ve yedekleri çalıştırır. Ortak makine kullanılmaz. [Karar 0025](../../../decisions/0025-two-cx23.md) ve [T117](../../acceptance.md#iki-özel-cx23) planı tanımlar. Aşağıdaki önceki teslimatlar yeni hedefin saha kanıtı sayılmaz.
+**1 Ocak 2027 · M4d-14.** [İki özel CX23 ile sıfırdan kurulum](two-host.md) güncel hedeftir. A uygulama ve kendi veritabanını, B kimlik, kasa, izleme ve yedekleri çalıştırır. Ortak makine kullanılmaz. [Karar 0025](../../../decisions/0025-two-cx23.md) ve [T117](../../acceptance.md#iki-özel-cx23) planı tanımlar. Aşağıdaki önceki teslimatlar yeni hedefin saha kanıtı sayılmaz.
 
 [Mimari karar 0016](../../../decisions/0016-application-access.md) · [Panel ve API](portal.md) · [Hetzner, VPN ve kimlik](infrastructure.md) · [DNS ve sağlayıcı seçimi](providers.md) · [Bağlantı, durdurma ve kabul](qualification.md) · [T49–60](../../acceptance.md#m4d-plan)
 
@@ -25,7 +25,7 @@
 | Karar | Uygulama | Doğrulama |
 | --- | --- | --- |
 | Uygulama oluşturma | Mevcut `admin` rolüne yalnız yetkili olduğu proje ve ortamda oluşturma izni ver. Kapsam içindeki rutin işlerinde ikinci çalışan onayı arama. | 1. adımda yerel rol denetimi geçti. Gerçek dizin bekleniyor. |
-| Üretim boyutu | İki özel CX23 ve her ikisinde Hetzner Backup önerisi. Üçüncü makine için ölçülmüş ihtiyaç gerekir. | M4d-14 planlandı. Satın alma ve saha kabulü açık. |
+| Üretim boyutu | İki özel CX23 ve her ikisinde Hetzner Backup önerisi. Üçüncü makine için ölçülmüş ihtiyaç gerekir. | M4d-14 için [yerel çift kontrolleri](../04g-production/review.md#sonarcloud--c3234d9) geçti. Saha kabulü açık. |
 | Ağ ve sır hizmeti | Yeni özel ağ, WireGuard, B’de HodeConnect’e özel Keycloak ve OpenBao. Ayrı yönetim girişi ve dış alarm. | M4d-14 saha kurulumu |
 | Gönderici adresi | Kök alanlardaki `info@…` isteğini korumak için gelen posta ve mevcut alt alan şartını çöz. İlk deneme için yanıta açık ayrı alt alan önerisini incele. | M3 gönderici kararı |
 | AWS hesabı ve kapsamı | Mevcut onay staging geçmişi olan hesaba ait. M4 bağımsız hesap kuralını koru. Yeni hesabın uygunluğunu ayrıca doğrula. | Üretim planını bağlamadan önce |

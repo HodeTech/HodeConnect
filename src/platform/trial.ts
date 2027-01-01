@@ -14,6 +14,11 @@ export const experiment = z.strictObject({
   until: z.int().positive(),
 });
 export type Experiment = z.infer<typeof experiment>;
+function invalidExpiry(value: string | undefined, until: number) {
+  const expiry = Date.parse(value ?? "");
+  return !Number.isFinite(expiry) || expiry > until;
+}
+
 export function trialConfig(
   raw: string | undefined,
   isolated: boolean,
@@ -43,7 +48,7 @@ export function trialConfig(
         k.scopes.includes("templates.manage") ||
         k.batch ||
         k.notifications ||
-        !(Date.parse(k.expiresAt ?? "") <= trial.until),
+        invalidExpiry(k.expiresAt, trial.until),
     ) ||
     apps[0]?.zoho
   )

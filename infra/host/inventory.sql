@@ -7,24 +7,29 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path=pg_catalog
 AS $$ SELECT value COLLATE "C" ~ '^[a-f0-9]{64}$' $$;
 REVOKE ALL ON FUNCTION hc_control.valid_digest(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hc_control.valid_digest(text) TO hc_inventory;
+-- One ordered list defines both the allowed values and the next legal step.
+CREATE FUNCTION hc_control.change_phases() RETURNS text[]
+LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path=pg_catalog
+AS $$ SELECT ARRAY['prepare','close','install','verify','witness','committed'] $$;
+REVOKE ALL ON FUNCTION hc_control.change_phases() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hc_control.change_phases() TO hc_inventory;
 CREATE TABLE hc_control.changes(
  generation bigint PRIMARY KEY CHECK(generation BETWEEN 1 AND 2147483647),
  operation uuid UNIQUE NOT NULL,
  digest text UNIQUE NOT NULL CHECK(hc_control.valid_digest(digest)),
- phase text NOT NULL CHECK(phase IN ('prepare','close','install','verify','witness','committed')),
+ phase text NOT NULL CHECK(phase=ANY(hc_control.change_phases())),
  updated timestamptz NOT NULL DEFAULT clock_timestamp());
 -- Only the release owner may seed an already committed inventory. The
 -- inventory controller must walk every stage, even after an interrupted run.
 CREATE FUNCTION hc_control.guard_change() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE phases CONSTANT text[] := hc_control.change_phases();
 BEGIN
  IF TG_OP='INSERT' THEN
-   IF NEW.phase='prepare' OR (NEW.phase='committed' AND (current_user='hm_migrator' OR current_setting('is_superuser')='on')) THEN
+   IF NEW.phase=phases[1] OR (NEW.phase=phases[cardinality(phases)] AND (current_user='hm_migrator' OR current_setting('is_superuser')='on')) THEN
      RETURN NEW;
    END IF;
- ELSIF NEW.phase=(CASE OLD.phase WHEN 'prepare' THEN 'close' WHEN 'close' THEN 'install'
-           WHEN 'install' THEN 'verify' WHEN 'verify' THEN 'witness'
-           WHEN 'witness' THEN 'committed' END) THEN
+ ELSIF NEW.phase=phases[array_position(phases,OLD.phase)+1] THEN
    RETURN NEW;
  END IF;
  RAISE EXCEPTION 'Invalid inventory phase' USING ERRCODE='23514';

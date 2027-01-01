@@ -661,6 +661,21 @@ async function verifyPublication(
   )
     throw new Error("Stopped identity");
 }
+// Activation may cross the previous grant's deadline. Compare the primary's
+// actual publication time against both ends of the handoff.
+function verifyPublicationWindow(
+  b: Binding,
+  old: Head | undefined,
+  recorded: Date | undefined,
+) {
+  if (
+    !recorded ||
+    !old ||
+    +recorded >= +old.expires ||
+    +recorded < Date.parse(b.leaf.notBefore)
+  )
+    throw new Error("No active publication window");
+}
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
   if (!b) throw new Error("Missing binding");
@@ -687,8 +702,9 @@ export async function publishBinding(pool: Pool, app: App) {
     await verifyPublication(db, s, b, old);
     if (old?.digest !== b.digest) {
       await requireMaintenance(db, app, s, b, old);
-      if (app.route.type === "ses-production" && b.policy.mode === "active")
-        await requireActivation(db, b);
+      const activating =
+        app.route.type === "ses-production" && b.policy.mode === "active";
+      if (activating) await requireActivation(db, b);
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.
       verifyOverlap(b, old);
@@ -716,18 +732,8 @@ export async function publishBinding(pool: Pool, app: App) {
           b.policy.provider ? continuity(b) : null,
         ],
       );
-      // The preceding activation check may have crossed the old deadline.
-      // Use the primary's publication time for both ends of the handoff.
-      if (app.route.type === "ses-production" && b.policy.mode === "active") {
-        const recorded = published.rows[0]?.recorded;
-        if (
-          !recorded ||
-          !old ||
-          +recorded >= +old.expires ||
-          +recorded < Date.parse(b.leaf.notBefore)
-        )
-          throw new Error("No active publication window");
-      }
+      if (activating)
+        verifyPublicationWindow(b, old, published.rows[0]?.recorded);
     } else if (+old.observed >= +old.expires)
       throw new Error("Expired binding");
     await db.query("commit");

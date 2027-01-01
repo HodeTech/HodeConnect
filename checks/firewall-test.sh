@@ -7,10 +7,10 @@ cd /etc/hc/network
 cp /test/a.nft host.nft
 echo a >/etc/hc/side
 pin=$(sha256sum host.nft|cut -c1-64)
-systemctl(){ [[ $1 == stop || $1 == is-active ]]; }
-systemd-run(){ [[ $1 == --collect ]]; }
+systemctl(){ local action=$1; [[ $action == stop || $action == is-active ]]; }
+systemd-run(){ local option=$1; [[ $option == --collect ]]; }
 export -f systemctl systemd-run
-run_rule(){ bash /src/firewall.sh "$1" "$pin" "${@:2}"; }
+run_rule(){ local action=$1; shift; bash /src/firewall.sh "$action" "$pin" "$@"; }
 run_rule check
 echo b >/etc/hc/side
 if run_rule check; then exit 1; fi

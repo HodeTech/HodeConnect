@@ -79,6 +79,8 @@ if (import.meta.main) {
       { scopes: ["templates.manage"] },
       { batch: true },
       { notifications: true },
+      { expiresAt: undefined },
+      { expiresAt: "invalid" },
       { expiresAt: new Date(until + 1000).toISOString() },
     ])
       assert.throws(

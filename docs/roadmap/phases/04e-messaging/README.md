@@ -5,6 +5,8 @@
 - [x] **M4e-01…17** geliştirmeleri ve yerel provaları `ca590d1` ile teslim edildi. M4e-01…13 ve M4e-15 yerel kabulü tamamladı.
 - [ ] **M4e-14, 16, 17** için [çok uygulamalı kurulum](../04f-fleet/step5.md), [iki ürünün bağımsız kabulü](../04f-fleet/review-7.md#birleşmiş-sürüm), hedefte yük, kurtarma ve yayın doğrulaması açık. Ortak kanıtları [M4f ile birlikte](../04f-fleet/README.md#üretime-geçmeden-önce) izleyin.
 
+**1 Ocak 2027 · M4e-17.** [PR 11 bakım kontrolü](review-7.md#pr-11-bakım-kontrolü) ürün sözleşmesini ve klavye erişimini korur.
+
 **27 Aralık 2026 · M4e-17.** [PR 7 için üç incelemenin kararı, kanıtlar ve açık kapsam](review-7.md#review-67f8de0). [Sonraki kalite taramasında değerlendirilen 49 not ve yeniden tarama](review-7.md#sonar-ab09902).
 
 **27 Aralık 2026 · M4e-01, 08, 13, 16, 17.** [Tek etkin ürün API’si](qualification.md#tek-ürün-apisi) REST v2 oldu. [Entegrasyon standardı](../../../integrations/README.md) ve [API konsolu](../../../integration.md) aynı sözleşmeyi kullanır. Önceki incelemelerdeki birlikte çalışma hedefi kapatıldı. Üretim ve bağımsız saha kanıtları açık.

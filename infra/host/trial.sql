@@ -27,13 +27,15 @@ RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
 $$;
 CREATE FUNCTION hc_control.spend_trial(op uuid, inv text, era int, job text, path_pin text, payload_pin text)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE x hc_control.trials; gate_end timestamptz; checked_at timestamptz; now_at timestamptz;
+DECLARE
+ worker_scope CONSTANT text := current_setting('hodeconnect.scope',true);
+ x hc_control.trials; gate_end timestamptz; checked_at timestamptz; now_at timestamptz;
 BEGIN
  IF pg_is_in_recovery() OR current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Primary required'; END IF;
  IF NOT pg_try_advisory_xact_lock_shared(42107,1) THEN RAISE EXCEPTION 'Inventory changing'; END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(current_setting('hodeconnect.scope',true),0));
+ PERFORM pg_advisory_xact_lock(hashtextextended(worker_scope,0));
  SELECT * INTO STRICT x FROM hc_control.trials t WHERE t.operation=op AND t.inventory=inv
- AND t.epoch=era AND t.scope=current_setting('hodeconnect.scope',true)
+ AND t.epoch=era AND t.scope=worker_scope
  AND t.route=path_pin AND t.envelope=payload_pin AND t.closed IS NULL AND t.spent IS NULL FOR UPDATE;
  SELECT g.valid_until,i.checked INTO STRICT gate_end,checked_at FROM public.hm_gate g JOIN public.hm_ledger l ON l.scope=g.scope
  JOIN public.hm_intake i ON i.scope=g.scope AND i.route=g.route AND i.epoch=g.epoch AND i.healthy

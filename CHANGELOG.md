@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 1 January 2027 · PR 11 quality gate
+
+- M4g-02…05, M4g-10, M4g-12 · Restrict OpenTofu downloads and redirects to HTTPS, share the inventory stage order across checks, and reject missing or malformed trial deadlines. [Verification and rollback](docs/roadmap/phases/04g-production/review.md#sonarcloud--c3234d9) include the separate main branch maintenance review.
+- M2-09, M4e-17 · Separate binding, quota, template and staff controls while retaining REST v2, keyboard access and historical migration checksums.
+
 ### 1 January 2027 · PR 11 deployment review
 
 - M4g-01…12, M4d-14 · [Two review reports](docs/roadmap/phases/04g-production/review.md) cover the pair firewall rollback, private access, PostgreSQL archiving, isolated backups, supervision, atomic session renewal, release provenance and independent acceptance evidence. Install both control SQL files in the [documented order](docs/roadmap/phases/04g-production/qualification.md) on fresh hosts.

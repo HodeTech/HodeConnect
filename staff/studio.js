@@ -374,6 +374,14 @@ export function studio(ui, user) {
         if (memory.trial?.expires === expires) delete memory.trial;
       }, 300000);
     }
+    function recordTrial(body, answer, submitted) {
+      if (editVersion === submitted) setDirty(false);
+      const pending = memory.trial;
+      if (pending?.intent === intent) {
+        pending.answer = answer;
+        appendReceipt(body, answer, pending.expires);
+      }
+    }
     async function test(send) {
       const body = parse(payload);
       if (!body) return;
@@ -407,14 +415,7 @@ export function studio(ui, user) {
           ),
           el("pre", json(answer)),
         );
-      if (send) {
-        if (editVersion === submitted) setDirty(false);
-        const pending = memory.trial;
-        if (pending?.intent === intent) {
-          pending.answer = answer;
-          appendReceipt(body, answer, pending.expires);
-        }
-      }
+      if (send) recordTrial(body, answer, submitted);
     }
     panel.replaceChildren(
       box(
