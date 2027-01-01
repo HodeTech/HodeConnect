@@ -9,6 +9,28 @@
 3. Run the local checks below. Under the default two-person policy a second reviewer should inspect access, cryptographic library use, sensitive data flow, migration, recovery and supplier changes before production. Record the reviewed revision, actual environment, limitations and any disagreement. Preserve failed evidence and its resolution.
 4. For hosted production releases, configure required repository checks, isolated runners and environment approvals. Build one immutable artifact from the reviewed revision with pinned dependencies, inventory, provenance and verification. Promote the same digest across environments. [Hosted checks](../../.github/workflows/verify.yml) are configured in source. Runner behavior and enforcement still require separate evidence.
 
+## Two-host release checks
+
+For M4g, [verify.yml](../../.github/workflows/verify.yml) checks the candidate on pull requests and pushes to `development` and `main`. In a clean checkout after dependency installation and `pnpm build`, run `pnpm exec node scripts/platform/check-candidate.mjs --isolated` to repeat the hosted check. Use a dedicated local Docker daemon with Buildx. Each linux/amd64 build creates its own [docker-container builder](https://docs.docker.com/build/builders/drivers/docker-container/) from the pinned BuildKit image, exports to the local daemon and removes the builder. This requires permission to start build containers and access to the pinned images and dependency sources. The second build explicitly disables layer cache. The workflow leaves the daemon configuration untouched.
+
+On the signing machine also run `pnpm exec node scripts/platform/check-candidate.mjs` without the flag. This exercises the native local builder used for signing. It must support timestamp rewriting and local image export together. Stop if that check fails. Do not replace a signing-machine digest with the CI result. The PR checkout can be a temporary merge. Check the new main revision again after merging.
+
+Before opening a signing window, check the operator workstation without loading any key. Run the following from the reviewed checkout.
+
+```sh
+node --input-type=module <<'JS'
+import { trustedTool } from "./scripts/trusted-tool.mjs";
+for (const name of ["gh", "age", "docker"]) {
+  try { console.log(name, trustedTool(name)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+JS
+```
+
+A successful shell command can still fail the [signer's tool checks](../../scripts/trusted-tool.mjs). In particular, the launcher directory, resolved binary and its directory must belong to the operator or root and exclude group and other writes. Have the operator provision verified binaries in a supported location such as `/usr/local/bin` on the signing machine. Keep shared package manager permissions and the verifier intact. Check the local Docker endpoint and run the package comparison separately. These workstation checks grant no release authority.
+
+Only the [owner-signed two-host procedure](../roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) authorizes installation on the pair. Keep the optional [hosted image workflow](../../.github/workflows/release.yml) disabled for this route. Its production job verifies an OCI attestation after approval. It never installs the application on either host.
+
 ## Release authority
 
 Use a second human reviewer and two independent keys by default. For hosted releases the [explicit single-owner exception](../decisions/0017-production-onboarding.md) substitutes a pinned human, separate signing key, protected PR, checks and manual decisions for a second human. Never claim independent approval for this profile. Protect both environments for `main` only, disable administrator bypass and restrict environment changes to the release authority. Require a reviewer on each environment. In solo mode allow the pinned owner to review their own runs and require that person alone. In dual mode keep self-review disabled.

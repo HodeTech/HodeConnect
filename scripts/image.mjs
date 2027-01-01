@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { localDocker } from "./trusted-tool.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 const { file: docker, env } = localDocker();
 const buildEnv = {
@@ -34,6 +34,36 @@ const run = (cmd, args) =>
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
+// The hosted runner's classic store skips timestamp rewriting and its
+// integrated Docker 28 exporter cannot combine rewriting with unpacking.
+// Export through a new, pinned BuildKit container on the verified local socket.
+function buildImage(options) {
+  if (!candidate || !process.argv.includes("--isolated"))
+    return run("docker", ["build", ...options]);
+  const name = "hc-pair-" + randomUUID();
+  run("docker", [
+    "buildx",
+    "create",
+    "--driver",
+    "docker-container",
+    "--name",
+    name,
+    "--driver-opt",
+    "image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c",
+  ]);
+  try {
+    run("docker", [
+      "buildx",
+      "build",
+      "--builder",
+      name,
+      "--platform=linux/amd64",
+      ...options,
+    ]);
+  } finally {
+    run("docker", ["buildx", "rm", name]);
+  }
+}
 const args = [
   "scripts/release.mjs",
   "rehearse",
@@ -76,13 +106,18 @@ try {
       sql: bundle,
     }),
   );
-  run("docker", [
-    "build",
+  buildImage([
     // A new BuildKit attestation changes the index on every invocation.
-    // Pin the single local manifest for the pair's exact-ID rebuild check.
+    // Normalize filesystem timestamps as well as the image configuration.
     // The hosted release keeps its normal provenance and GitHub attestation.
     ...(candidate
-      ? ["--provenance=false", "--build-arg", "SOURCE_DATE_EPOCH=0"]
+      ? [
+          "--provenance=false",
+          "--build-arg",
+          "SOURCE_DATE_EPOCH=0",
+          "--output=type=docker,rewrite-timestamp=true",
+          ...(process.argv.includes("--no-cache") ? ["--no-cache"] : []),
+        ]
       : []),
     "-f",
     fileURLToPath(new URL("../infra/delivery/Containerfile", import.meta.url)),

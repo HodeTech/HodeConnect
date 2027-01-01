@@ -331,10 +331,15 @@ export function verifyBuild(d, built) {
     "Rebuilt image does not match",
   );
 }
-function rebuild(d) {
+export function buildCandidate({ noCache = false, isolated = false } = {}) {
   const output = execFileSync(
     process.execPath,
-    ["scripts/image.mjs", "--platform-candidate"],
+    [
+      "scripts/image.mjs",
+      "--platform-candidate",
+      ...(noCache ? ["--no-cache"] : []),
+      ...(isolated ? ["--isolated"] : []),
+    ],
     {
       timeout: 600000,
       encoding: "utf8",
@@ -348,7 +353,7 @@ function rebuild(d) {
       },
     },
   );
-  verifyBuild(d, JSON.parse(output.trim().split("\n").at(-1)));
+  return JSON.parse(output.trim().split("\n").at(-1));
 }
 async function sign(dir, keys, out) {
   requireState(arguments.length === 3);
@@ -359,7 +364,7 @@ async function sign(dir, keys, out) {
   requireState(d.until - Date.now() > 900000);
   const ci = () => checkCI(github, d, c.trust.root.solo, d.pullRequest);
   await ci();
-  rebuild(d);
+  verifyBuild(d, buildCandidate());
   inWindow(d, Date.now());
   requireState(
     exportImage(

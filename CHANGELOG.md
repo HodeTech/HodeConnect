@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### 1 January 2027 · M4g-10 installation package verification
+
+- T127 · [Exercise the two-host build and archive export twice in CI](docs/roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) with the Docker layer cache disabled on the second pass. Run each check build in its own pinned BuildKit container on the disposable GitHub runner, normalize pair image timestamps, exclude pnpm install clocks from runtime images and run the short synthetic fleet workload. Signing, server installation and product access remain separate. No API or schema changes.
+
+### 1 January 2027 · M4g-09 production dashboards
+
+- T126 · [Keep Grafana within the existing task limit](docs/roadmap/phases/04g-production/operations.md#t126--grafana-görev-bütçesi) by disabling unused bundled data sources and retaining Prometheus. No application API or client changes.
+
+### 1 January 2027 · M4g-06 internal TLS
+
+- T123 · Pause all seven managed signing policies before changing roles. Keep them paused if a role write fails. [Maintenance and recovery](docs/roadmap/phases/04g-production/hosts.md#t123--sunucu-sertifikalarının-süresi) require separate control of other signing paths.
+- T123 · Include the 30-second start offset in the [seven-day certificate limit](docs/roadmap/phases/04g-production/hosts.md#t123--sunucu-sertifikalarının-süresi) for the seven internal server roles. Applying the role settings requires separate authorization. Product credentials and REST v2 are unchanged.
+
+### 1 January 2027 · M4g-06 restricted network rehearsal
+
+- T123 · Declare separate OpenBao file and syslog audit devices in the host configuration. [Validate both sinks](docs/roadmap/phases/04g-production/hosts.md#t123--kasa-denetimi) before issuing certificates. Existing hosts require a separately approved configuration change.
+- T123 · Check IPv6 DNS and clock routes against the expected service, interface and source before loading the firewall. Fresh IPv4-only hosts require IPv4 destinations. Test route replies are isolated from host settings.
+- T123 · Validate machine identities separately from firewall rendering and test cross-host key collisions.
+- T123 · Pin DNS and time destinations for both IP families. A setup plan with an explicit null relay excludes outbound HTTPS and product wiring. [Rehearsal and rollback](docs/roadmap/phases/04g-production/hosts.md#t123--kısıtlı-çıkış-provası) require restoring the previous rules. No API or client changes.
+
 ### 1 January 2027 · PR 11 quality gate
 
 - M4g-02…05, M4g-10, M4g-12 · Restrict OpenTofu downloads and redirects to HTTPS, share the inventory stage order across checks, and reject missing or malformed trial deadlines. [Verification and rollback](docs/roadmap/phases/04g-production/review.md#sonarcloud--c3234d9) include the separate main branch maintenance review.

@@ -10,6 +10,19 @@ cd /run/hc-firewall
 exec 9>lock
 flock -w 60 9
 tool=/opt/hc-control/infra/host/firewall.sh
+verify_ipv6_routes(){
+ local file=$1 line device route
+ local rule='^oifname "([^"]+)" meta skuid ([0-9]+) ip6 daddr ([0-9a-f:]+) '
+ # A fresh IPv4-only pair cannot use the DNS or clock targets of a retained
+ # dual-stack pair. Query the local routing table as each service UID.
+ while IFS= read -r line; do
+  [[ $line == *" ip6 daddr "* ]] || continue
+  [[ $line =~ $rule ]] || return 1
+  device=${BASH_REMATCH[1]}
+  route=$(ip -6 -o route get "${BASH_REMATCH[3]}" uid "${BASH_REMATCH[2]}") || return 1
+  [[ " $route " == *" dev $device "* && " $route " =~ " src "[23][0-9a-f]{3}: ]] || return 1
+ done <"$file"
+}
 verify(){
  local target=$1 expected=$2
  [[ -f $target && ! -L $target && $(stat -c%u "$target") == 0 && $(sha256sum "$target"|cut -c1-64) == "$expected" ]]
@@ -20,6 +33,10 @@ verify(){
  esac
  grep -Fxq "iifname \"hc-admin\" ip saddr 10.238.40.10 ip daddr $addr tcp dport 22 accept" "$target"
  nft --check -f "$target"
+ verify_ipv6_routes "$target" || {
+  echo "Verify IPv6 service routes or use approved IPv4 DNS and time destinations." >&2
+  return 1
+ }
 }
 if [[ -f committing ]]; then
  if [[ -f /etc/hc/firewall/.next ]]; then mv committing pending; else rm -f committing; fi

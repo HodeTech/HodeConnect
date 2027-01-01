@@ -45,6 +45,12 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Check contracts, documentation and PostgreSQL behavior
         run: pnpm verify
+      - name: Rebuild and compare the unsigned two-host installation package
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          test "$RUNNER_KIND" = github-hosted
+          node scripts/platform/check-candidate.mjs --isolated
       - name: Verify pinned OpenTofu and isolated pair checks
         run: |
           tools=$(mktemp -d)
@@ -112,6 +118,7 @@ jobs:
       - name: Exercise the synthetic workload and observability lab
         run: |
           pnpm bench:load
+          node scripts/local.mjs fleet
           pnpm observe:rules
           pnpm observe:pair
           pnpm observe:check

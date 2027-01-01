@@ -28,11 +28,11 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 | M4g-03 | local | Platform. Mevcut imaja kapsam ekleme, güncelleme, iptal ve çıkarma | T120 | [Envanter değişikliği](runtime.md) |
 | M4g-04 | local | Panel ve UX. Boş başlangıç, hazırlık, yönlendirmeli kurulum ve kurtarılabilir işlemler | T121 | [Yönetici deneyimi](runtime.md) |
 | M4g-05 | local | Altyapı. M4d-14 iki sunuculu OpenTofu çıktısını işletim servislerine bağlama ve yeniden kurma | T117, T122 | [Kurulum](hosts.md) |
-| M4g-06 | local | Ağ ve güvenlik. VPN, özel DNS, HAProxy, çıkış, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
+| M4g-06 | local | Ağ ve güvenlik. Makine ve anahtar ayrımı, sertifika bakımında imza duruşu, VPN, özel DNS, HAProxy, IPv6 çıkış rotaları, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
 | M4g-07 | local | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
 | M4g-08 | local | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
-| M4g-09 | local | Operasyon. Üretim izleme, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
-| M4g-10 | local | Yayın sahibi. İmzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın denetimleri ve inceleme](review.md) |
+| M4g-09 | local | Operasyon. Üretim izleme, Grafana görev bütçesi, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) |
+| M4g-10 | local | Yayın sahibi. CI içinde yalıtılmış BuildKit ile paket karşılaştırması, imzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın denetimleri ve inceleme](review.md) |
 | M4g-11 | local | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
 | M4g-12 | local | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
 
