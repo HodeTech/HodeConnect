@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 1 January 2027 · M4g-10 installation package verification
+
+- T127 · [Exercise the two-host build and archive export twice in CI](docs/roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) and run the short synthetic fleet workload. Signing, server installation and product access remain separate. No API or schema changes.
+
 ### 1 January 2027 · M4g-09 production dashboards
 
 - T126 · [Keep Grafana within the existing task limit](docs/roadmap/phases/04g-production/operations.md#t126--grafana-görev-bütçesi) by disabling unused bundled data sources and retaining Prometheus. No application API or client changes.

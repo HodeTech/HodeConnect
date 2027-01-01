@@ -112,6 +112,7 @@ jobs:
       - name: Exercise the synthetic workload and observability lab
         run: |
           pnpm bench:load
+          node scripts/local.mjs fleet
           pnpm observe:rules
           pnpm observe:pair
           pnpm observe:check
@@ -122,3 +123,5 @@ jobs:
           node scripts/release.mjs verify "$(jq -er .dir <<<"$result")" \
             "$(jq -er .artifact <<<"$result")" "$(jq -er .builder <<<"$result")" "$(jq -er .reviewer <<<"$result")"
           (umask 077 && node scripts/image.mjs)
+      - name: Rebuild and compare the unsigned two-host installation package
+        run: node scripts/platform/check-candidate.mjs

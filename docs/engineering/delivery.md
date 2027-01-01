@@ -9,6 +9,12 @@
 3. Run the local checks below. Under the default two-person policy a second reviewer should inspect access, cryptographic library use, sensitive data flow, migration, recovery and supplier changes before production. Record the reviewed revision, actual environment, limitations and any disagreement. Preserve failed evidence and its resolution.
 4. For hosted production releases, configure required repository checks, isolated runners and environment approvals. Build one immutable artifact from the reviewed revision with pinned dependencies, inventory, provenance and verification. Promote the same digest across environments. [Hosted checks](../../.github/workflows/verify.yml) are configured in source. Runner behavior and enforcement still require separate evidence.
 
+## Two-host release checks
+
+For M4g, [verify.yml](../../.github/workflows/verify.yml) checks the candidate on pull requests and pushes to `development` and `main`. In a clean checkout after dependency installation and `pnpm build`, run `pnpm exec node scripts/platform/check-candidate.mjs` to reproduce the two linux/amd64 builds and archive comparison on one local Docker builder. The PR checkout can be a temporary merge. Check the new main revision again after merging.
+
+Only the [owner-signed two-host procedure](../roadmap/phases/04g-production/qualification.md#ci-ve-imza-sınırı) authorizes installation on the pair. Keep the optional [hosted image workflow](../../.github/workflows/release.yml) disabled for this route. Its production job verifies an OCI attestation after approval. It never installs the application on either host.
+
 ## Release authority
 
 Use a second human reviewer and two independent keys by default. For hosted releases the [explicit single-owner exception](../decisions/0017-production-onboarding.md) substitutes a pinned human, separate signing key, protected PR, checks and manual decisions for a second human. Never claim independent approval for this profile. Protect both environments for `main` only, disable administrator bypass and restrict environment changes to the release authority. Require a reviewer on each environment. In solo mode allow the pinned owner to review their own runs and require that person alone. In dual mode keep self-review disabled.
