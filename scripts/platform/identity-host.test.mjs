@@ -51,6 +51,24 @@ test("T123 separate offline Keycloak import never overrides an installed realm",
   assert.notEqual(run([]).status, 0);
 });
 
+test("T123 OpenBao declares file and syslog before operator access", () => {
+  const conf = readFileSync("infra/host/bao.hcl", "utf8");
+  const service = readFileSync("infra/host/hc-bao.service", "utf8");
+  assert.match(service, /^LogsDirectory=hc-bao$/m);
+  assert.match(service, /^LogsDirectoryMode=0700$/m);
+  assert.match(service, /^MemorySwapMax=0$/m);
+  assert.doesNotMatch(conf, /unsafe_allow_api_audit_creation|disable_mlock/);
+  const devices = conf.split(/^audit /m).slice(1);
+  assert.equal(devices.length, 2);
+  const file = devices.find((d) => d.startsWith('"file" "hc-file"'));
+  const syslog = devices.find((d) => d.startsWith('"syslog" "hc-syslog"'));
+  assert.ok(file && syslog);
+  assert.ok(file.includes('file_path = "/var/log/hc-bao/access.json"'));
+  assert.ok(file.includes('mode = "0600"'));
+  assert.ok(syslog.includes('tag = "hc-audit"'));
+  for (const device of devices) assert.match(device, /^\s*log_raw = "false"$/m);
+});
+
 test("T123 PKI policy setup needs distinct non-raw audit destinations", () => {
   const script = readFileSync("infra/host/issuer.sh", "utf8");
   const predicate = script.split("jq -e '")[1].split("' >/dev/null")[0];

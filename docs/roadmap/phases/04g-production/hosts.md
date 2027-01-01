@@ -16,6 +16,12 @@
 
 ## M4g-06 · Ağ, insan ve makine kimliği
 
+### T123 · Kasa denetimi
+
+1 Ocak 2027 · M4g-06. OpenBao 2.7.4 ile yalıtılmış Ubuntu 24.04 denemesinde API üzerinden denetim hedefi ekleme reddedildi. [Sunucu yapılandırması](../../../../infra/host/bao.hcl) iki hedefi [OpenBao’nun bildirimsel yapılandırmasıyla](https://openbao.org/docs/configuration/audit/) tanımlar. API üzerinden denetim eklemeyi açma. [Birim](../../../../infra/host/hc-bao.service) günlük dizinini 0700 ile hazırlar ve takası kapatır. İlk kilit açmadan önce onaylı yapılandırmayı, günlük dizinini ve yerel syslog alıcısını doğrula. Mevcut kasa varsa önce kayıtlı hedeflerle ad çakışmasını kontrol et. Saklama alanını ve [dosya döndürme sonrasında yeniden açmayı](https://openbao.org/docs/audit/file/) hizmete almadan sına.
+
+[Yerel kontrolleri](../../../../scripts/platform/identity-host.test.mjs) çalıştır. Açılışta `bao audit list -detailed` ile iki ayrı hedef ve kapalı ham kaydı doğrula. Hassas veri içermeyen tek bir okumanın istek kimliğini hem `access.json` içinde hem `hc-audit` etiketli syslog kaydında karşılaştır. Ham kayıtları kanıt deposuna aktarma. [Yetki kurucusunu](../../../../infra/host/issuer.sh) yalnız bu kontrolden sonra çalıştır. Yerelde iki hedef, yedi TLS adı ve ilk yetki iptali sentetik kasa ile sınandı. Saha kanıtı ayrıca gerekir. Hata halinde imzalamayı durdur. Mühürlü kasayı ve mevcut kayıtları koru. Önceki onaylı yapılandırmayı iki hedefi yeniden doğrulayarak geri yükle. Yeniden ilk kurulum yapma.
+
 ### T123 · Kısıtlı çıkış provası
 
 1 Ocak 2027 · M4g-06. [Kural üreticisi](../../../../scripts/platform/pair.mjs) ve [testleri](../../../../scripts/platform/pair.test.mjs) için derleme sonrası `node --test scripts/platform/pair.test.mjs` ve Linux konteynerinde `bash checks/pair-linux.sh` çalıştır. Tek IPv4 içeren mevcut planların biçimi korunur. Girdi değişince plan özetini yeniden doğrula. REST ve personel sözleşmeleri değişmez.
