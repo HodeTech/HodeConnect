@@ -169,7 +169,7 @@ test("T127 platform approval pins two inventories, installed controller and empt
   assert.throws(() =>
     releaseSummary(decision, connected, { ...network, a: network.b }, now),
   );
-  const alarm = alarmNetwork(network);
+  const alarm = alarmNetwork(network, ["1.1.1.1"]);
   const alarmPin = h(alarm);
   const alarmDecision = { ...decision, network: alarmPin };
   const alarmConfig = {

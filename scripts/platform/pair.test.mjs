@@ -208,7 +208,7 @@ test("T123 closed product handoff keeps dedicated management routes", () => {
   assert.throws(() =>
     render(isolated, approved, "a", fingerprint(isolated), product),
   );
-  const alarm = alarmNetwork(input);
+  const alarm = alarmNetwork(input, ["1.1.1.1"]);
   const pin = fingerprint(alarm);
   const empty = { packet: initial, trust, digest: trust.genesis };
   assert.deepEqual(
@@ -275,7 +275,8 @@ test("T117 failed network rendering leaves no partially published files", (t) =>
   assert.deepEqual(readdirSync(target).sort(), Object.keys(files).sort());
 });
 test("T123 alarm-only egress pins the plan, exact IPv4 peers, signer and process", () => {
-  const input = alarmNetwork(pair);
+  // The address policy rejects documentation networks. Rendering is offline.
+  const input = alarmNetwork(pair, ["1.1.1.1", "1.0.0.1"]);
   const pin = fingerprint(input);
   for (const side of ["a", "b"]) {
     const files = render(input, approved, side, pin);

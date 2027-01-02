@@ -122,7 +122,9 @@ def main():
             mapped = set(references.split(", "))
             require(mapped and mapped <= cases, f"Bad case mapping in {task}")
             linked.update(mapped)
-            implementation(path, target, status, task, records)
+            # Some link labels contain a middle dot as well.
+            for record in re.split(r"(?<=\)) · (?=\[)", target):
+                implementation(path, record, status, task, records)
     require({f"M2c-{n:02}" for n in range(1, 9)} <= tasks, "Missing catalog deliverable")
     require({f"M4-{n:02}" for n in range(1, 5)} <= tasks, "Missing rollout deliverable")
     if task_states["M4-04"] in {"active", "local", "accepted"}:
