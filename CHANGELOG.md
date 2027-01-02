@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- 2 January 2027 · M4g-09 · [Stage both Grafana boards before first installation](docs/roadmap/phases/04g-production/2027-01-02-m4g-09.md). An incompatible existing dashboard directory stops provisioning. Added a Linux failure test and a repeatable query benchmark that reads its baseline with the system Git executable.
+- 2 January 2027 · M4g-09 · [Stage both Grafana boards before first installation](docs/roadmap/phases/04g-production/2027-01-02-m4g-09.md). An incompatible existing dashboard directory stops provisioning. Added a Linux failure test and a repeatable query benchmark that uses the system Git executable and forwards termination to the test container.
 
 - 2 January 2027 · M4g-10 · [Start the signed two-host installer without waiting on its own CLI module](docs/roadmap/phases/04g-production/2027-01-02-m4g-10-cli.md). Rebuild and sign the new controller after checking both ledgers. No REST or database schema changes.
 

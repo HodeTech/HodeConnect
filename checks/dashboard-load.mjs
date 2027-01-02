@@ -88,6 +88,7 @@ const output = execFileSync(
   [
     "run",
     "--rm",
+    "--init",
     "--pull=never",
     "-i",
     "--network=none",
