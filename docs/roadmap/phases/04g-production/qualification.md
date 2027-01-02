@@ -8,6 +8,14 @@
 
 **Önce araçlar.** [Manuel yayın](../../../engineering/delivery.md#manual-management-publication) bugün boş yönetim kurulumunda API ve geri bildirimi atlar. [Ürün kurulumu](../../../runbooks/product-release.md) ise gözlenmiş bir önceki imajı ve dolu listeyi bekler. [İmza aracı](../../../../scripts/manual.mjs), [kurulum defteri](../../../../scripts/deploy.mjs), [çalıştırıcı](../../../../scripts/pull.mjs) tek başlarına yeterli değildir. [Ayrı platform kararı](../../../../scripts/platform/release.mjs) üç servis yöneticisinin doğrulanmasını gerektirir. [Platform imza testleri](../../../../scripts/platform/release.test.mjs) ve [kurulum provası](../../../../scripts/deploy-check.mjs) yereldir. Yönetim veya ürün yayın komutları M4g kabulü sağlamaz.
 
+### Alarm profiliyle ilk kurulum
+
+2 Ocak 2027 · M4g-06 ve M4g-10 · T123 ve T127 · Platform ve operasyon
+
+[İmza özeti](../../../../scripts/platform/release.mjs) A için boş olsa bile imzalı envanteri doğrular. [Ağ üreticisi](../../../../scripts/platform/pair.mjs) imza, plan, çift, ortam, proje ve envanter özeti eşleştiğinde `alarm-v1` ile bu ilk kurulumu kabul eder. Ürün sayısı sıfır, ürün girişi ve gönderim kapalı olmalıdır. [Alarm çıkışı](hosts.md#t123--alarm-çıkışı) yalnız izleme içindir. İlk ürün için ayrı bir ağ planı ve yayın onayı gerekir.
+
+Node 22 üzerinde [yayın testinde](../../../../scripts/platform/release.test.mjs) geçerli boş envanterin reddi yeniden üretildi. [Ağ testleri](../../../../scripts/platform/pair.test.mjs) boş envanterle dosyaların aynı kaldığını, yanlış özetin, B tarafına envanter verilmesinin ve ürün bağlantısının reddedildiğini denetler. REST v2 ve veritabanı değişmez. Gerçek iki makinede ağ doğrulaması, yeni yayın imzası ve kesintisiz gözlem ayrıca gerekir. Uyuşmazlıkta imzalama, onaylı ağı koru ve adayı geri çek.
+
 ### Saha sırası
 
 1. İşletim kararlarını ve maliyet onayını al. Temiz derleme, [yerel kontroller](../../../engineering/delivery.md#reproducible-checks), Linux ağ doğrulaması, personel ve API sözleşmeleri, güvenilen denetleyici, imza ve çevrimdışı kurtarma provasını tamamla. Deneme anahtarları ve test hesaplarını üretime sokma.

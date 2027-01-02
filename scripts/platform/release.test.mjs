@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { fixture } from "./fixture.mjs";
+import { alarmNetwork, fixture } from "./fixture.mjs";
 import {
   authorizePair,
   verifyBuild,
@@ -169,6 +169,18 @@ test("T127 platform approval pins two inventories, installed controller and empt
   assert.throws(() =>
     releaseSummary(decision, connected, { ...network, a: network.b }, now),
   );
+  const alarm = alarmNetwork(network);
+  const alarmPin = h(alarm);
+  const alarmDecision = { ...decision, network: alarmPin };
+  const alarmConfig = {
+    ...connected,
+    trust: { ...connected.trust, network: alarmPin },
+  };
+  assert.deepEqual(
+    releaseSummary(alarmDecision, alarmConfig, alarm, now),
+    summary,
+  );
+  assert.throws(() => releaseSummary(alarmDecision, alarmConfig, network, now));
   const prior = f.build(1, inspect(c.next, trust));
   const state = inspect(prior, trust);
   const next = {

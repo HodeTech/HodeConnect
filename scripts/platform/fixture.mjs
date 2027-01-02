@@ -4,6 +4,19 @@ import { productFixture } from "../product-fixture.mjs";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 import { productSubnet } from "./vpn.mjs";
 import { pin } from "./inventory.mjs";
+export function alarmNetwork(pair) {
+  const key = (n) => Buffer.alloc(32, n).toString("base64");
+  const input = structuredClone(pair);
+  input.relay = {
+    profile: "alarm-v1",
+    host: "hc-pair-alerts.synthetic.workers.dev",
+    ipv4: ["1.1.1.1", "1.0.0.1"],
+    keys: { a: key(9), b: key(10) },
+  };
+  for (const side of ["a", "b"]) input[side].users.alarm = 50;
+  return input;
+}
+
 export function fixture() {
   const { privateKey, publicKey: key } = generateKeyPairSync("ed25519");
   const owner = pin(key);

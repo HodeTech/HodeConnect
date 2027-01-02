@@ -2,6 +2,8 @@
 
 **Planlanan ilk kurulum.** [M4g](../roadmap/phases/04g-production/README.md) HodeConnect’in sıfır uygulamayla yayına alınmasını hedefler. Ürün ekibi kurulu sürüm ve yetenekleri işletmeciden alır, [kendi CI’ında](compatibility.md) doğrular ve aşağıdaki süreci her ortam için ayrı yürütür. Panelin açılması, platformun sağlayıcı deneyi veya başka bir ürünün onayı sizin için erişim sağlamaz. REST v2 istemci sözleşmesi değişmez.
 
+[Alarm profiliyle ilk kurulumda](../roadmap/phases/04g-production/qualification.md#alarm-profiliyle-ilk-kurulum) ürün ağı ve teslimat kapalıdır. Entegrasyon testine başlamadan önce işletmeciden ürün ağının ve uygulama kapsamının ayrıca etkinleştirildiğini doğrulayın.
+
 Şablon ve çeviri kontrollerini yönetilen içerik kullanıyorsanız uygulayın. Şablonsuz yolu ayrı sınayın. Özel ağ, yetki, teslimat ve geri alma kanıtlarını her bağlantı için doğrulayın.
 
 [Standart](README.md) · [Teknik uygulama](product.md) · [Teslim formu](template.md)
