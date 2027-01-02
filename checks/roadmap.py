@@ -81,11 +81,13 @@ def check_task_state(phase, state, task, status, predecessors, dependencies):
 
 
 def implementation(path, target, status, task, records):
-    record = link(path, target)
-    if status in {"local", "accepted"} or record.parent == path.parent:
-        require(record.parent == path.parent and record != path and task in record.read_text(),
-                f"{task} needs a linked implementation record in the same phase")
-        records.add(record)
+    # Some link labels contain a middle dot as well.
+    for entry in re.split(r"(?<=\)) · (?=\[)", target):
+        record = link(path, entry)
+        if status in {"local", "accepted"} or record.parent == path.parent:
+            require(record.parent == path.parent and record != path and task in record.read_text(),
+                    f"{task} needs a linked implementation record in the same phase")
+            records.add(record)
 
 
 def main():
@@ -122,9 +124,7 @@ def main():
             mapped = set(references.split(", "))
             require(mapped and mapped <= cases, f"Bad case mapping in {task}")
             linked.update(mapped)
-            # Some link labels contain a middle dot as well.
-            for record in re.split(r"(?<=\)) · (?=\[)", target):
-                implementation(path, record, status, task, records)
+            implementation(path, target, status, task, records)
     require({f"M2c-{n:02}" for n in range(1, 9)} <= tasks, "Missing catalog deliverable")
     require({f"M4-{n:02}" for n in range(1, 5)} <= tasks, "Missing rollout deliverable")
     if task_states["M4-04"] in {"active", "local", "accepted"}:
