@@ -276,7 +276,7 @@ export async function deploy(db, value, input, trust, supervise, products) {
 // A separate signature and host controller are required for the dedicated pair.
 export async function deployPair(db, packet, config, supervise) {
   const { authorizePair, recordInventory, inventoryPredecessor } =
-    await import("./platform/release.mjs");
+    await import("./platform/release-policy.mjs");
   const check = () => authorizePair(packet, config, Date.now());
   check();
   requireState(

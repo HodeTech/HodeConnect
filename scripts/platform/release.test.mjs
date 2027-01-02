@@ -1,7 +1,10 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { alarmNetwork, fixture } from "./fixture.mjs";
 import {
   authorizePair,
@@ -14,7 +17,77 @@ import { verifyMain } from "../manual.mjs";
 import { bundle } from "../deploy.mjs";
 import { fingerprint as h } from "../../dist/src/platform/plan.js";
 import { inspect } from "./inventory.mjs";
-test("T127 platform approval pins two inventories, installed controller and empty boot", () => {
+// Start the actual CLI as the entry module. An already-imported library cannot
+// reproduce a top-level await cycle. Only the mount and PostgreSQL are fakes.
+function checkInstallCLI(t, owner, witness, config, decision, network) {
+  const dir = mkdtempSync(join(tmpdir(), "hc-release-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const put = (name, value) =>
+    writeFileSync(join(dir, name), value, { mode: 0o600 });
+  const vpn = fixture().trust;
+  const { key, ...trust } = config.trust;
+  trust.vpn = vpn.owner;
+  for (const [name, pub] of [
+    ["owner", key],
+    ["observer", witness.trust.key],
+    ["vpn", vpn.key],
+  ])
+    put(name + ".pub", pub.export({ type: "spki", format: "pem" }));
+  put("app.tar.gz", "synthetic");
+  const d = {
+    ...decision,
+    vpn: trust.vpn,
+    archive: createHash("sha256").update("synthetic").digest("hex"),
+  };
+  put("trust.json", JSON.stringify(trust));
+  put("inventory.json", JSON.stringify(config.next));
+  put("prior.json", "null");
+  put("network.json", JSON.stringify(network));
+  put(
+    "database",
+    `postgresql://hm_migrator@db.${trust.root.domain}/${trust.root.database}?sslmode=verify-full`,
+  );
+  const stub = join(dir, "mount.mjs");
+  put(
+    "mount.mjs",
+    `
+    import { syncBuiltinESMExports } from "node:module";
+    import fs from "node:fs";
+    import { Client } from "${import.meta.resolve("pg")}";
+    for (const method of ["openSync","lstatSync"]) {
+      const original = fs[method];
+      fs[method] = (path,...args) => original(
+        typeof path === "string" ? path.replace("/etc/hc/release",process.env.TEST_MOUNT) : path,...args);
+    }
+    syncBuiltinESMExports();
+    Client.prototype.connect = async () => console.log("connected");
+    Client.prototype.query = async sql => {
+      if (sql === "select pg_try_advisory_lock(42107,1) ok") console.log("pair lock");
+      return { rows: [{ ok: false }] };
+    };
+    Client.prototype.end = async () => console.log("closed");
+  `,
+  );
+  const run = (packet) => {
+    put("approval.json", JSON.stringify(packet));
+    const child = spawnSync(
+      process.execPath,
+      ["--import", stub, "scripts/platform/release.mjs", "install"],
+      {
+        env: { TEST_MOUNT: dir },
+        encoding: "utf8",
+        timeout: 15000,
+      },
+    );
+    assert.ifError(child.error);
+    assert.equal(child.status, 1, child.stderr);
+    assert.match(child.stderr, /^Platform release held\./);
+    return child.stdout;
+  };
+  assert.equal(run(witness.signed(d)), "");
+  assert.equal(run(owner.signed(d)), "connected\npair lock\nclosed\n");
+}
+test("T127 platform approval pins two inventories, installed controller and empty boot", (t) => {
   const f = fixture(),
     now = Date.now(),
     x = fixture();
@@ -162,6 +235,7 @@ test("T127 platform approval pins two inventories, installed controller and empt
     network: h(network),
   };
   const summary = releaseSummary(decision, connected, network, now);
+  checkInstallCLI(t, f, x, connected, decision, network);
   assert.deepEqual(summary.a, { id: 1, name: "node-a" });
   assert.deepEqual(summary.b, { id: 2, name: "node-b" });
   assert.equal(summary.productCount, 0);
