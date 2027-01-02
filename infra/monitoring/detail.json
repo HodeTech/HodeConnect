@@ -1,0 +1,1555 @@
+{
+  "title": "HodeConnect · Platform ayrıntıları",
+  "uid": "hc-pair-detail",
+  "tags": [
+    "HodeConnect",
+    "M4g"
+  ],
+  "editable": false,
+  "schemaVersion": 39,
+  "timezone": "utc",
+  "time": {
+    "from": "now-12h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "graphTooltip": 1,
+  "links": [
+    {
+      "type": "link",
+      "title": "Özete dön",
+      "url": "/d/hc-dedicated/hodeconnect-c2b7-platform-sagligi",
+      "icon": "dashboard",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "type": "row",
+      "id": 100,
+      "title": "01   /   Erişim ve ölçüm kalitesi",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Tarama başarısı · 5 dk",
+      "description": "Mevcut taramalar içinde başarılı olanların oranı. Kayıp hedefler ve hiç tarama yapılmayan aralıklar kesintisiz hizmet kanıtı sağlamaz.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Ölçüm yok",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg_over_time(up{job=\"hc-pair\"}[5m])",
+          "legendFormat": "{{side}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Tarama süresi",
+      "description": "Sunucu başına istek süresi. Zaman aşımı 5 saniye. Artışta ağ ve izleme hizmetini kontrol edin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Ölçüm yok",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scrape_duration_seconds{job=\"hc-pair\"}",
+          "legendFormat": "{{side}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Tarama sayısı · 5 dk",
+      "description": "On saniyelik tarama aralığında beş dakikada yaklaşık 30 örnek beklenir. Başarısız denemeler dahildir.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count_over_time(up{job=\"hc-pair\"}[5m])",
+          "legendFormat": "{{side}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Tarama başına örnek",
+      "description": "Yalnız toplayıcının gördüğü örnekler. Hedef başına 512 sınırı vardır. Beklenmeyen düşüşte tarama hatalarını araştırın.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scrape_samples_scraped{job=\"hc-pair\"}",
+          "legendFormat": "{{side}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 101,
+      "title": "02   /   Depolama ve bellek",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Kullanılabilir disk",
+      "description": "/var/lib üzerindeki kullanılabilir alan oranı. Yedek büyümesi ile birlikte inceleyin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Ölçüm yok",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.15
+              },
+              {
+                "color": "green",
+                "value": 0.3
+              }
+            ]
+          },
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - hc_host_disk_ratio",
+          "legendFormat": "{{side}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Kullanılabilir bellek",
+      "description": "Linux MemAvailable / MemTotal. %20 eşik çizgisidir. Anlık düşüş ile kalıcı baskıyı ayırın.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Ölçüm yok",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.2
+              }
+            ]
+          },
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hc_host_free_ratio",
+          "legendFormat": "{{side}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 102,
+      "title": "03   /   Envanter ve çalışma süreçleri",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Envanter yaşı",
+      "description": "Gözetmen yaşı ile karşılaştırın. Fazla saat farkı veya eski kayıt sırasında değişiklikleri bekletin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -2
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - hc_inventory_timestamp_seconds",
+          "legendFormat": "Envanter",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Gözetmen yaşı",
+      "description": "Boş envanterde de API, gönderim ve geri bildirim gözetmenleri beklenir. Çizgideki boşluk eksik gözlemdir.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -2
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Gönderim"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "intake"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Geri bildirim"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - hc_supervisor_timestamp_seconds",
+          "legendFormat": "{{role}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "API · süreçler",
+      "description": "Güncel ölçümlerde beklenen ve çalışan sayısı. Sayılar eşit olsa da kapsamlar farklı olabilir. Fark sayacını da inceleyin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(hc_scope_expected{role=\"api\"}) or on() sum(hc_inventory_scopes == 0)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) and on() ((time() - hc_supervisor_timestamp_seconds{role=\"api\"} < 30) and (time() - hc_supervisor_timestamp_seconds{role=\"api\"} >= -2))",
+          "legendFormat": "Beklenen",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(hc_scope_running{role=\"api\"}) or on() sum(hc_inventory_scopes == 0)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) and on() ((time() - hc_supervisor_timestamp_seconds{role=\"api\"} < 30) and (time() - hc_supervisor_timestamp_seconds{role=\"api\"} >= -2))",
+          "legendFormat": "Çalışan",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Gönderim · süreçler",
+      "description": "Güncel ölçümlerde beklenen ve çalışan sayısı. Sayılar eşit olsa da kapsamlar farklı olabilir. Fark sayacını da inceleyin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 35,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(hc_scope_expected{role=\"worker\"}) or on() sum(hc_inventory_scopes == 0)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) and on() ((time() - hc_supervisor_timestamp_seconds{role=\"worker\"} < 30) and (time() - hc_supervisor_timestamp_seconds{role=\"worker\"} >= -2))",
+          "legendFormat": "Beklenen",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(hc_scope_running{role=\"worker\"}) or on() sum(hc_inventory_scopes == 0)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) and on() ((time() - hc_supervisor_timestamp_seconds{role=\"worker\"} < 30) and (time() - hc_supervisor_timestamp_seconds{role=\"worker\"} >= -2))",
+          "legendFormat": "Çalışan",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Geri bildirim · süreçler",
+      "description": "Güncel ölçümlerde beklenen ve çalışan sayısı. Sayılar eşit olsa da kapsamlar farklı olabilir. Fark sayacını da inceleyin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 35,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(hc_scope_expected{role=\"intake\"}) or on() sum(hc_inventory_scopes == 0)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) and on() ((time() - hc_supervisor_timestamp_seconds{role=\"intake\"} < 30) and (time() - hc_supervisor_timestamp_seconds{role=\"intake\"} >= -2))",
+          "legendFormat": "Beklenen",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(hc_scope_running{role=\"intake\"}) or on() sum(hc_inventory_scopes == 0)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) and on() ((time() - hc_supervisor_timestamp_seconds{role=\"intake\"} < 30) and (time() - hc_supervisor_timestamp_seconds{role=\"intake\"} >= -2))",
+          "legendFormat": "Çalışan",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Rol bazında uyuşmayan kapsamlar",
+      "description": "Beklenen ve çalışan kümelerinin iki yöndeki farkı. Pozitif değer varsa imzalı envanteri ve süreç yöneticisini karşılaştırın.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Gönderim"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "intake"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Geri bildirim"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (role) ((hc_scope_expected == 1 unless on(role, slot) hc_scope_running == 1) or (hc_scope_running == 1 unless on(role, slot) hc_scope_expected == 1)) or on(role) (sum by (role) (hc_scope_expected) * 0) or on(role) (0 * hc_supervisor_timestamp_seconds and on() ((hc_inventory_scopes == 0) and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)))) and on(role) ((time() - hc_supervisor_timestamp_seconds < 30) and (time() - hc_supervisor_timestamp_seconds >= -2)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2))",
+          "legendFormat": "{{role}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Doğrulanmış kapsam sayısı",
+      "description": "Sadece güncel, kesinleşmiş envanterler. Bağlı uygulama ve ortamların sayısını değişiklik geçmişiyle karşılaştırın.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hc_inventory_scopes and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)",
+          "legendFormat": "Kapsam",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 103,
+      "title": "04   /   Bağımlılıklar ve alarmlar",
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Dış alarm · son başarı",
+      "description": "Son başarıdan geçen saniye. Eşik 120 sn. Eksik kayıt veya sıfır zaman damgası başarı sayılmaz.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -2
+              },
+              {
+                "color": "red",
+                "value": 120
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (hc_last_success_seconds{task=\"alarm\"} > 0)",
+          "legendFormat": "Dış alarm",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Yedekleme · son başarı",
+      "description": "Son başarıdan geçen saniye. Eşik 300 sn. Eksik kayıt veya sıfır zaman damgası başarı sayılmaz.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 52,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -2
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (hc_last_success_seconds{task=\"backup\"} > 0)",
+          "legendFormat": "Yedekleme",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Sağlayıcı · son başarı",
+      "description": "Son başarıdan geçen saniye. Eşik 300 sn. Boş envanterde sağlayıcı gözlemi gerekmez.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 52,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -2
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (hc_last_success_seconds{task=\"provider\"} > 0) and on() ((hc_inventory_scopes and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) > 0)",
+          "legendFormat": "Sağlayıcı",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Eşik bekleyen uyarılar",
+      "description": "Henüz bekleme süresini doldurmamış kurallar. Sessizlikte kural değerlendirmesini kontrol edin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (alertname) (ALERTS{alertstate=\"pending\",severity=~\"warning|critical\"}) or on() label_replace(0 * count(ALERTS{alertname=\"PairWatchdog\",alertstate=\"firing\"}), \"alertname\", \"Bekleyen yok\", \"\", \"\")",
+          "legendFormat": "{{alertname}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Etkin alarmlar · kural adına göre",
+      "description": "Etkin örnek sayısı. Kural adıyla müdahale rehberine başvurun. Bildirim teslimatı bağımsız doğrulanır.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (alertname) (ALERTS{alertstate=\"firing\", severity=~\"warning|critical\"}) or on() label_replace(0 * count(ALERTS{alertname=\"PairWatchdog\",alertstate=\"firing\"}), \"alertname\", \"Etkin uyarı\", \"\", \"\")",
+          "legendFormat": "{{alertname}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    }
+  ]
+}

@@ -132,6 +132,7 @@ else
  [[ -x /opt/hc-tools/grafana/bin/grafana ]]
  install -m 0640 -o root -g hc-grafana infra/monitoring/grafana.ini /etc/hc/grafana/
  install -D -m 0644 infra/monitoring/dashboard.json /etc/hc/grafana/dashboards/pair.json
+ install -D -m 0644 infra/monitoring/detail.json /etc/hc/grafana/dashboards/detail.json
  install -d -m 0755 /etc/hc/grafana/provisioning/{plugins,alerting,notifiers,access-control}
  for kind in dashboards datasources; do
    install -D -m 0644 "infra/monitoring/provisioning/$kind/pair.yaml" "/etc/hc/grafana/provisioning/$kind/pair.yaml"

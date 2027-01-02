@@ -1,26 +1,71 @@
 {
   "title": "HodeConnect · Platform sağlığı",
   "uid": "hc-dedicated",
+  "tags": [
+    "HodeConnect",
+    "M4g"
+  ],
   "editable": false,
   "schemaVersion": 39,
   "timezone": "utc",
   "time": {
-    "from": "now-1h",
+    "from": "now-12h",
     "to": "now"
   },
   "refresh": "10s",
+  "graphTooltip": 1,
+  "links": [
+    {
+      "type": "link",
+      "title": "Ayrıntılara git",
+      "url": "/d/hc-pair-detail/platform-ayrintilari",
+      "icon": "dashboard",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "panels": [
     {
       "id": 1,
       "type": "stat",
+      "title": "Sunucu erişimi",
+      "description": "Prometheus tarama sonucu. A uygulamayı, B kimlik ve izlemeyi barındırır. Hedef yoksa tanımı, tarama başarısızsa tüneli ve izleme sertifikasını kontrol edin.",
       "datasource": {
         "type": "prometheus",
         "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 9,
+        "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Hedef yok",
+                  "color": "red"
+                },
+                "0": {
+                  "text": "Tarama hatası",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Bağlı",
+                  "color": "green"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -36,52 +81,51 @@
           },
           "color": {
             "mode": "thresholds"
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Erişilemiyor",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "Bağlı",
-                  "color": "green"
-                },
-                "-1": {
-                  "text": "Hedef yok",
-                  "color": "red"
-                }
-              }
-            }
-          ]
+          }
         },
-        "overrides": []
-      },
-      "description": "Bir hedef yoksa tarama tanımını, erişilemiyorsa tüneli ve tarama kimliğini denetleyin. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Makine erişimi",
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 12,
-        "h": 8
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
-          "calcs": ["lastNotNull"],
+          "calcs": [
+            "lastNotNull"
+          ],
           "values": false
         },
         "graphMode": "none",
-        "colorMode": "value"
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
-          },
           "expr": "up{job=\"hc-pair\"} or on(side) label_replace(vector(-1), \"side\", \"a\", \"\", \"\") or on(side) label_replace(vector(-1), \"side\", \"b\", \"\", \"\")",
           "legendFormat": "{{side}}",
           "instant": true,
@@ -90,145 +134,25 @@
       ]
     },
     {
-      "id": 2,
+      "id": 8,
       "type": "stat",
+      "title": "Etkin alarmlar",
+      "description": "Önem düzeyine göre etkin alarm örnekleri. Watchdog kayıpsa sessizlik sıfır sayılmaz. Ayrıntılarda alarm adını kontrol edin.",
       "datasource": {
         "type": "prometheus",
         "uid": "hc-pair"
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Ölçüm yok",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "description": "Envanter eskiyse değer gizlenir. Sıfır, onaylı boş kurulumdur. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Doğrulanmış uygulama sayısı",
       "gridPos": {
-        "x": 12,
+        "x": 9,
         "y": 0,
-        "w": 12,
-        "h": 8
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "values": false
-        },
-        "graphMode": "none",
-        "colorMode": "value"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
-          },
-          "expr": "hc_inventory_scopes and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)",
-          "legendFormat": "Uygulama",
-          "instant": true,
-          "range": false
-        }
-      ]
-    },
-    {
-      "id": 3,
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "hc-pair"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "Ölçüm yok",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 20
-              },
-              {
-                "color": "red",
-                "value": 30
-              }
-            ]
-          },
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "spanNulls": false,
-            "thresholdsStyle": {
-              "mode": "line"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "description": "Sıfır uygulamada da API, worker ve intake sinyali gerekir. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Gözetmen sinyalinin yaşı",
-      "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 12,
-        "h": 8
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "calcs": ["lastNotNull"],
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
-          },
-          "expr": "time() - hc_supervisor_timestamp_seconds",
-          "legendFormat": "{{role}}",
-          "instant": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "hc-pair"
+        "w": 8,
+        "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Ölçüm yok",
+          "noValue": "Durum bilinmiyor",
+          "decimals": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -246,33 +170,380 @@
             "mode": "thresholds"
           }
         },
-        "overrides": []
-      },
-      "description": "Çalışmayan ve fazladan süreçlerin toplamı. Yalnız güncel, imzalı boş kurulumda üç rol için sıfır beklenir. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Eksik veya beklenmeyen süreçler",
-      "gridPos": {
-        "x": 12,
-        "y": 8,
-        "w": 12,
-        "h": 8
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
-          "calcs": ["lastNotNull"],
+          "calcs": [
+            "lastNotNull"
+          ],
           "values": false
         },
         "graphMode": "none",
-        "colorMode": "value"
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
+          "expr": "count(ALERTS{alertstate=\"firing\",severity=\"critical\"}) or on() (0 * count(ALERTS{alertname=\"PairWatchdog\",alertstate=\"firing\"}))",
+          "legendFormat": "Kritik",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "count(ALERTS{alertstate=\"firing\",severity=\"warning\"}) or on() (0 * count(ALERTS{alertname=\"PairWatchdog\",alertstate=\"firing\"}))",
+          "legendFormat": "Uyarı",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Kural değerlendirmesi",
+      "description": "PairWatchdog kuralı Prometheus içinde etkin mi? Dış alıcının e-postayı teslim aldığını göstermez.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 17,
+        "y": 0,
+        "w": 7,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Sinyal yok",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Çalışıyor",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
           },
-          "expr": "(sum by (role) ((hc_scope_expected == 1 unless on(role, slot) hc_scope_running == 1) or (hc_scope_running == 1 unless on(role, slot) hc_scope_expected == 1)) or on(role) (sum by (role) (hc_scope_expected) * 0) or on(role) (0 * hc_supervisor_timestamp_seconds and on() ((hc_inventory_scopes == 0) and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)))) and on(role) ((time() - hc_supervisor_timestamp_seconds < 30) and (time() - hc_supervisor_timestamp_seconds >= -2)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2))",
-          "legendFormat": "{{role}} farkı",
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(ALERTS{alertname=\"PairWatchdog\",alertstate=\"firing\"}) or vector(0)",
+          "legendFormat": "PairWatchdog",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Envanter",
+      "description": "Son kayıt kesinleşmeli ve 30 saniyeden yeni olmalı. İki saniyeyi aşan ileri saat farkında doğrulama durur.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 7,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Veri yok",
+                  "color": "orange"
+                },
+                "0": {
+                  "text": "Kontrol gerekli",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Güncel",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) and on() hc_inventory_scopes) or (0 * max(hc_inventory_committed)) or vector(-1)",
+          "legendFormat": "Yayın kaydı",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Uygulama kapsamları",
+      "description": "İmzalı, güncel envanterdeki kapsam sayısı. Aynı ürünün farklı ortamları ayrı sayılır. Yalnız geçerli boş envanter sıfır gösterir.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 7,
+        "y": 4,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Teyit yok",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hc_inventory_scopes and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)",
+          "legendFormat": "Doğrulanmış",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Süreç farkı",
+      "description": "Eksik ve beklenmeyen süreçlerin toplamı. Eski veya kayıp gözetmenler için ayrıntılardaki zaman çizelgesini inceleyin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 13,
+        "y": 4,
+        "w": 11,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Teyit yok",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Teyit yok",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Gönderim"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "intake"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Geri bildirim"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum by (role) ((hc_scope_expected == 1 unless on(role, slot) hc_scope_running == 1) or (hc_scope_running == 1 unless on(role, slot) hc_scope_expected == 1)) or on(role) (sum by (role) (hc_scope_expected) * 0) or on(role) (0 * hc_supervisor_timestamp_seconds and on() ((hc_inventory_scopes == 0) and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)))) and on(role) ((time() - hc_supervisor_timestamp_seconds < 30) and (time() - hc_supervisor_timestamp_seconds >= -2)) and on() ((hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2))) or on(role) label_replace(vector(-1), \"role\", \"api\", \"\", \"\") or on(role) label_replace(vector(-1), \"role\", \"worker\", \"\", \"\") or on(role) label_replace(vector(-1), \"role\", \"intake\", \"\", \"\")",
+          "legendFormat": "{{role}}",
           "instant": true,
           "range": false
         }
@@ -281,14 +552,23 @@
     {
       "id": 5,
       "type": "timeseries",
+      "title": "Disk kullanımı",
+      "description": "/var/lib dosya sistemi. %70 ve üzerinde beş dakika uyarı, %85 ve üzerinde kritik alarm. Yedek alanını kontrol edin.",
       "datasource": {
         "type": "prometheus",
         "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
           "noValue": "Ölçüm yok",
+          "decimals": 1,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -306,44 +586,66 @@
               }
             ]
           },
+          "min": 0,
+          "max": 1,
           "color": {
             "mode": "palette-classic"
           },
           "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
             "spanNulls": false,
             "thresholdsStyle": {
-              "mode": "line"
+              "mode": "dashed"
             }
           }
         },
-        "overrides": []
-      },
-      "description": "Büyümeyi ve geri yükleme için gereken alanı inceleyin. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Disk kullanımı",
-      "gridPos": {
-        "x": 0,
-        "y": 16,
-        "w": 12,
-        "h": 8
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "calcs": ["lastNotNull"],
           "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
           "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
-          },
           "expr": "hc_host_disk_ratio",
           "legendFormat": "{{side}}",
           "instant": false,
@@ -354,14 +656,23 @@
     {
       "id": 6,
       "type": "timeseries",
+      "title": "Bellek kullanımı",
+      "description": "Kullanılabilir bellek oranının tümleyeni. Kullanılabilir oran beş dakika boyunca %20 altında kalırsa uyarı oluşur.",
       "datasource": {
         "type": "prometheus",
         "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
           "noValue": "Ölçüm yok",
+          "decimals": 1,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -371,52 +682,70 @@
               },
               {
                 "color": "orange",
-                "value": 0.7
-              },
-              {
-                "color": "red",
                 "value": 0.8
               }
             ]
           },
+          "min": 0,
+          "max": 1,
           "color": {
             "mode": "palette-classic"
           },
           "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
             "spanNulls": false,
             "thresholdsStyle": {
-              "mode": "line"
+              "mode": "dashed"
             }
           }
         },
-        "overrides": []
-      },
-      "description": "Linux MemAvailable kullanılır. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Kullanılamayan bellek",
-      "gridPos": {
-        "x": 12,
-        "y": 16,
-        "w": 12,
-        "h": 8
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "a"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "A · Platform"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "b"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "B · Kimlik ve izleme"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "calcs": ["lastNotNull"],
           "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
           "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
-          },
           "expr": "1 - hc_host_free_ratio",
           "legendFormat": "{{side}}",
           "instant": false,
@@ -425,22 +754,39 @@
       ]
     },
     {
-      "id": 7,
+      "id": 3,
       "type": "timeseries",
+      "title": "Gözetmen sinyallerinin yaşı",
+      "description": "Her rol için son ölçümden geçen süre. 30 saniye ve üzerinde, iki saniyeden fazla ileri saatte veya eksik ölçümde rolü kontrol edin.",
       "datasource": {
         "type": "prometheus",
         "uid": "hc-pair"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
           "unit": "s",
           "noValue": "Ölçüm yok",
+          "decimals": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "red",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": -2
+              },
+              {
+                "color": "red",
+                "value": 30
               }
             ]
           },
@@ -448,104 +794,173 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
             "spanNulls": false,
             "thresholdsStyle": {
-              "mode": "line"
+              "mode": "dashed"
             }
           }
         },
-        "overrides": []
-      },
-      "description": "Son başarılı alarm, geri okunabilir yedek ve sağlayıcı gözlemi. Eksik kanıtı sıfır saymayın. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Bağımsız kanıt yaşı",
-      "gridPos": {
-        "x": 0,
-        "y": 24,
-        "w": 12,
-        "h": 8
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "api"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "API"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Gönderim"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "intake"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Geri bildirim"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "calcs": ["lastNotNull"],
           "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
           "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
-          },
-          "expr": "time() - (hc_last_success_seconds > 0)",
-          "legendFormat": "{{task}}",
+          "expr": "time() - hc_supervisor_timestamp_seconds",
+          "legendFormat": "{{role}}",
           "instant": false,
           "range": true
         }
       ]
     },
     {
-      "id": 8,
-      "type": "stat",
+      "id": 7,
+      "type": "timeseries",
+      "title": "Son başarıdan geçen süre",
+      "description": "Yalnız kaydedilen başarılar. Dış alarm için 120 sn, yedek ve bağlı ürünün sağlayıcısı için 300 sn sınırını ayrıntılarda kontrol edin. Boş envanterde sağlayıcı aranmaz.",
       "datasource": {
         "type": "prometheus",
         "uid": "hc-pair"
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "Ölçüm yok",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "description": "Kritik alarm ve uyarılar. Etkin alarm yoksa yalnız kural yaşam sinyali görülürken sıfır gösterilir. Dış bildirim ayrıca doğrulanır. [Müdahale rehberi](https://github.com/HodeTech/HodeConnect/blob/main/docs/runbooks/observability.md#m4g)",
-      "title": "Aktif uyarılar",
       "gridPos": {
         "x": 12,
-        "y": 24,
+        "y": 16,
         "w": 12,
         "h": 8
       },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "values": false
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Ölçüm yok",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
         },
-        "graphMode": "none",
-        "colorMode": "value"
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "backup"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Yedek"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alarm"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Dış alarm"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "provider"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Sağlayıcı"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "hc-pair"
-          },
-          "expr": "count by (alertname) (ALERTS{alertstate=\"firing\", severity=~\"warning|critical\"}) or on() label_replace(0 * count(ALERTS{alertname=\"PairWatchdog\",alertstate=\"firing\"}), \"alertname\", \"Etkin uyarı\", \"\", \"\")",
-          "legendFormat": "{{alertname}}",
-          "instant": true,
-          "range": false
+          "expr": "time() - (hc_last_success_seconds{task=~\"backup|alarm\"} > 0) or ((time() - (hc_last_success_seconds{task=\"provider\"} > 0)) and on() ((hc_inventory_scopes and on() (hc_inventory_committed == 1) and on() (time() - hc_inventory_timestamp_seconds < 30) and on() (time() - hc_inventory_timestamp_seconds >= -2)) > 0))",
+          "legendFormat": "{{task}}",
+          "instant": false,
+          "range": true
         }
       ]
     }
