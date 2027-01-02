@@ -37,6 +37,9 @@ if [[ $1 == a ]]; then
  [[ $(dpkg-query -W -f='${Status}' polkitd) == 'install ok installed' ]]
 fi
 if [[ $1 == b ]]; then
+ for board in infra/monitoring/{dashboard,detail}.json; do
+   grep -Fqx "$(sha256sum "$board")" "$manifest"
+ done
  for tool in /opt/hc-tools/{bao,keycloak/bin/kc.sh,grafana/bin/grafana,alertmanager,prometheus}; do
    [[ -x $tool && -r $tool ]]
    grep -Fqx "$(sha256sum "$tool")" "$manifest"
@@ -131,7 +134,7 @@ else
  account hc-grafana
  [[ -x /opt/hc-tools/grafana/bin/grafana ]]
  install -m 0640 -o root -g hc-grafana infra/monitoring/grafana.ini /etc/hc/grafana/
- install -D -m 0644 infra/monitoring/dashboard.json /etc/hc/grafana/dashboards/pair.json
+ bash infra/host/dashboards.sh
  install -d -m 0755 /etc/hc/grafana/provisioning/{plugins,alerting,notifiers,access-control}
  for kind in dashboards datasources; do
    install -D -m 0644 "infra/monitoring/provisioning/$kind/pair.yaml" "/etc/hc/grafana/provisioning/$kind/pair.yaml"

@@ -101,13 +101,24 @@ Yalnız taze işçi gözlemini kullanın. `hodeconnect_commercial_expected` etki
 
 ## M4g
 
+**Özetten ayrıntıya.** [Platform sağlığı](../../infra/monitoring/dashboard.json) açılış ekranıdır. “Ayrıntılara git” ve “Özete dön” seçili aralığı korur. Varsayılan aralık son 12 saat, zaman dilimi UTC. Sayaçlar seçili aralığın sonunu, grafikler aralığın tamamını gösterir. Olayı incelerken göreli zamanı sabitleyin. Canlı durumu kontrol etmek için bitişi tekrar şimdiye alın.
+
+| Gözlem | [Platform ayrıntılarında](../../infra/monitoring/detail.json) kontrol |
+| --- | --- |
+| A veya B için tarama hatası ya da kayıp hedef | A uygulama, B kimlik ve izleme sunucusudur. Beş dakikalık başarı oranını deneme sayısıyla okuyun. 10 saniyede bir taramada yaklaşık 30 deneme beklenir. Eksik dönemler oranı yükseltebilir. Hedef kaybında tanım ve tüneli, uzun isteklerde TLS ve toplayıcıyı kontrol edin. |
+| Disk veya bellek baskısı | Özet kullanılan, ayrıntılar kullanılabilir oranı gösterir. /var/lib büyümesini ve yedekleri inceleyin. Bellekte MemAvailable değerinin payı izlenir. |
+| Envanter yok veya güncel değil | İlk yayın öncesi kayıt eksik olabilir. İmzalı boş kurulumda kapsam sayısı 0 ve üç gözetmen günceldir. Zaman damgası, kesinleşme ve her rolün sürecini karşılaştırın. Beklenen ve çalışan sayıları eşit olsa bile farklı kapsamlar çalışıyor olabilir. |
+| Etkin alarm veya sessiz izleme | Bekleyen ve etkin kural adlarını karşılaştırın. PairWatchdog yalnız yerel kural değerlendirmesini gösterir. Son başarı zamanı olmayan görevler grafikte boş kalır. Sağlayıcı gözlemi ürünsüz kurulumda aranmaz. Dış teslimatı ayrıca teyit edin. |
+
+**Pano sürümleri.** [İlk kurulum](../../infra/host/dashboards.sh) iki panoyu birlikte hazırlar. Çalışan B sunucusundaki değişiklik ve geri dönüş için ayrı IT-Devops deposunda `products/hodeconnect/operations.md` içindeki T126 prosedürü geçerlidir. Grafana dosyası kaldırıldığında `disableDeletion: true` nedeniyle kayıtlı pano kalabilir. İki pano kimliğini ve salt okunur erişimi doğrulayın.
+
 [Alarm profili](../roadmap/phases/04g-production/operations.md#t126--bağımsız-alarm) etkinse ilk iki dakikada etkilenen sinyali belirleyin. A veya B kaybında yönetim tünelinden makinenin saatini, `hc-alarm.service` durumunu, onaylı çıkış IP’lerini ve TLS adını doğrulayın. Yalnız PairWatchdog eksikse B’de Prometheus kuralını, Alertmanager yönlendirmesini, `hc-alarm.socket` birimini ve yerel kimlik bilgisinin uyumunu kontrol edin. Hepsi eksikse ortak ağ, alıcı, zamanlayıcı, posta kotası ve gereksiz posta klasörünü ayrı inceleyin. Genel HTTPS izni eklemeyin.
 
 Alarm seri numarası aynıysa yeniden teslim olasıdır. Aynı bildirimde açılış ve kapanış bulunabilir. Zaman sırasını ve yerel ölçümü kontrol edin. Kapasite uyarısında olay geçmişi eksik olabilir. Etkin grupları ve kurtarma durumunu yerelde uzlaştırın. Teyit yoksa ayrı nöbet yoluna geçin. Bu yol veya gelen kutusuna erişim doğrulanmamışsa yayını bekletin.
 
 Özel çiftte [platform toplayıcısını ve bağımsız dış kalp atışını](../roadmap/phases/04g-production/operations.md) birlikte izleyin. `pnpm observe:rules` ve `pnpm observe:pair` çalıştırın. Eksik ölçümde önce toplayıcı, zaman eşitlemesi, üç gözetmen ve B gözlemcisini doğrulayın. İmzalı boş envanterde de gözetmenler çalışır. Eksik ölçümü sıfır uygulama olarak yorumlamayın.
 
-T126 için [Grafana üyeliği, hedef kimlikleri ve dış bildirim](../roadmap/phases/04g-production/operations.md) ayrı ayrı doğrulanır. `pnpm observe:pair` sekiz panel ifadesini ve alarm yapılandırmasını yalıtılmış ortamda denetler. 7. panelde [PromQL karşılaştırması](https://prometheus.io/docs/prometheus/latest/querying/operators/) `bool` olmadan zaman damgasını korur. Dış alıcı kendi varış zamanıyla kesintiyi saptamalıdır. Alertmanager kapalıyken de nöbetçiye ulaşmayı gerçek alıcıda ayrıca sınayın.
+T126 için [Grafana üyeliği, hedef kimlikleri ve dış bildirim](../roadmap/phases/04g-production/operations.md) ayrı ayrı doğrulanır. `pnpm observe:pair` her iki ekranın sorgularını ve alarm yapılandırmasını yalıtılmış ortamda denetler. 7. panelde [PromQL karşılaştırması](https://prometheus.io/docs/prometheus/latest/querying/operators/) `bool` olmadan zaman damgasını korur. Dış alıcı kendi varış zamanıyla kesintiyi saptamalıdır. Alertmanager kapalıyken de nöbetçiye ulaşmayı gerçek alıcıda ayrıca sınayın.
 
 Kritik alarmda ilk iki dakikada sorumluya ulaşın. Ölçüm kaybı, eski yetki veya yedek boşluğu sürüyorsa yeni aktivasyonları durdurun ve son bağımsız kaydı doğrulayın. Disk uyarısında beş dakika içinde büyüme hızını, geçici alanı ve son arşiv makbuzunu inceleyin. Kritik dolulukta geri yükleme zincirini silmeden yazma yükünü azaltın. Alarmın düzelmesi için hem ölçümün dönüşünü hem alıcının kapanış bildirimini denetleyin.
 

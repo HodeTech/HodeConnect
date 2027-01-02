@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- 2 January 2027 · M4g-09 · [Stage both Grafana boards before first installation](docs/roadmap/phases/04g-production/2027-01-02-m4g-09.md). An incompatible existing dashboard directory stops provisioning. Added a Linux failure test and a repeatable query benchmark that uses the system Git executable and forwards termination to the test container.
+
+- 2 January 2027 · M4g-10 · [Start the signed two-host installer without waiting on its own CLI module](docs/roadmap/phases/04g-production/2027-01-02-m4g-10-cli.md). Rebuild and sign the new controller after checking both ledgers. No REST or database schema changes.
+
+- 2 January 2027 · M4g-09 · [Split the private Grafana view into a platform summary and diagnostics](docs/roadmap/phases/04g-production/2027-01-02-m4g-09.md). Existing links keep their time range. Install both dashboard files together on B. No new data source, permissions or delivery API changes.
+
 - 2 January 2027 · M4g-10 · The [roadmap validator](checks/roadmap.py) checks each linked record when a task gains [additional evidence](docs/engineering/change-template.md). Include the task, record and release notes in each push that changes shipping code or verification tools.
 
 - 2 January 2027 · T123 and T127 · [Allow the signed empty inventory at management startup](docs/roadmap/phases/04g-production/2027-01-02-m4g-10.md). The alarm profile still rejects product wiring and leaves the REST v2 contract unchanged.
