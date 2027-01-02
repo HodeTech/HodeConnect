@@ -33,7 +33,7 @@ Hiçbir satır bir sonrakini otomatik başlatmaz. Sağlayıcı onayı beklerken 
 | M4g-06 | local | Ağ ve güvenlik. Makine ve anahtar ayrımı, sertifika bakımında imza duruşu, VPN, özel DNS, HAProxy, IPv6 çıkış rotaları, Keycloak, OpenBao ve erişim iptali | T123 | [Erişim](hosts.md) |
 | M4g-07 | local | Veri ve operasyon. İki PostgreSQL, otomatik arşiv, çevrimdışı kopya ve bağımsız dönüş | T124 | [Veri sürekliliği](hosts.md) |
 | M4g-08 | local | Güvenlik ve operasyon. Sertifika, dizin, sağlayıcı kaydı, oturum ve izin yenileme | T125 | [Sürekli yetki](operations.md) |
-| M4g-09 | local | Operasyon. Üretim izleme, Grafana panolarının birlikte kurulumu ve sorgu bütçesi, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) · [Özet ve ayrıntılar](2027-01-02-m4g-09.md) |
+| M4g-09 | local | Operasyon. Üretim izleme, Grafana panolarının birlikte kurulumu ve çevrimdışı sorgu ölçümü, dış alarm, bağımsız yaşam sinyali ve müdahale | T126 | [İzleme](operations.md) · [Özet ve ayrıntılar](2027-01-02-m4g-09.md) |
 | M4g-10 | local | Yayın sahibi. [Alarm profiliyle boş kurulum](qualification.md#alarm-profiliyle-ilk-kurulum). CI içinde yalıtılmış BuildKit ile paket karşılaştırması, imzalı ilk kurulum, tekrar yayın, sürüm gözlemi ve geri dönüş | T127 | [Yayın denetimleri ve inceleme](review.md) · [İmzalı boş başlangıç ve CI kanıtı](2027-01-02-m4g-10.md) · [Yayın komutu](2027-01-02-m4g-10-cli.md) |
 | M4g-11 | local | Performans ve operasyon. Kapasite, kesinti, kurtarma, hedefte panel ve boş platform kabulü | T128 | [Deneyler](qualification.md) |
 | M4g-12 | local | Sağlayıcı ve operasyon. Süreli taşıma deneyi, kanıt, kapatma ve ürünlere teslim formu | T129 | [Sağlayıcı kabulü](qualification.md) |
