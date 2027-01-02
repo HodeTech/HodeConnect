@@ -245,9 +245,11 @@ export function render(raw, approved, side, networkPin, product) {
   z.enum(["a", "b"]).parse(side);
   requireState(fingerprint(c) === hash.parse(networkPin));
   const alarm = isAlarm(c.relay);
-  requireState(!product || (side === "a" && c.relay !== null && !alarm));
+  requireState(!product || (side === "a" && c.relay !== null));
   verifyPair(c, approved);
   const wiring = productWiring(c, product);
+  // The signer supplies an authenticated inventory even for an empty boot.
+  requireState(!alarm || wiring === null);
 
   const a = side === "a",
     x = c[side],

@@ -1,4 +1,4 @@
-import { fixture } from "./fixture.mjs";
+import { alarmNetwork, fixture } from "./fixture.mjs";
 import { inspect } from "./inventory.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -208,6 +208,18 @@ test("T123 closed product handoff keeps dedicated management routes", () => {
   assert.throws(() =>
     render(isolated, approved, "a", fingerprint(isolated), product),
   );
+  const alarm = alarmNetwork(input, ["1.1.1.1"]);
+  const pin = fingerprint(alarm);
+  const empty = { packet: initial, trust, digest: trust.genesis };
+  assert.deepEqual(
+    render(alarm, approved, "a", pin, empty),
+    render(alarm, approved, "a", pin),
+  );
+  assert.throws(() =>
+    render(alarm, approved, "a", pin, { ...empty, digest: product.digest }),
+  );
+  assert.throws(() => render(alarm, approved, "b", pin, empty));
+  assert.throws(() => render(alarm, approved, "a", pin, product));
   const output = render(input, approved, "a", fingerprint(input), product);
   assert.match(output["host.nft"], /udp dport 51821 accept/);
   assert.match(output["host.nft"], /18443, 18444/);
@@ -263,14 +275,8 @@ test("T117 failed network rendering leaves no partially published files", (t) =>
   assert.deepEqual(readdirSync(target).sort(), Object.keys(files).sort());
 });
 test("T123 alarm-only egress pins the plan, exact IPv4 peers, signer and process", () => {
-  const input = structuredClone(pair);
-  input.relay = {
-    profile: "alarm-v1",
-    host: "hc-pair-alerts.synthetic.workers.dev",
-    ipv4: ["1.1.1.1", "1.0.0.1"],
-    keys: { a: key(9), b: key(10) },
-  };
-  for (const side of ["a", "b"]) input[side].users.alarm = 50;
+  // The address policy rejects documentation networks. Rendering is offline.
+  const input = alarmNetwork(pair, ["1.1.1.1", "1.0.0.1"]);
   const pin = fingerprint(input);
   for (const side of ["a", "b"]) {
     const files = render(input, approved, side, pin);

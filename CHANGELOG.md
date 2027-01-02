@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2 January 2027 · M4g-10 · The [roadmap validator](checks/roadmap.py) checks each linked record when a task gains [additional evidence](docs/engineering/change-template.md). Include the task, record and release notes in each push that changes shipping code or verification tools.
+
+- 2 January 2027 · T123 and T127 · [Allow the signed empty inventory at management startup](docs/roadmap/phases/04g-production/2027-01-02-m4g-10.md). The alarm profile still rejects product wiring and leaves the REST v2 contract unchanged.
+
 ### 2 January 2027 · M4g-06 and M4g-09 independent paging
 
 - T123 and T126 · [Restrict the alarm service to approved HTTPS destinations](docs/roadmap/phases/04g-production/hosts.md#t123--alarm-çıkışı). [Detect missing signals independently](docs/roadmap/phases/04g-production/operations.md#t126--bağımsız-alarm) and deliver minimal incident and recovery notices. Off by default. Host activation, inbox placement, alternate paging and release acceptance require separate verification. No REST, provider delivery or database changes.

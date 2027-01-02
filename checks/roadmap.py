@@ -81,11 +81,13 @@ def check_task_state(phase, state, task, status, predecessors, dependencies):
 
 
 def implementation(path, target, status, task, records):
-    record = link(path, target)
-    if status in {"local", "accepted"} or record.parent == path.parent:
-        require(record.parent == path.parent and record != path and task in record.read_text(),
-                f"{task} needs a linked implementation record in the same phase")
-        records.add(record)
+    # Some link labels contain a middle dot as well.
+    for entry in re.split(r"(?<=\)) · (?=\[)", target):
+        record = link(path, entry)
+        if status in {"local", "accepted"} or record.parent == path.parent:
+            require(record.parent == path.parent and record != path and task in record.read_text(),
+                    f"{task} needs a linked implementation record in the same phase")
+            records.add(record)
 
 
 def main():
