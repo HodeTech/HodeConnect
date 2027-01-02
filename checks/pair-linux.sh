@@ -42,6 +42,26 @@ mkdir -p /run/sshd
 ssh-keygen -q -t ed25519 -N "" -f /tmp/check-host
 /usr/sbin/sshd -t -f /src/admin-sshd.conf -h /tmp/check-host
 rm /tmp/check-host*
+# Exercise the real two-file installer on a private container filesystem.
+(
+  install -d -m 0750 /etc/hc/grafana
+  cd /tmp
+  mkdir -p infra/monitoring
+  cp /mon/detail.json infra/monitoring/
+  target=/etc/hc/grafana/dashboards
+  if bash /src/dashboards.sh 2>/dev/null; then exit 1; fi
+  test ! -e "$target"
+  test -z "$(ls -A /etc/hc/grafana)"
+  cp /mon/dashboard.json infra/monitoring/
+  bash /src/dashboards.sh
+  bash /src/dashboards.sh
+  cmp /mon/dashboard.json "$target/pair.json"
+  cmp /mon/detail.json "$target/detail.json"
+  echo changed > infra/monitoring/detail.json
+  if bash /src/dashboards.sh >/dev/null; then exit 1; fi
+  cmp /mon/dashboard.json "$target/pair.json"
+  cmp /mon/detail.json "$target/detail.json"
+)
 bash /test/firewall-test.sh
 bash /src/check-copy.sh
 '

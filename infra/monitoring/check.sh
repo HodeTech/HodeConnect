@@ -38,10 +38,11 @@ import assert from 'node:assert/strict';
 const boards=["dashboard.json","detail.json"].map(p=>JSON.parse(readFileSync(p,"utf8")));
 assert.deepEqual(boards.map(b=>b.uid),["hc-dedicated","hc-pair-detail"]);
 const install=readFileSync("../host/prepare.sh","utf8");
+assert.match(install, /^ +bash infra\/host\/dashboards\.sh$/m);
 const rules=[];
 for(const [i,b] of boards.entries()){
-  const source=i?"detail.json":"dashboard.json", target=i?"detail.json":"pair.json";
-  assert(install.includes("infra/monitoring/"+source+" /etc/hc/grafana/dashboards/"+target));
+  assert.equal(b.refresh, i?"30s":"10s");
+  assert(b.panels.reduce((n,p)=>n+(p.targets?.length??0),0) <= (i?21:11), "Dashboard query budget");
   assert(b.links.some(l=>l.keepTime && l.url.startsWith("/d/"+boards[1-i].uid+"/")));
   const ids=new Set(), cells=new Set();
   for(const p of b.panels){

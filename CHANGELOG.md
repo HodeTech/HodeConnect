@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2 January 2027 · M4g-09 · [Stage both Grafana boards before first installation](docs/roadmap/phases/04g-production/2027-01-02-m4g-09.md). An incompatible existing dashboard directory stops provisioning. Added a Linux failure test and a repeatable query benchmark.
+
 - 2 January 2027 · M4g-10 · [Start the signed two-host installer without waiting on its own CLI module](docs/roadmap/phases/04g-production/2027-01-02-m4g-10-cli.md). Rebuild and sign the new controller after checking both ledgers. No REST or database schema changes.
 
 - 2 January 2027 · M4g-09 · [Split the private Grafana view into a platform summary and diagnostics](docs/roadmap/phases/04g-production/2027-01-02-m4g-09.md). Existing links keep their time range. Install both dashboard files together on B. No new data source, permissions or delivery API changes.
